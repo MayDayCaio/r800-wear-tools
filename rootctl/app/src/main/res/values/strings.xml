@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Root</string>
+    <string name="title">Root</string>
+    <string name="shell_label">Shell root</string>
+    <string name="shell_available">disponible</string>
+    <string name="shell_unavailable">no disponible</string>
+    <string name="no_wifi">Sin wifi</string>
+    <string name="adb_suffix">(ADB)</string>
+    <string name="toggle_label">Acceso root desde la red</string>
+    <string name="toggle_open">Abierto</string>
+    <string name="toggle_locked">Bloqueado</string>
+    <string name="trusted_label">Salvo</string>
+    <string name="tile_lock">Bloquear</string>
+    <string name="tile_open">Abrir</string>
+    <string name="refresh">Actualizar</string>
+    <string name="working">Trabajando…</string>
+    <string name="error_shell">No se pudo usar la shell root</string>
+    <string name="error_apply">No se pudo cambiar el bloqueo</string>
+</resources>
