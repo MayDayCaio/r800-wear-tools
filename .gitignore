@@ -1,0 +1,16 @@
+# Local only: not part of the public repo
+private/
+odd/
+.impeccable/
+watch-helper/android-helper.sh.orig
+
+# Build output and machine settings
+.DS_Store
+local.properties
+build/
+.build/
+.gradle/
+.kotlin/
+.idea/
+*.apk
+*.iml
