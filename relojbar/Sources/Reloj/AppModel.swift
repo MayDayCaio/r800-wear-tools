@@ -1,0 +1,204 @@
+import AppKit
+import Observation
+import RelojCore
+import UniformTypeIdentifiers
+import UserNotifications
+
+@MainActor
+@Observable
+final class AppModel {
+    private let service = WatchService()
+    private(set) var connection: WatchConnection?
+    private(set) var status: WatchStatus?
+    private(set) var message: String?
+    private(set) var busy = false
+    /// This Mac's Tailscale IPv4, used for the "allow this Mac" exception.
+    private(set) var ownIP: String?
+    /// Last online state seen by the background poll; nil before the first check.
+    private var wasOnline: Bool?
+
+    var connected: Bool { connection != nil && status?.online == true }
+    var macTrusted: Bool { ownIP.map { status?.trusted.contains($0) == true } ?? false }
+
+    init() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        // Poll in the background so the menu bar icon and the notifications stay current.
+        Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
+
+    private func notify(_ title: String, _ body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+
+    /// Notifies only on a change after the first check, so launching the app is silent.
+    private func track(online: Bool) {
+        defer { wasOnline = online }
+        guard let was = wasOnline, was != online else { return }
+        if online {
+            notify("Reloj conectado", connection.map { "En \($0.ip)." } ?? "")
+        } else {
+            notify("Reloj desconectado", "Se ha perdido la conexión con el reloj.")
+        }
+    }
+
+    private func run(_ label: String? = nil, _ work: () async -> Void) async {
+        guard !busy else { return }
+        busy = true
+        if let label { message = label }
+        await work()
+        busy = false
+    }
+
+    func refresh() async {
+        guard !busy else { return }
+        if connection == nil { connection = service.lastIP.map { WatchConnection(serial: "\($0):\(WatchService.port)", ip: $0) } }
+        guard let c = connection else { status = nil; return }
+        let s = await service.status(of: c)
+        status = s
+        if ownIP == nil { ownIP = await service.ownTailscaleIP() }
+        track(online: s.online)
+        if !s.online { message = "Reloj sin conexión." } else if message == "Reloj sin conexión." { message = nil }
+    }
+
+    func connect() async {
+        await run("Buscando el reloj…") {
+            switch await service.discover() {
+            case .success(let c):
+                connection = c
+                status = await service.status(of: c)
+                if ownIP == nil { ownIP = await service.ownTailscaleIP() }
+                track(online: status?.online == true)
+                message = "Conectado a \(c.ip)."
+            case .failure(let e):
+                connection = nil; status = nil
+                message = e.message
+            }
+        }
+    }
+
+    func openRootShell() {
+        guard let c = connection else { return }
+        let cmd = "\(service.adb.path) -s \(c.serial) shell -t toybox nc 127.0.0.1 23"
+        let escaped = cmd.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let script = "tell application \"Terminal\"\nactivate\ndo script \"\(escaped)\"\nend tell"
+        Task.detached {
+            let r = await AdbClient.runProcess("/usr/bin/osascript", ["-e", script], timeout: 15)
+            if r.status != 0 { await MainActor.run { self.message = "No pude abrir Terminal." } }
+        }
+    }
+
+    func screenshot() async {
+        guard let c = connection else { return }
+        await run("Capturando pantalla…") {
+            let r = await service.adb.run(["-s", c.serial, "exec-out", "screencap", "-p"], timeout: 30)
+            guard r.status == 0, r.stdout.starts(with: [0x89, 0x50, 0x4E, 0x47]) else {
+                message = "No pude capturar la pantalla."
+                return
+            }
+            let f = DateFormatter()
+            f.dateFormat = "yyyyMMdd-HHmmss"
+            let url = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Desktop/reloj-\(f.string(from: Date())).png")
+            do {
+                try r.stdout.write(to: url)
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+                message = "Captura guardada en el Escritorio."
+            } catch {
+                message = "No pude guardar la captura."
+            }
+        }
+    }
+
+    func installAPK() async {
+        guard let c = connection, !busy else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Instalar APK"
+        panel.allowedContentTypes = [UTType(filenameExtension: "apk")].compactMap { $0 }
+        panel.allowsMultipleSelection = false
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        await run("Instalando \(url.lastPathComponent)…") {
+            let r = await service.adb.run(["-s", c.serial, "install", "-r", url.path], timeout: 180)
+            let out = r.combinedText
+            if out.contains("Success") {
+                message = "APK instalado."
+            } else {
+                let line = out.split(whereSeparator: \.isNewline).last.map(String.init) ?? "error desconocido"
+                message = "Fallo al instalar: \(line)"
+            }
+        }
+    }
+
+    func setRootLock(_ locked: Bool) async {
+        guard let c = connection else { return }
+        await run(locked ? "Bloqueando root…" : "Abriendo root…") {
+            switch await service.setRootLock(c, locked: locked) {
+            case .success(let l):
+                status?.rootLocked = l
+                message = l ? "Root desde la red bloqueado." : "Root desde la red abierto."
+            case .failure(let e):
+                message = e.message
+            }
+        }
+    }
+
+    func reboot() async {
+        guard let c = connection, !busy else { return }
+        let alert = NSAlert()
+        alert.messageText = "¿Reiniciar el reloj?"
+        alert.informativeText = "Se perderá la conexión hasta que arranque de nuevo."
+        alert.addButton(withTitle: "Reiniciar")
+        alert.addButton(withTitle: "Cancelar")
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        await run("Reiniciando…") {
+            _ = await service.adb.run(["-s", c.serial, "reboot"], timeout: 15)
+            status = nil
+            message = "Reloj reiniciando. Pulsa Conectar en un minuto."
+        }
+    }
+
+    func setMacTrusted(_ trusted: Bool) async {
+        guard let c = connection, let ip = ownIP else { return }
+        await run(trusted ? "Permitiendo este Mac…" : "Quitando este Mac…") {
+            switch await service.setTrusted(c, ip: ip, trusted: trusted) {
+            case .success(let list):
+                status?.trusted = list
+                message = trusted ? "Este Mac puede entrar aunque esté bloqueado." : "Este Mac ya no tiene excepción."
+            case .failure(let e):
+                message = e.message
+            }
+        }
+    }
+
+    /// Mirrors the watch screen with scrcpy, if it is installed.
+    func mirrorScreen() {
+        guard let c = connection else { return }
+        let candidates = ["/opt/homebrew/bin/scrcpy", "/usr/local/bin/scrcpy"]
+        guard let scrcpy = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+            message = "Instala scrcpy para ver la pantalla (brew install scrcpy)."
+            return
+        }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: scrcpy)
+        p.arguments = ["-s", c.serial, "--window-title", "Reloj", "--stay-awake"]
+        var env = ProcessInfo.processInfo.environment
+        env["ADB"] = service.adb.path
+        p.environment = env
+        do {
+            try p.run()
+            message = "Abriendo la pantalla del reloj…"
+        } catch {
+            message = "No pude abrir scrcpy."
+        }
+    }
+}

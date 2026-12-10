@@ -1,0 +1,89 @@
+import Foundation
+
+public struct RootResult: Equatable, Sendable {
+    public let output: String
+    public let exitCode: Int
+    public init(output: String, exitCode: Int) { self.output = output; self.exitCode = exitCode }
+}
+
+/// Builds and parses root commands sent through the watch's local telnetd.
+public enum RootShell {
+    // Same scripts as the watch app (rootctl LockScript): the state lives on the watch,
+    // in a root-only folder, so both apps and the watch's boot worker share it.
+    // Port 23 is dropped on every interface but loopback (Wi-Fi and the Tailscale tun),
+    // except from the IPv4 addresses in DIR/trusted. One line each: they are typed into telnet.
+    public static let dir = "/data/misc/reloj"
+    static let rule = "INPUT ! -i lo -p tcp --dport 23 -j DROP"
+    /// Rule of older versions, which only covered Wi-Fi. Removed on unlock.
+    static let legacyRule = "INPUT -i wlan0 -p tcp --dport 23 -j DROP"
+    static let clearAccept =
+        "$t -w -S INPUT | grep -e \"--dport 23 -j ACCEPT\" | sed \"s/^-A /-D /\" | while read -r r; do $t -w $r; done"
+    public static let checkCommand = "iptables -w -C \(rule) 2>/dev/null && ip6tables -w -C \(rule) 2>/dev/null"
+    public static let lockCommand =
+        "mkdir -p \(dir); chmod 700 \(dir); echo 1 > \(dir)/locked; "
+        + "for t in iptables ip6tables; do \(clearAccept); $t -w -C \(rule) 2>/dev/null || $t -w -I \(rule); done; "
+        + "for ip in $(cat \(dir)/trusted 2>/dev/null); do iptables -w -I INPUT -s $ip -p tcp --dport 23 -j ACCEPT; done; "
+        + checkCommand
+    public static let unlockCommand =
+        "mkdir -p \(dir); chmod 700 \(dir); echo 0 > \(dir)/locked; "
+        + "for t in iptables ip6tables; do \(clearAccept); "
+        + "while $t -w -D \(rule) 2>/dev/null; do :; done; while $t -w -D \(legacyRule) 2>/dev/null; do :; done; done; true"
+    public static let trustedCommand = "cat \(dir)/trusted 2>/dev/null"
+
+    /// Adds or removes one IPv4 address from the exceptions and re-applies the lock if it is on.
+    /// nil for anything that is not a plain dotted IPv4 address (the value goes into a shell line).
+    public static func trustCommand(ip: String, trusted: Bool) -> String? {
+        guard isIPv4(ip) else { return nil }
+        let f = "\(dir)/trusted"
+        let edit = trusted
+            ? "grep -qx \(ip) \(f) 2>/dev/null || echo \(ip) >> \(f)"
+            : "grep -vx \(ip) \(f) > \(f).n 2>/dev/null; mv \(f).n \(f)"
+        return "mkdir -p \(dir); chmod 700 \(dir); \(edit); chmod 600 \(f); "
+            + "if [ \"$(cat \(dir)/locked 2>/dev/null)\" = 1 ]; then \(lockCommand); fi; true"
+    }
+
+    static func isIPv4(_ s: String) -> Bool {
+        let parts = s.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 4 && parts.allSatisfy { p in
+            !p.isEmpty && p.count <= 3 && p.allSatisfy(\.isASCII) && p.allSatisfy(\.isNumber) && Int(p)! <= 255
+        }
+    }
+
+    /// Command line typed into telnetd. Markers are split with `""` so the echoed input never matches.
+    public static func payload(for command: String) -> String {
+        "echo __B\"\"EGIN__; \(command); echo __E\"\"ND__$?"
+    }
+
+    /// Single argument for `adb shell` that pipes the payload into telnetd.
+    /// telnetd drops the session if nc sees EOF on stdin before the shell answers, so stdin
+    /// stays open through a fifo until nc exits (telnetd closes after `exit`).
+    public static func adbShellArgument(for command: String) -> String {
+        let quoted = payload(for: command).replacingOccurrences(of: "'", with: "'\\''")
+        return "f=/data/local/tmp/.reloj.$$; rm -f $f; mkfifo $f; "
+            + "toybox nc -w 12 127.0.0.1 23 < $f & p=$!; "
+            + "{ printf '%s\\nexit\\n' '\(quoted)'; while kill -0 $p 2>/dev/null; do sleep 0.2; done; } > $f; "
+            + "rm -f $f"
+    }
+
+    public static func parse(_ data: Data) -> RootResult? {
+        // Strip telnet IAC sequences (0xFF cmd opt).
+        var clean = [UInt8]()
+        clean.reserveCapacity(data.count)
+        let bytes = [UInt8](data)
+        var i = 0
+        while i < bytes.count {
+            if bytes[i] == 0xFF { i += 3; continue }
+            clean.append(bytes[i]); i += 1
+        }
+        let text = String(decoding: clean, as: UTF8.self).replacingOccurrences(of: "\r", with: "")
+        guard let begin = text.range(of: "__BEGIN__") else { return nil }
+        let rest = text[begin.upperBound...]
+        guard let regex = try? NSRegularExpression(pattern: "__END__(\\d+)"),
+              let m = regex.firstMatch(in: String(rest), range: NSRange(rest.startIndex..., in: rest)),
+              let whole = Range(m.range, in: rest),
+              let codeRange = Range(m.range(at: 1), in: rest),
+              let code = Int(rest[codeRange]) else { return nil }
+        let out = rest[..<whole.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+        return RootResult(output: out, exitCode: code)
+    }
+}

@@ -1,0 +1,88 @@
+import Foundation
+import Testing
+@testable import RelojCore
+
+@Suite struct RootShellTests {
+    @Test func payloadUsesSplitMarkers() {
+        let p = RootShell.payload(for: "id")
+        #expect(p == "echo __B\"\"EGIN__; id; echo __E\"\"ND__$?")
+        #expect(!p.contains("__BEGIN__"))
+        #expect(!p.contains("__END__"))
+    }
+
+    @Test func adbShellArgumentQuotesSingleQuotes() {
+        let a = RootShell.adbShellArgument(for: "echo 'hi'")
+        #expect(a.contains("printf '%s\\nexit\\n' '"))
+        #expect(a.contains("'\\''hi'\\''"))
+    }
+
+    // telnetd drops the session if nc sees EOF on stdin before the shell answers,
+    // so the input side must stay open until nc exits (fifo + wait on nc's pid).
+    @Test func adbShellArgumentKeepsStdinOpenUntilNcExits() {
+        let a = RootShell.adbShellArgument(for: "id")
+        #expect(a.contains("mkfifo"))
+        #expect(a.contains("toybox nc -w 12 127.0.0.1 23 < $f & p=$!"))
+        #expect(a.contains("while kill -0 $p 2>/dev/null; do sleep 0.2; done"))
+        #expect(a.hasSuffix("rm -f $f"))
+    }
+
+    @Test func parseIgnoresEchoedInputAndIac() {
+        var raw = Data([0xFF, 0xFD, 0x01, 0xFF, 0xFB, 0x03])
+        let text = "# echo __B\"\"EGIN__; id; echo __E\"\"ND__$?\r\n__BEGIN__\r\nuid=0(root)\r\n__END__0\r\n# exit\r\n"
+        raw.append(Data(text.utf8))
+        let r = RootShell.parse(raw)
+        #expect(r == RootResult(output: "uid=0(root)", exitCode: 0))
+    }
+
+    @Test func parseExitCode() {
+        let raw = Data("__BEGIN__\r\n__END__1\r\n".utf8)
+        #expect(RootShell.parse(raw) == RootResult(output: "", exitCode: 1))
+    }
+
+    @Test func parseMissingMarkersIsNil() {
+        #expect(RootShell.parse(Data("connection refused".utf8)) == nil)
+        #expect(RootShell.parse(Data("__BEGIN__\r\npartial".utf8)) == nil)
+    }
+
+    // Same scripts as the watch app: DROP on every interface but loopback, state on the watch,
+    // trusted IPv4 exceptions inserted after the DROP so they sit above it.
+    @Test func lockScripts() {
+        let r = "INPUT ! -i lo -p tcp --dport 23 -j DROP"
+        #expect(RootShell.checkCommand == "iptables -w -C \(r) 2>/dev/null && ip6tables -w -C \(r) 2>/dev/null")
+        #expect(RootShell.lockCommand.contains("echo 1 > /data/misc/reloj/locked"))
+        #expect(RootShell.lockCommand.contains("$t -w -C \(r) 2>/dev/null || $t -w -I \(r)"))
+        let drop = RootShell.lockCommand.range(of: "-I \(r)")!.lowerBound
+        let accept = RootShell.lockCommand.range(of: "-s $ip -p tcp --dport 23 -j ACCEPT")!.lowerBound
+        #expect(drop < accept)
+        #expect(RootShell.unlockCommand.contains("echo 0 > /data/misc/reloj/locked"))
+        #expect(RootShell.unlockCommand.contains("while $t -w -D INPUT -i wlan0 -p tcp --dport 23 -j DROP"))
+        for s in [RootShell.lockCommand, RootShell.unlockCommand] {
+            #expect(!s.contains("\n"))
+            #expect(!s.contains("'"))
+        }
+    }
+
+    // The IP goes into a shell line, so only plain dotted IPv4 is accepted.
+    @Test func trustCommandValidatesIPv4() {
+        #expect(RootShell.trustCommand(ip: "100.64.0.10", trusted: true)?.contains("echo 100.64.0.10 >> /data/misc/reloj/trusted") == true)
+        #expect(RootShell.trustCommand(ip: "100.64.0.10", trusted: false)?.contains("grep -vx 100.64.0.10") == true)
+        for bad in ["", "1.2.3", "1.2.3.4; reboot", "256.1.1.1", "1.2.3.4.5", "a.b.c.d", "fd7a::1"] {
+            #expect(RootShell.trustCommand(ip: bad, trusted: true) == nil)
+        }
+    }
+
+    // Re-applies the lock only when the stored choice is "locked".
+    @Test func trustCommandReappliesLockWhenLocked() {
+        let c = RootShell.trustCommand(ip: "10.0.0.1", trusted: true)!
+        #expect(c.contains("if [ \"$(cat /data/misc/reloj/locked 2>/dev/null)\" = 1 ]; then \(RootShell.lockCommand); fi"))
+    }
+
+    @Test func subnetHostsExcludeSelf() {
+        let hosts = NetworkScan.hosts(inSubnetOf: "192.168.1.10")
+        #expect(hosts.count == 253)
+        #expect(!hosts.contains("192.168.1.10"))
+        #expect(hosts.first == "192.168.1.1")
+        #expect(hosts.last == "192.168.1.254")
+        #expect(NetworkScan.hosts(inSubnetOf: "bad").isEmpty)
+    }
+}
