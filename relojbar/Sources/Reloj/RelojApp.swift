@@ -60,6 +60,10 @@ struct MenuView: View {
                 Button("Reiniciar reloj") { Task { await model.reboot() } }.disabled(model.busy)
             }
             Divider()
+            Toggle("Abrir al iniciar sesión", isOn: Binding(
+                get: { model.openAtLogin },
+                set: { model.setOpenAtLogin($0) }
+            ))
             Button("Salir") { NSApplication.shared.terminate(nil) }
         }
         .buttonStyle(.plain)

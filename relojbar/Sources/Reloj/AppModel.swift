@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import ServiceManagement
 import RelojCore
 import UniformTypeIdentifiers
 import UserNotifications
@@ -16,11 +17,20 @@ final class AppModel {
     private(set) var ownIP: String?
     /// Last online state seen by the background poll; nil before the first check.
     private var wasOnline: Bool?
+    /// Whether macOS opens the app at login (a login item via SMAppService).
+    private(set) var openAtLogin = SMAppService.mainApp.status == .enabled
 
     var connected: Bool { connection != nil && status?.online == true }
     var macTrusted: Bool { ownIP.map { status?.trusted.contains($0) == true } ?? false }
 
     init() {
+        // Login item on by default, once: without it the notifications stop after a Mac restart.
+        // The user's later choice in the menu wins.
+        let key = "loginItemDefaulted"
+        if !UserDefaults.standard.bool(forKey: key) {
+            UserDefaults.standard.set(true, forKey: key)
+            setOpenAtLogin(true)
+        }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         // Poll in the background so the menu bar icon and the notifications stay current.
         Task { [weak self] in
@@ -200,5 +210,14 @@ final class AppModel {
         } catch {
             message = "No pude abrir scrcpy."
         }
+    }
+
+    func setOpenAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            message = "No pude cambiar el inicio de sesión: \(error.localizedDescription)"
+        }
+        openAtLogin = SMAppService.mainApp.status == .enabled
     }
 }

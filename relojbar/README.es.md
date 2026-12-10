@@ -20,5 +20,6 @@ Aparece un icono de reloj en la barra de menús. Permite el acceso a la red loca
 - **Conectar**: prueba la última IP, los dispositivos ADB conectados, mDNS, los equipos Android en línea de Tailscale y, por último, escanea el puerto 5555 en las redes /24 del Mac. Confirma el modelo `Google Pixel Watch` y, si sale "No route to host", reinicia el servidor adb.
 - **Estado**: IP, batería, almacenamiento libre, bloqueo de root desde la red y sus excepciones. Una comprobación en segundo plano cada minuto avisa cuando el reloj se conecta o se desconecta.
 - **Acciones**: ver la pantalla (scrcpy), shell root en Terminal, captura al Escritorio, instalar un APK, bloquear o abrir root desde la red, permitir la IP de Tailscale de este Mac aunque esté bloqueado y reiniciar.
+- **Abrir al iniciar sesión**: abre la app al iniciar sesión (activado por defecto la primera vez, para que los avisos sigan tras reiniciar el Mac).
 
 La interfaz está en español.
