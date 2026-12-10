@@ -1,6 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// Release signing reads ../private/signing/release.properties, which is not in the repo.
+// Without it, release builds come out unsigned.
+val signingDir = rootProject.file("../private/signing")
+val signingProps = Properties().apply {
+    val f = signingDir.resolve("release.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
@@ -17,6 +27,23 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    signingConfigs {
+        if (!signingProps.isEmpty) {
+            create("release") {
+                storeFile = signingDir.resolve(signingProps.getProperty("storeFile"))
+                storePassword = signingProps.getProperty("storePassword")
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = signingProps.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.findByName("release")
+        }
     }
 
     compileOptions {

@@ -2,6 +2,8 @@
 
 # r800-wear-tools
 
+[![CI](https://github.com/MayDayCaio/r800-wear-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/MayDayCaio/r800-wear-tools/actions/workflows/ci.yml)
+
 Tools for a 2018 Samsung Galaxy Watch (SM-R800) running the unofficial [Depth118 Wear OS 3.5 port](https://github.com/Depth118/galaxy-watch-wearos), rooted through its developer-mode telnet shell.
 
 | Folder | What it is |
@@ -36,9 +38,13 @@ If you use Tailscale, you can also restrict who reaches the watch in the [access
 
 Check it in the policy editor's preview before saving: tagged servers lose access to your personal devices.
 
+## Download
+
+Signed APKs (Root, Carta celeste) and `Reloj.app` are on the [Releases](https://github.com/MayDayCaio/r800-wear-tools/releases) page. `Reloj.app` is ad-hoc signed: the first time, right-click it and choose Open. The release APKs use a different key from local debug builds, so uninstall a debug build first.
+
 ## Build
 
-- Watch apps: Android SDK 36, JDK 17. Run `./gradlew testDebugUnitTest assembleDebug` in `rootctl/`, `watchface/` or `launcher/`. Install with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+- Watch apps: Android SDK 36, JDK 17. Run `./gradlew testDebugUnitTest assembleDebug` in `rootctl/`, `watchface/` or `launcher/`. Install with `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Release builds are signed only when `private/signing/release.properties` exists (not in the repo).
 - Mac app: see [`relojbar/README.md`](relojbar/README.md).
 
 ## Boot script
