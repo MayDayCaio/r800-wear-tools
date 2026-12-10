@@ -1,0 +1,46 @@
+--- android-helper.sh.orig	2026-12-10 19:11:16
++++ android-helper.sh	2026-12-10 19:19:37
+@@ -590,7 +590,9 @@
+         for i in $($B seq 1 45); do inet && break; $B sleep 2; done
+     fi
+     MODE=android
+-    if ! inet; then
++    # 2026-12-10: without wpa.conf the fallback took Wi-Fi away from Android with
++    # nothing to join, and stayed there: no network until the next reboot.
++    if ! inet && [ -f /oem/r800dev/wpa.conf ]; then
+         # fallback: our own supplicant + DHCP (Android Wi-Fi off so it cannot fight)
+         MODE=helper
+         /system/bin/cmd wifi set-wifi-enabled disabled; /system/bin/setprop ctl.stop wpa_supplicant; $B sleep 3
+@@ -650,20 +652,29 @@
+       done ) &
+     k "wifi($MODE) $($B ip -4 addr show wlan0 | $B grep -o 'inet [0-9.]*'), telnet on 23"
+     # Keep the shell alive; in Android mode re-join if the network is lost.
++    # Tailscale VPN: the wlan0/main rules above (pref 9998/9999) outrank the VPN's
++    # tun table, so replies to tailnet peers left by Wi-Fi and were lost. Route the
++    # tailnet range (100.64.0.0/10) through whichever tun holds the 100.x address.
++    tsr() { t=$($B ip -4 -o addr show 2>/dev/null | $B awk '/inet 100\./ && $2 ~ /^tun/ {print $2; exit}')
++        [ -n "$t" ] || return 0
++        /system/bin/ip rule show pref 9990 2>/dev/null | $B grep -q "lookup $t" && return 0
++        while /system/bin/ip rule del pref 9990 2>/dev/null; do :; done
++        /system/bin/ip rule add to 100.64.0.0/10 lookup "$t" pref 9990 2>/dev/null; }
+     ( n=0; while :; do
+         tnet
++        tsr
+         if [ $MODE = android ]; then
+             if inet; then n=0; else n=$((n+1)); fi
+-            [ $n -eq 4 ] && [ -n "$PASS" ] && /system/bin/cmd wifi connect-network "$SSID" wpa2 "$PASS" > /dev/null 2>&1
++            [ $n -eq 4 ] && [ -n "$SSID" ] && [ -n "$PASS" ] && /system/bin/cmd wifi connect-network "$SSID" wpa2 "$PASS" > /dev/null 2>&1
+             # 2026-11-19: after an AP deauth (reason 6) one connect-network was
+             # not enough: Android sat scanning for 24 min until Wi-Fi was
+             # toggled by hand. Still down after 4 min: toggle and re-join,
+             # every 4 min until it comes back.
+-            if [ $n -ge 8 ] && [ $((n % 8)) -eq 0 ] && [ -n "$PASS" ]; then
++            if [ $n -ge 8 ] && [ $((n % 8)) -eq 0 ]; then
+                 k "wifi down $((n / 2)) min: toggling Wi-Fi"
+                 /system/bin/cmd wifi set-wifi-enabled disabled; $B sleep 3
+                 /system/bin/cmd wifi set-wifi-enabled enabled; $B sleep 8
+-                /system/bin/cmd wifi connect-network "$SSID" wpa2 "$PASS" > /dev/null 2>&1
++                [ -n "$SSID" ] && [ -n "$PASS" ] && /system/bin/cmd wifi connect-network "$SSID" wpa2 "$PASS" > /dev/null 2>&1
+             fi
+             /system/bin/ip rule add from all lookup wlan0 pref 9998 2>/dev/null
+         else
