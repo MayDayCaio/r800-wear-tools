@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Arco del día · esfera</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Roboto+Flex:opsz,wght@8..144,200..700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--chalk:#f4f1ea;--chalk2:#b9b7c9;--amber:#ffb21e;--ver:#ff6b3d}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#0b0d16;color:var(--chalk);font-family:"Roboto Flex",system-ui,sans-serif;display:grid;place-items:center;padding:32px 20px}
+.stage{display:grid;grid-template-columns:auto minmax(260px,330px);gap:56px;align-items:center}
+@media (max-width:780px){.stage{grid-template-columns:1fr;justify-items:center}}
+.case{width:400px;height:400px;border-radius:50%;padding:20px;background:radial-gradient(circle at 32% 28%,#6a6d75,#2b2d33 55%,#141519);box-shadow:0 30px 60px rgba(0,0,0,.6),inset 0 1px 1px rgba(255,255,255,.15)}
+svg.face{display:block;width:360px;height:360px;border-radius:50%;background:#000}
+h1{font:italic 500 34px "Cormorant Garamond",Georgia,serif;margin:0 0 6px}
+p{color:var(--chalk2);font-size:14.5px;line-height:1.55;margin:0 0 18px}
+.group{border-top:1px solid #262a3a;padding:14px 0}
+.lbl{font-size:12px;letter-spacing:.08em;color:#8f93a8;font-weight:650;margin-bottom:10px;display:flex;justify-content:space-between}
+.lbl output{color:var(--amber);letter-spacing:0;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--amber);height:32px}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14.5px;min-height:44px;cursor:pointer}
+.switch input{appearance:none;width:42px;height:24px;border-radius:12px;background:#2e3552;position:relative;cursor:pointer;flex:none;transition:background 150ms}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--chalk);transition:transform 150ms cubic-bezier(.2,.8,.2,1)}
+.switch input:checked{background:var(--ver)}
+.switch input:checked::after{transform:translateX(18px)}
+.note{font-size:12.5px;color:#8f93a8;line-height:1.5}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+</style>
+</head>
+<body>
+<main class="stage">
+  <div class="case"><svg class="face" id="face" viewBox="0 0 360 360" role="img" aria-label="Esfera Arco del día"></svg></div>
+  <aside>
+    <h1>Arco del día</h1>
+    <p>Un paisaje con su horizonte. El día es un arco de 06 a 24 h: el sol lo recorre mientras hay luz y la noche sigue en añil. El color del cielo cambia con la hora, del amanecer al anochecer.</p>
+    <div class="group">
+      <div class="lbl">HORA DEL DÍA <output id="out">14:12</output></div>
+      <input type="range" id="hour" min="0" max="1439" value="852" aria-label="Hora del día">
+      <label class="switch">Hora real del Mac<input type="checkbox" id="live"></label>
+      <label class="switch">Pantalla siempre activa (ambiente)<input type="checkbox" id="amb"></label>
+    </div>
+    <div class="note">La luna es la real de hoy. Los eventos, la salida y puesta del sol, la batería y los pasos son inventados.</div>
+  </aside>
+</main>
+<script>
+const NS="http://www.w3.org/2000/svg";
+const E=(p,tag,a={},txt)=>{const e=document.createElementNS(NS,tag);for(const k in a)if(a[k]!=null)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;p.appendChild(e);return e};
+const rng=s=>()=>((s=(s*16807)%2147483647)/2147483647);
+const C={chalk:"#f4f1ea",chalk2:"#b9b7c9",amber:"#ffb21e",ver:"#ff6b3d",teal:"#3fb6a8",indigo:"#3b4f8f"};
+const SERIF='"Cormorant Garamond",Georgia,serif', MONO='"JetBrains Mono",ui-monospace,monospace', SANS='"Roboto Flex",system-ui,sans-serif';
+const RISE=8+27/60, SET=17+50/60, HZ=226;
+const EVENTS=[{h:9,n:"Standup",w:2},{h:16.5,n:"Dentista",w:4},{h:18,n:"Correos",w:2},{h:20,n:"Pádel",w:3}];
+const DAYS=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"],MON=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+const STEPS=(()=>{const r=rng(9),b=[];for(let h=0;h<24;h++){let v=h<7||h>22?0:h<9?r()*.6+.3:h<12?r()*.4+.2:h<15?r()*.7+.2:h<20?r()*.5+.1:r()*.3;if(h===8||h===13)v=.95;b.push(v)}return b})();
+const STARS=(()=>{const r=rng(13),a=[];for(let i=0;i<220;i++){const x=r()*360,y=r()*HZ;a.push([x,y,[.45,.5,.6,.8,1,1.3][Math.floor(r()*6)]])}return a})();
+
+/* sky palettes, top -> horizon */
+const PAL={night:["#03061a","#060d2c","#0b1640","#121d4c","#1a2552"],
+  twilight:["#060d2c","#14215a","#3a2d66","#7a4560","#d0703a"],
+  day:["#0a2058","#173a80","#2a5596","#4a72aa","#8199b8"]};
+const mix=(a,b,t)=>{const p=s=>[1,3,5].map(i=>parseInt(s.substr(i,2),16));const A=p(a),B=p(b);return"#"+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,"0")).join("")};
+function skyAt(h){ // 0 night .. 1 twilight .. 2 day
+  const d=Math.min(Math.abs(h-RISE),Math.abs(h-SET)),inDay=h>RISE&&h<SET;
+  if(d<1){const t=d; return inDay?PAL.twilight.map((c,i)=>mix(c,PAL.day[i],t)):PAL.twilight.map((c,i)=>mix(c,PAL.night[i],t))}
+  return inDay?PAL.day:PAL.night}
+function nightness(h){const inDay=h>RISE&&h<SET;const d=Math.min(Math.abs(h-RISE),Math.abs(h-SET));return inDay?Math.max(0,1-d)*.4:Math.min(1,.4+d*.6)}
+function moonPhase(d){const P=29.530588853,ref=Date.UTC(2000,0,6,18,14);const age=(((d-ref)/864e5)%P+P)%P;return{illum:(1-Math.cos(2*Math.PI*age/P))/2,waning:age>P/2}}
+
+const svg=document.getElementById("face");
+const ax=180,rx=150,ry=168;const T=h=>Math.max(0,Math.min(1,(h-6)/18));
+const AP=h=>{const t=T(h)*Math.PI;return[ax-rx*Math.cos(t),HZ-ry*Math.sin(t)]};
+const seg=(h0,h1)=>{let p="";for(let i=0;i<=40;i++){const[x,y]=AP(h0+(h1-h0)*i/40);p+=(i?"L":"M")+x.toFixed(1)+" "+y.toFixed(1)}return p};
+const hhmm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(Math.floor(m%60)).padStart(2,"0");
+const until=(h,n)=>{const d=Math.round((h-n)*60);return(d>=60?Math.floor(d/60)+" h ":"")+(d%60)+" min"};
+
+function draw({min,amb,date}){svg.replaceChildren();const NOW=min/60;const d=E(svg,"defs");
+  const c=E(d,"clipPath",{id:"clip"});E(c,"circle",{cx:180,cy:180,r:180});
+  const bl=E(d,"filter",{id:"blur",x:"-100%",y:"-100%",width:"300%",height:"300%"});E(bl,"feGaussianBlur",{stdDeviation:8});
+  const gl=E(d,"filter",{id:"glow",x:"-100%",y:"-100%",width:"300%",height:"300%"});E(gl,"feGaussianBlur",{stdDeviation:2,result:"b"});const m=E(gl,"feMerge");E(m,"feMergeNode",{in:"b"});E(m,"feMergeNode",{in:"SourceGraphic"});
+  const gr=E(d,"filter",{id:"grain"});E(gr,"feTurbulence",{type:"fractalNoise",baseFrequency:.9,numOctaves:2,seed:4});E(gr,"feColorMatrix",{values:"0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .05 0"});E(gr,"feComposite",{in2:"SourceGraphic",operator:"in"});
+  const root=E(svg,"g",{"clip-path":"url(#clip)"});
+  const isDay=NOW>RISE&&NOW<SET, nextEv=EVENTS.find(e=>e.h>NOW);
+  if(amb){E(root,"rect",{width:360,height:360,fill:"#000"})}
+  else{const pal=skyAt(NOW);const g=E(d,"linearGradient",{id:"sky",x1:0,y1:0,x2:0,y2:1});pal.forEach((col,i)=>E(g,"stop",{offset:[0,.45,.75,.92,1][i],"stop-color":col}));
+    E(root,"rect",{width:360,height:HZ,fill:"url(#sky)"});
+    const[sx]=AP(Math.min(Math.max(NOW,RISE),SET));const gx=(sx/360*100).toFixed(0)+"%";
+    const tw=Math.min(Math.abs(NOW-RISE),Math.abs(NOW-SET));
+    const glow=E(d,"radialGradient",{id:"hglow",cx:gx,cy:"100%",r:"55%"});E(glow,"stop",{offset:0,"stop-color":C.amber,"stop-opacity":Math.max(.08,.45-tw*.12)});E(glow,"stop",{offset:1,"stop-color":C.amber,"stop-opacity":0});
+    E(root,"rect",{width:360,height:HZ,fill:"url(#hglow)"});
+    const nf=nightness(NOW);STARS.forEach(([x,y,r])=>{if(y>HZ-20)return;E(root,"circle",{cx:x,cy:y,r,fill:C.chalk,"fill-opacity":((.15+.25*r)*nf*(1-y/HZ*.6)).toFixed(2)})});
+  }
+  // arc
+  const dim=amb?.55:1;
+  E(root,"path",{d:seg(6,RISE),fill:"none",stroke:amb?"#444":C.indigo,"stroke-width":1.4,"stroke-dasharray":"1 4","stroke-linecap":"round"});
+  E(root,"path",{d:seg(SET,24),fill:"none",stroke:amb?"#444":"#7d8be0","stroke-width":1.4,"stroke-dasharray":"1 4","stroke-linecap":"round"});
+  const pastEnd=Math.max(RISE,Math.min(NOW,SET));
+  if(NOW>RISE)E(root,"path",{d:seg(RISE,pastEnd),fill:"none",stroke:amb?"#8a6a26":C.amber,"stroke-width":amb?1.6:3,"stroke-linecap":"round"});
+  if(NOW<SET)E(root,"path",{d:seg(Math.max(NOW,RISE),SET),fill:"none",stroke:amb?"#5a4618":C.amber,"stroke-opacity":amb?1:.5,"stroke-width":1.6,"stroke-dasharray":"5 4"});
+  if(!amb)[9,12,15,18,21].forEach(h=>{const[x,y]=AP(h);const t=T(h)*Math.PI;const nx=-Math.cos(t),ny=-Math.sin(t);
+    E(root,"line",{x1:x,y1:y,x2:x+nx*7,y2:y+ny*7,stroke:C.chalk,"stroke-opacity":.5,"stroke-width":1});
+    E(root,"text",{x:x+nx*15,y:y+ny*15+3,fill:C.chalk2,"fill-opacity":.85,"font-family":MONO,"font-size":7.5,"text-anchor":"middle"},String(h).padStart(2,"0"))});
+  // events
+  EVENTS.forEach(e=>{const past=e.h<=NOW,next=e===nextEv;if(amb&&!next)return;const[x,y]=AP(e.h);const col=amb?"#a05a40":next?C.ver:past?"#7d7f9a":C.chalk;
+    if(next&&!amb)E(root,"circle",{cx:x,cy:y,r:9,fill:"none",stroke:C.ver,"stroke-opacity":.45});
+    E(root,"circle",{cx:x,cy:y,r:e.w,fill:col,stroke:"#050b24","stroke-width":1.2});
+    const t=T(e.h)*Math.PI;const ex=x+Math.cos(t)*16,ey=y+Math.sin(t)*16;
+    E(root,"text",{x:e.h<12?ex-6:ex,y:ey+4,"text-anchor":e.h<12?"start":"middle","font-family":SERIF,"font-style":"italic","font-weight":500,"font-size":11.5,fill:col,"fill-opacity":past?.6:1},e.n)});
+  // sun or moon
+  if(isDay){const[sx,sy]=AP(NOW);if(!amb)E(root,"circle",{cx:sx,cy:sy,r:20,fill:C.amber,"fill-opacity":.22,filter:"url(#blur)"});
+    E(root,"circle",{cx:sx,cy:sy,r:amb?6:8,fill:amb?"none":"#fff1c4",stroke:amb?"#b08a3a":C.amber,"stroke-width":amb?1.4:2,filter:amb?null:"url(#glow)"})}
+  else{const h=NOW<6?6:NOW;const[mx,my]=AP(h);const mp=moonPhase(date);const r=7;
+    E(root,"circle",{cx:mx,cy:my,r,fill:"#0a1230",stroke:"rgba(244,241,234,.6)","stroke-width":.9});
+    const k=1-2*mp.illum,rr=Math.abs(k)*r,lit=mp.waning?0:1;
+    E(root,"path",{d:`M${mx} ${my-r}A${r} ${r} 0 0 ${lit} ${mx} ${my+r}A${rr} ${r} 0 0 ${k>0?1-lit:lit} ${mx} ${my-r}Z`,fill:amb?"#8d8a80":"#ece6d2"})}
+  // centre text
+  E(root,"text",{x:180,y:132,fill:amb?"#9c8a5e":C.amber,"font-family":SERIF,"font-style":"italic","font-weight":500,"font-size":16,"text-anchor":"middle"},`${DAYS[date.getDay()]} ${date.getDate()} ${MON[date.getMonth()]}`);
+  E(root,"text",{x:180,y:180,fill:amb?"#cfcbc2":C.chalk,"font-family":SANS,"font-weight":200,"font-size":62,"text-anchor":"middle","letter-spacing":-2},hhmm(min));
+  {const t=E(root,"text",{x:180,y:204,"text-anchor":"middle","font-family":SANS,"font-size":11.5});
+   if(nextEv){const H=Math.floor(nextEv.h),M=Math.round(nextEv.h%1*60);E(t,"tspan",{fill:amb?"#a05a40":C.ver,"font-weight":650},hhmm(H*60+M)+" ");E(t,"tspan",{fill:amb?"#9a978f":C.chalk},nextEv.n+" ");E(t,"tspan",{fill:C.chalk2,"fill-opacity":amb?.6:1},"· en "+until(nextEv.h,NOW))}
+   else{E(t,"tspan",{fill:C.chalk2,"font-family":SERIF,"font-style":"italic","font-size":13.5},"Nada más hoy")}}
+  // ground
+  if(!amb){E(root,"path",{d:`M0 ${HZ} L360 ${HZ} L360 360 L0 360Z`,fill:"#04060d"});
+    E(root,"path",{d:`M0 ${HZ+2} L28 ${HZ-6} L52 ${HZ-1} L78 ${HZ-14} L104 ${HZ-4} L128 ${HZ-9} L150 ${HZ} L210 ${HZ} L232 ${HZ-7} L250 ${HZ-3} L276 ${HZ-17} L300 ${HZ-5} L330 ${HZ-11} L360 ${HZ-2} L360 ${HZ+4} L0 ${HZ+4}Z`,fill:"#04060d"})}
+  E(root,"line",{x1:0,y1:HZ+3,x2:360,y2:HZ+3,stroke:amb?"#3a3a3a":C.amber,"stroke-opacity":amb?1:.35,"stroke-width":.7});
+  E(root,"text",{x:46,y:HZ+16,fill:amb?"#7a6530":C.amber,"font-family":MONO,"font-size":8},"↑ 08:27");
+  E(root,"text",{x:314,y:HZ+16,fill:amb?"#7a6530":C.amber,"font-family":MONO,"font-size":8,"text-anchor":"end"},"↓ 17:50");
+  if(!amb){
+    [[126,"64 %","batería"],[180,"6240","pasos"],[234,"3","avisos"]].forEach(([x,v,l])=>{
+      E(root,"text",{x,y:HZ+40,fill:C.chalk,"font-family":SANS,"font-weight":600,"font-size":13,"text-anchor":"middle"},v);
+      E(root,"text",{x,y:HZ+51,fill:C.chalk2,"font-family":MONO,"font-size":6,"letter-spacing":1,"text-anchor":"middle"},l.toUpperCase())});
+    const cur=Math.floor(NOW);STEPS.forEach((v,h)=>{const x=108+h*6,hg=h<=cur?Math.max(1,v*22):1;
+      E(root,"rect",{x,y:HZ+86-hg,width:4.3,height:hg,rx:1,fill:h<=cur?C.teal:C.chalk,"fill-opacity":h<=cur?(h===cur?1:.7):.14})});
+    E(root,"line",{x1:106,y1:HZ+87,x2:254,y2:HZ+87,stroke:C.chalk,"stroke-opacity":.2,"stroke-width":.6});
+    E(root,"text",{x:180,y:HZ+99,fill:C.chalk2,"font-family":MONO,"font-size":6,"letter-spacing":1.2,"text-anchor":"middle"},"PASOS POR HORA");
+    E(root,"rect",{width:360,height:360,filter:"url(#grain)",fill:"#fff"});
+  }
+}
+const $=id=>document.getElementById(id);const state={min:852,amb:false};
+function update(){const d=new Date();if($("live").checked){state.min=d.getHours()*60+d.getMinutes();$("hour").value=state.min}
+  $("out").textContent=hhmm(state.min);draw({min:state.min,amb:state.amb,date:d})}
+$("hour").oninput=e=>{$("live").checked=false;state.min=+e.target.value;update()};
+$("live").onchange=update;$("amb").onchange=e=>{state.amb=e.target.checked;update()};
+setInterval(()=>{if($("live").checked)update()},5000);update();
+</script>
+</body>
+</html>

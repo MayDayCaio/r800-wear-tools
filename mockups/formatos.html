@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tres formatos para la esfera</title>
+<style>
+:root{--sky:#0a1433;--chalk:#f4f1ea;--chalk2:#b9b7c9;--amber:#ffb21e;--ver:#ff6b3d;--teal:#3fb6a8;--grid:#2b3a6e}
+*{box-sizing:border-box}
+body{margin:0;background:#0c0f1a;color:var(--chalk);font-family:"Roboto Flex",system-ui,sans-serif;padding:36px 24px}
+h1{font:italic 400 28px Georgia,serif;margin:0 0 6px;text-align:center}
+.lead{color:var(--chalk2);text-align:center;margin:0 0 32px;font-size:14.5px}
+.row{display:flex;flex-wrap:wrap;gap:40px;justify-content:center}
+figure{margin:0;width:360px}
+figcaption{margin-top:16px}
+figcaption b{font-size:20px;display:block;margin-bottom:4px}
+figcaption span{color:var(--chalk2);font-size:14px;line-height:1.5}
+.face{position:relative;width:360px;height:360px;border-radius:50%;overflow:hidden;background:var(--sky);box-shadow:0 0 0 10px #24262c,0 20px 40px rgba(0,0,0,.5);font-variant-numeric:tabular-nums}
+.face svg{position:absolute;inset:0}
+.abs{position:absolute;left:0;right:0;text-align:center}
+.serif{font-family:Georgia,"Roboto Serif",serif;font-style:italic}
+</style>
+</head>
+<body>
+<h1>Tres formatos, mismo cielo</h1>
+<p class="lead">Los colores del Atlas se quedan; cambia cómo se reparte la esfera. Datos inventados.</p>
+<div class="row">
+
+<!-- A: Limpio -->
+<figure>
+<div class="face">
+<svg viewBox="0 0 360 360" id="sA"></svg>
+<div class="abs serif" style="top:70px;font-size:18px;color:var(--amber)">Miércoles 9 de diciembre</div>
+<div class="abs" style="top:100px;font-size:104px;font-weight:200;letter-spacing:-.04em;line-height:1">14:12</div>
+<div class="abs" style="top:222px;font-size:17px"><b style="color:var(--ver)">16:30</b> Dentista · en 2 h 18</div>
+<div class="abs" style="top:262px;font-size:14px;font-weight:600;color:var(--chalk2);letter-spacing:.02em">64 %&nbsp;&nbsp;·&nbsp;&nbsp;6240 pasos&nbsp;&nbsp;·&nbsp;&nbsp;3 avisos</div>
+</div>
+<figcaption><b>A · Limpio</b><span>Sin tarjeta ni pestañas. Todo centrado sobre el cielo, de arriba abajo: fecha, hora grande, próximo evento y datos. Lo más fácil de leer.</span></figcaption>
+</figure>
+
+<!-- B: Esfera de agujas -->
+<figure>
+<div class="face">
+<svg viewBox="0 0 360 360" id="sB"></svg>
+<div class="abs serif" style="top:112px;font-size:15px;color:var(--amber)">mié 9 dic</div>
+<div class="abs" style="top:226px;font-size:14px"><b style="color:var(--ver)">16:30</b> Dentista</div>
+<div class="abs" style="top:248px;font-size:12.5px;color:var(--chalk2);font-weight:600">64 % · 6240 pasos</div>
+</div>
+<figcaption><b>B · Agujas entre estrellas</b><span>Reloj de agujas. Tus eventos de hoy son estrellas en el borde, en su hora y más grandes cuanto más importan; el naranja es el siguiente. Ves el día entero de un vistazo.</span></figcaption>
+</figure>
+
+<!-- C: Mitades -->
+<figure>
+<div class="face">
+<svg viewBox="0 0 360 360" id="sC"></svg>
+<div class="abs" style="top:56px;font-size:88px;font-weight:300;letter-spacing:-.035em;line-height:1">14:12</div>
+<div class="abs serif" style="top:150px;font-size:16px;color:var(--amber)">Miércoles 9 de diciembre</div>
+<div style="position:absolute;left:62px;right:62px;top:196px;font-size:15px;line-height:1">
+  <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid rgba(244,241,234,.18)"><span><b style="color:var(--ver)">16:30</b> Dentista</span><span style="color:var(--chalk2)">2 h 18</span></div>
+  <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid rgba(244,241,234,.18)"><span><b>20:00</b> Pádel</span><span style="color:var(--chalk2)">5 h 48</span></div>
+  <div style="display:flex;justify-content:center;gap:18px;padding:10px 0;border-top:1px solid rgba(244,241,234,.18);font-size:13.5px;font-weight:600;color:var(--chalk2)"><span>64 %</span><span>6240 pasos</span><span>3 avisos</span></div>
+</div>
+</div>
+<figcaption><b>C · Mitades</b><span>Arriba la hora; abajo una lista corta con los dos próximos eventos y tus datos, separados por líneas finas. Más información sin perder orden.</span></figcaption>
+</figure>
+
+</div>
+<script>
+const NS="http://www.w3.org/2000/svg";
+function stars(svg,seed,skip){let s=seed;const r=()=>((s=(s*16807)%2147483647)/2147483647);
+  for(let i=0;i<80;i++){const a=r()*6.283,d=170*Math.sqrt(r()),x=180+d*Math.cos(a),y=180+d*Math.sin(a);if(skip(x,y))continue;
+    const m=[.6,.6,.8,1,1.3,1.8][Math.floor(r()*6)];const c=document.createElementNS(NS,"circle");
+    c.setAttribute("cx",x);c.setAttribute("cy",y);c.setAttribute("r",m);c.setAttribute("fill","#f4f1ea");c.setAttribute("fill-opacity",.15+.1*m);svg.appendChild(c)}}
+const add=(svg,tag,at)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);svg.appendChild(e);return e};
+stars(sA,7,(x,y)=>y>60&&y<290&&x>40&&x<320);
+stars(sC,11,(x,y)=>y>50&&y<320&&x>50&&x<310);
+// B: analog
+stars(sB,5,(x,y)=>Math.hypot(x-180,y-180)>150);
+for(let h=0;h<60;h++){const a=h*6*Math.PI/180,big=h%5===0,r1=big?150:156;
+  add(sB,"line",{x1:180+r1*Math.sin(a),y1:180-r1*Math.cos(a),x2:180+162*Math.sin(a),y2:180-162*Math.cos(a),stroke:"#f4f1ea","stroke-opacity":big?.7:.25,"stroke-width":big?2:1})}
+[[9,0,2.5,"#6f7390"],[16,30,6,"#ff6b3d"],[18,0,3,"#f4f1ea"],[20,0,4.5,"#f4f1ea"]].forEach(([h,m,r,c])=>{const a=((h%12)+m/60)*30*Math.PI/180;
+  add(sB,"circle",{cx:180+138*Math.sin(a),cy:180-138*Math.cos(a),r,fill:c})});
+const hand=(deg,len,w,c)=>{const a=deg*Math.PI/180;add(sB,"line",{x1:180,y1:180,x2:180+len*Math.sin(a),y2:180-len*Math.cos(a),stroke:c,"stroke-width":w,"stroke-linecap":"round"})};
+hand((2+12/60)*30,78,6,"#f4f1ea");hand(12*6,118,3,"#f4f1ea");
+add(sB,"circle",{cx:180,cy:180,r:5,fill:"#ffb21e"});
+</script>
+</body>
+</html>

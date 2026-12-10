@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas con pestañas · modelo del launcher</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,300..800&family=Roboto+Serif:ital,opsz,wght@1,8..144,300..500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --sky:#0a1433; --sky-deep:#060d24; --chalk:#f4f1ea; --chalk-2:#c9c6d6;
+  --amber:#ffb21e; --vermilion:#ff6b3d; --teal:#3fb6a8; --lav:#9d8cff; --grid:#3b4f8f;
+  --leaf:rgba(244,241,234,.085); --leaf-edge:rgba(244,241,234,.24); --hair:rgba(244,241,234,.18);
+  --hinge:90ms;
+  --sans:"Roboto Flex",system-ui,sans-serif; --serif:"Roboto Serif",Georgia,serif;
+}
+*{box-sizing:border-box}
+html{background:#0c0f1a;color:var(--chalk);font-family:var(--sans)}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:32px 20px}
+::selection{background:var(--vermilion);color:var(--sky-deep)}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+
+.stage{display:grid;grid-template-columns:auto minmax(260px,340px);gap:56px;align-items:center}
+@media (max-width:760px){.stage{grid-template-columns:1fr;justify-items:center;gap:32px}}
+
+/* ---------- the watch ---------- */
+.watch{position:relative;width:420px;height:420px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#5d6068,#2a2c31 55%,#17181c);
+  box-shadow:0 30px 60px rgba(0,0,0,.55),inset 0 2px 2px rgba(255,255,255,.12);display:grid;place-items:center}
+.bezel-teeth{position:absolute;inset:6px;border-radius:50%;
+  background:repeating-conic-gradient(from 0deg,#3a3c42 0 2.5deg,#26282c 2.5deg 5deg);
+  -webkit-mask:radial-gradient(circle,transparent 196px,#000 197px);mask:radial-gradient(circle,transparent 196px,#000 197px)}
+.face{position:relative;width:360px;height:360px;border-radius:50%;overflow:hidden;background:var(--sky);
+  font-variant-numeric:tabular-nums;user-select:none;cursor:default;transition:background 200ms}
+.face > svg{position:absolute;inset:0}
+#sky circle{transition:opacity 200ms}
+
+/* tab rail */
+.tab-hit{fill:none;stroke:transparent;stroke-width:44;cursor:pointer}
+.tab-arc{fill:none;transition:none}
+.tab-label{font:700 11px/1 var(--sans);letter-spacing:.08em;pointer-events:none}
+
+/* acetate leaf */
+.leaf{position:absolute;left:40px;top:66px;width:222px;height:228px;border-radius:18px;
+  background:var(--leaf);border:1px solid var(--leaf-edge);
+  box-shadow:0 8px 22px rgba(2,6,20,.45);transform-origin:0 50%;
+  display:flex;flex-direction:column;justify-content:center;padding:0 18px}
+.leaf::before,.leaf::after{content:"";position:absolute;left:7px;width:6px;height:6px;border-radius:50%;background:var(--sky-deep);box-shadow:inset 0 1px 1px rgba(0,0,0,.6)}
+.leaf::before{top:40px}.leaf::after{bottom:40px}
+.leaf.hinge{animation:hinge var(--hinge) steps(2,jump-none) both}
+@keyframes hinge{from{transform:perspective(700px) rotateY(-62deg);opacity:.55}to{transform:none;opacity:1}}
+
+.date{font:italic 400 15px/1.2 var(--serif);color:var(--amber);text-align:center}
+.time{font-weight:300;font-size:74px;line-height:.95;letter-spacing:-.03em;text-align:center;margin-top:2px;font-variation-settings:"opsz" 144}
+.next{font-size:14.5px;text-align:center;margin-top:8px;line-height:1.3}
+.next b{color:var(--vermilion);font-weight:650}
+.hair{height:1px;background:var(--hair);margin:12px 0 10px}
+.stats{display:flex;justify-content:center;gap:14px;font-size:13.5px;font-weight:600}
+.stats button,.row-btn{background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:6px;margin:0}
+.stats button{display:flex;align-items:center;gap:5px;padding:4px 2px;min-height:32px}
+.stats svg{width:15px;height:15px;min-width:15px;flex:none}
+.muted{color:var(--chalk-2);font-weight:500}
+
+.h{font:italic 400 15px/1.2 var(--serif);color:var(--amber);margin-bottom:8px}
+.list{display:flex;flex-direction:column}
+.row{display:grid;width:100%;grid-template-columns:18px 42px minmax(0,1fr);align-items:center;column-gap:6px;min-height:38px;padding:3px 0;border-top:1px solid var(--hair);font-size:14px;line-height:1.2}
+.row .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row:first-child{border-top:0}
+.row .t{font-weight:650}
+.row .sub{display:block;font-size:11.5px;color:var(--chalk-2);font-weight:500}
+.row.done{color:var(--chalk-2)}.row.done .n{text-decoration:line-through;text-decoration-color:var(--hair)}
+.row .soon{color:var(--vermilion)}
+
+.metric{border-top:1px solid var(--hair);padding:8px 0}
+.metric:first-of-type{border-top:0}
+.metric .k{font-size:11.5px;letter-spacing:.06em;color:var(--chalk-2);font-weight:600}
+.metric .v{font-size:24px;font-weight:500;letter-spacing:-.01em}
+.metric .v small{font-size:13px;color:var(--chalk-2);font-weight:500;margin-left:4px}
+.ruler{position:relative;height:10px;margin-top:4px}
+.ruler i{position:absolute;top:4px;height:1px;left:0;right:0;background:var(--hair)}
+.ruler b{position:absolute;top:3px;height:3px;left:0;background:var(--teal);border-radius:2px}
+.ruler s{position:absolute;top:0;width:1px;height:10px;background:var(--hair)}
+.empty{font-size:13px;color:var(--chalk-2);font-style:italic;font-family:var(--serif)}
+
+.apps .row{grid-template-columns:22px minmax(0,1fr);column-gap:10px}
+.apps .dot{width:22px;height:22px;border-radius:50%;display:grid;place-items:center}
+
+/* claude tab */
+.cc-top{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--chalk-2);font-weight:600;letter-spacing:.02em}
+.cc-top i{width:7px;height:7px;border-radius:50%;background:var(--teal);display:inline-block}
+.cc-top i.off{background:var(--vermilion)}
+.cc-say{font:italic 400 15px/1.3 var(--serif);margin:8px 0 2px;min-height:20px}
+.cc-state{font-size:17px;font-weight:600;margin-top:6px;line-height:1.25}
+.cc-sub{font-size:12.5px;color:var(--chalk-2);margin-top:3px;font-family:ui-monospace,Menlo,monospace;word-break:break-all}
+.cc-mic{display:grid;place-items:center;width:62px;height:62px;border-radius:50%;margin:12px auto 0;background:var(--lav);color:var(--sky);border:0;cursor:pointer}
+.cc-mic svg{width:26px;height:26px}
+.cc-mic.on{animation:pulse 1.2s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(157,140,255,.6)}100%{box-shadow:0 0 0 16px rgba(157,140,255,0)}}
+.cc-btns{display:flex;gap:8px;margin-top:12px}
+.cc-btns button{flex:1;min-height:44px;border-radius:22px;font:650 14px var(--sans);cursor:pointer;border:1px solid var(--leaf-edge);background:none;color:var(--chalk)}
+.cc-btns button.yes{background:var(--lav);color:var(--sky);border-color:var(--lav)}
+.dots::after{content:"…"}
+@media (prefers-reduced-motion:reduce){.cc-mic.on{animation:none}}
+
+/* character flip for changed figures */
+.ch{display:inline-block;white-space:pre}
+.ch.flip{animation:flip var(--hinge) steps(2,jump-none) both}
+@keyframes flip{from{transform:scaleY(.15);opacity:.4}to{transform:none;opacity:1}}
+
+/* ambient: outlines only, true black */
+.face.ambient{background:#000}
+.face.ambient #sky{opacity:0}
+.face.ambient .leaf{background:none;border-color:transparent;box-shadow:none}
+.face.ambient .leaf::before,.face.ambient .leaf::after{display:none}
+.face.ambient .time{font-weight:200;color:#d8d5ce}
+.face.ambient .date{color:#9c8a5e}
+.face.ambient .next b{color:#a3604a}
+.face.ambient .stats,.face.ambient .hair{opacity:.55}
+
+@media (prefers-reduced-motion:reduce){.leaf.hinge,.ch.flip{animation:none}}
+
+/* ---------- controls ---------- */
+.panel h1{font:italic 400 30px/1.1 var(--serif);margin:0 0 6px;letter-spacing:-.01em}
+.panel p{margin:0 0 18px;color:var(--chalk-2);font-size:14.5px;line-height:1.55}
+.group{border-top:1px solid #262a3a;padding:14px 0}
+.group .lbl{font-size:12px;letter-spacing:.08em;color:#8f93a8;font-weight:650;margin-bottom:10px}
+.bezel-btns{display:flex;gap:8px}
+.btn{font:600 14px var(--sans);color:var(--chalk);background:#1a1f33;border:1px solid #2e3552;border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer}
+.btn:hover{background:#222945}
+.btn:active{transform:translateY(1px)}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14.5px;min-height:44px;cursor:pointer}
+.switch input{appearance:none;width:42px;height:24px;border-radius:12px;background:#2e3552;position:relative;cursor:pointer;flex:none;transition:background 150ms}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--chalk);transition:transform 150ms cubic-bezier(.2,.8,.2,1)}
+.switch input:checked{background:var(--vermilion)}
+.switch input:checked::after{transform:translateX(18px)}
+.status{font-size:13px;color:var(--amber);min-height:20px;margin-top:6px}
+.note{font-size:12.5px;color:#8f93a8;margin-top:10px;line-height:1.5}
+kbd{font:600 12px var(--sans);background:#1a1f33;border:1px solid #2e3552;border-radius:5px;padding:1px 6px}
+</style>
+</head>
+<body>
+<main class="stage">
+  <div class="watch" id="watch" aria-label="Reloj: gira la rueda del ratón sobre él para mover el bisel">
+    <div class="bezel-teeth"></div>
+    <div class="face" id="face" role="application" aria-roledescription="esfera del reloj" tabindex="0">
+      <svg id="sky" viewBox="0 0 360 360" aria-hidden="true"></svg>
+      <svg id="rail" viewBox="0 0 360 360"></svg>
+      <section class="leaf" id="leaf" aria-live="polite"></section>
+    </div>
+  </div>
+
+  <aside class="panel">
+    <h1>Atlas con pestañas</h1>
+    <p>Modelo interactivo a tamaño real (360 × 360). El borde derecho es un fichero de pestañas y el bisel pasa de una a otra. Todos los datos son inventados.</p>
+    <div class="group">
+      <div class="lbl">BISEL</div>
+      <div class="bezel-btns">
+        <button class="btn" id="ccw" aria-label="Girar el bisel a la izquierda">↺ Izquierda</button>
+        <button class="btn" id="cw" aria-label="Girar el bisel a la derecha">Derecha ↻</button>
+      </div>
+      <div class="note">También con la rueda del ratón sobre el reloj o con <kbd>←</kbd> <kbd>→</kbd>. Toca una pestaña para ir directo.</div>
+    </div>
+    <div class="group">
+      <label class="switch">Pantalla siempre activa (ambiente)<input type="checkbox" id="amb"></label>
+      <label class="switch">Sensor sin datos / Mac desconectado<input type="checkbox" id="nodata"></label>
+      <label class="switch">Avanzar el reloj (ver cambiar cifras)<input type="checkbox" id="tick" checked></label>
+    </div>
+    <div class="group">
+      <div class="lbl">ÚLTIMO TOQUE</div>
+      <div class="status" id="status">Toca un dato para ver qué abriría.</div>
+    </div>
+  </aside>
+</main>
+
+<script>
+const C={chalk:"#f4f1ea",amber:"#ffb21e",teal:"#3fb6a8",ver:"#ff6b3d",sky:"#0a1433"};
+const TABS=[
+  {id:"hoy",name:"Hoy",color:C.chalk,span:40},
+  {id:"agenda",name:"Agenda",color:C.amber,span:34},
+  {id:"salud",name:"Salud",color:C.teal,span:30},
+  {id:"apps",name:"Apps",color:C.ver,span:28},
+  {id:"claude",name:"Claude",color:"#9d8cff",span:34},
+];
+const START=22,GAP=4;
+const state={cc:"idle",ccSay:"",ccLast:"4 tests pasados",tab:0,ambient:false,nodata:false,minutes:14*60+12,battery:64,steps:6240};
+const EVENTS=[
+  {t:9*60,n:"Standup",sub:"Videollamada",w:1},
+  {t:16*60+30,n:"Dentista",sub:"C/ Alcalá 112",w:3},
+  {t:18*60,n:"Recoger paquete",sub:"Correos",w:1},
+  {t:20*60,n:"Pádel",sub:"Pista 3",w:2},
+];
+const APPS=[["Mensajes",C.teal],["Agenda",C.amber],["Temporizador",C.chalk],["Spotify",C.teal]];
+
+/* ---- geometry ---- */
+const P=(deg,r)=>{const t=deg*Math.PI/180;return[180+r*Math.sin(t),180-r*Math.cos(t)]};
+const arc=(r,a0,a1)=>{const[x0,y0]=P(a0,r),[x1,y1]=P(a1,r);return`M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 ${(a1-a0)>180?1:0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`};
+const NS="http://www.w3.org/2000/svg";
+const el=(tag,attrs)=>{const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);return e};
+
+/* ---- star field: fixed seed, brightness = magnitude ---- */
+(function(){let s=7;const rnd=()=>((s=(s*16807)%2147483647)/2147483647);
+  const sky=document.getElementById("sky");
+  for(let i=0;i<90;i++){const a=rnd()*Math.PI*2,r=172*Math.sqrt(rnd()),x=180+r*Math.cos(a),y=180+r*Math.sin(a);
+    if(x>30&&x<270&&y>56&&y<304)continue;
+    const m=[.6,.6,.8,.8,1,1.3,1.8][Math.floor(rnd()*7)];
+    sky.appendChild(el("circle",{cx:x.toFixed(1),cy:y.toFixed(1),r:m,fill:C.chalk,"fill-opacity":(.16+.1*m).toFixed(2)}));}
+})();
+
+/* ---- tab rail ---- */
+function drawRail(){
+  const rail=document.getElementById("rail");rail.replaceChildren();
+  let a=START;
+  TABS.forEach((t,i)=>{
+    const a0=a,a1=a+t.span;a=a1+GAP;
+    const active=i===state.tab;
+    const r=active?165:171,w=active?28:15;
+    const amb=state.ambient;
+    rail.appendChild(el("path",{d:arc(r,a0,a1),class:"tab-arc",stroke:t.color,
+      "stroke-width":amb?(active?2:1.2):w,"stroke-opacity":amb?(active?.8:.35):(active?1:.42)}));
+    const lp=el("path",{id:"lp"+i,d:arc(active?r-4:r-3.5,a0+3,a1),fill:"none"});rail.appendChild(lp);
+    const tx=el("text",{class:"tab-label",fill:active&&!amb?C.sky:t.color,"fill-opacity":active?1:.85,
+      "font-size":active?12.5:10.5});
+    const tp=el("textPath",{href:"#lp"+i});tp.textContent=t.name.toUpperCase();tx.appendChild(tp);rail.appendChild(tx);
+    const hit=el("path",{d:arc(168,a0,a1),class:"tab-hit",role:"tab","aria-selected":active,"aria-label":t.name,tabindex:-1});
+    hit.addEventListener("click",()=>go(i));rail.appendChild(hit);
+  });
+}
+
+/* ---- formatting ---- */
+const hhmm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+const until=m=>{const d=m-state.minutes;if(d<=0)return"ahora";const h=Math.floor(d/60),mm=d%60;return(h?h+" h ":"")+mm+" min"};
+const nextEvent=()=>EVENTS.find(e=>e.t>state.minutes);
+const fmtSteps=n=>n.toLocaleString("es-ES");
+const ICON={
+  bat:`<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="4" width="11" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.5" y="6.5" width="1.5" height="3" rx=".5" fill="currentColor"/><rect x="3.5" y="5.5" width="5.5" height="5" rx="1" fill="currentColor"/></svg>`,
+  step:`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2c1.6 0 2.2 2.2 1.8 4.4-.3 1.6-1.3 2.6-2.4 2.4S3 7.2 3.2 5.4C3.4 3.6 4 2 5 2zM4.1 10.4l2.6.4-.3 2.1c-.2 1-1 1.5-1.8 1.3-.8-.2-1.1-1-.9-1.8zM11 5c1 0 1.6 1.6 1.8 3.4.2 1.8-.4 3.2-1.5 3.4s-2.1-.8-2.4-2.4C8.5 7.2 9.4 5 11 5z" fill="currentColor"/></svg>`,
+  bell:`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5a4 4 0 0 1 4 4v3l1.2 2H2.8L4 9.5v-3a4 4 0 0 1 4-4zM6.5 13.5a1.5 1.5 0 0 0 3 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+};
+const star=(w,color)=>`<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="${[0,2.4,4.2,6.4][w]}" fill="${color}"/></svg>`;
+
+/* ---- leaf content per tab ---- */
+function leafHTML(){
+  const tab=state.ambient?"hoy":TABS[state.tab].id;
+  const nx=nextEvent();
+  if(tab==="hoy")return`
+    <div class="date">Miércoles 9 de diciembre</div>
+    <div class="time" data-flip="time">${hhmm(state.minutes)}</div>
+    <div class="next">${nx?`<b>${hhmm(nx.t)}</b> ${nx.n} · <span data-flip="until">${until(nx.t)}</span>`:`<span class="muted">Nada más hoy</span>`}</div>
+    <div class="hair"></div>
+    <div class="stats">
+      <button data-open="Batería: ajustes de energía">${ICON.bat}${state.battery} %</button>
+      <button data-open="Salud: pasos de hoy">${ICON.step}${state.nodata?`<span class="muted">—</span>`:fmtSteps(state.steps)}</button>
+      <button data-open="Notificaciones (3)">${ICON.bell}3</button>
+    </div>`;
+  if(tab==="agenda")return`
+    <div class="h">Agenda de hoy</div>
+    <div class="list">${EVENTS.map(e=>{const done=e.t<=state.minutes,soon=nx&&e===nx;
+      return`<button class="row row-btn${done?" done":""}" data-open="Agenda: ${e.n}">${star(e.w,done?"#6f7390":soon?C.ver:C.chalk)}<span class="t">${hhmm(e.t)}</span><span class="n">${e.n}${soon?`<span class="sub soon">en ${until(e.t)}</span>`:""}</span></button>`}).join("")}</div>`;
+  if(tab==="salud"){
+    const goal=8000,pct=Math.min(1,state.steps/goal);
+    const ticks=[.25,.5,.75,1].map(p=>`<s style="left:${p*100}%"></s>`).join("");
+    if(state.nodata)return`
+      <div class="h">Salud</div>
+      <div class="metric"><div class="k">PASOS</div><div class="empty">Sin datos del sensor todavía.</div></div>
+      <div class="metric"><div class="k">PULSO</div><div class="empty">Sin lectura. Ponte el reloj ajustado.</div></div>`;
+    return`
+      <div class="h">Salud</div>
+      <div class="metric"><div class="k">PASOS</div><div class="v">${fmtSteps(state.steps)}<small>de ${fmtSteps(goal)}</small></div>
+        <div class="ruler"><i></i>${ticks}<b style="width:${pct*100}%"></b></div></div>
+      <div class="metric"><div class="k">PULSO</div><div class="v">72<small>ppm · hace 4 min</small></div></div>
+      <div class="metric"><div class="k">DISTANCIA</div><div class="v">4,6<small>km</small></div></div>`;
+  }
+  if(tab==="claude")return ccHTML();
+  return`
+    <div class="h">Apps frecuentes</div>
+    <div class="list apps">${APPS.map(([n,c])=>`<button class="row row-btn" data-open="Abrir ${n}"><span class="dot" style="border:1.5px solid ${c}"></span><span class="t">${n}</span></button>`).join("")}
+    <button class="row row-btn" data-open="Lista de todas las apps"><span class="dot muted">+</span><span class="t muted">Todas las apps</span></button></div>`;
+}
+
+/* ---- render with signature hinge + per-character flip ---- */
+let prevFlip={};
+function render({hinge=false}={}){
+  const face=document.getElementById("face"),leaf=document.getElementById("leaf");
+  face.classList.toggle("ambient",state.ambient);
+  drawRail();
+  leaf.innerHTML=leafHTML();
+  leaf.querySelectorAll("[data-flip]").forEach(n=>{
+    const key=n.dataset.flip,txt=n.textContent,old=prevFlip[key]||txt;
+    n.innerHTML=[...txt].map((c,i)=>`<span class="ch${!hinge&&old[i]!==c?" flip":""}">${c}</span>`).join("");
+    prevFlip[key]=txt;
+  });
+  if(hinge){leaf.classList.remove("hinge");void leaf.offsetWidth;leaf.classList.add("hinge")}
+  leaf.querySelectorAll("[data-cc]").forEach(b=>b.addEventListener("click",()=>cc(b.dataset.cc)));
+  leaf.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>{
+    document.getElementById("status").textContent="Abriría: "+b.dataset.open}));
+}
+const MIC=`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+function ccHTML(){
+  const off=state.nodata;
+  const top=`<div class="cc-top"><i class="${off?"off":""}"></i>${off?"Mac sin conexión":"Mac · watchlauncher"}</div>`;
+  if(off)return`<div class="h">Claude Code</div>${top}<div class="cc-state">No llego al Mac.</div><div class="cc-sub" style="font-family:var(--sans)">Enciéndelo o conéctate a su misma red.</div>`;
+  const c=state.cc;
+  if(c==="idle"||c==="done")return`<div class="h">Claude Code</div>${top}
+    <div class="cc-state">${c==="done"?state.ccLast:"Listo"}</div>
+    ${c==="idle"?`<div class="cc-sub" style="font-family:var(--sans)">Último: ${state.ccLast}</div>`:""}
+    <button class="cc-mic" data-cc="listen" aria-label="Dictar una orden">${MIC}</button>`;
+  if(c==="listening")return`<div class="h">Claude Code</div>${top}<div class="cc-say">«${state.ccSay}»</div>
+    <button class="cc-mic on" aria-label="Escuchando">${MIC}</button>`;
+  if(c==="working")return`<div class="h">Claude Code</div>${top}<div class="cc-say">«${state.ccSay}»</div>
+    <div class="cc-state"><span class="dots">Trabajando</span></div><div class="cc-sub">${state.ccStep}</div>`;
+  return`<div class="h">Claude Code</div>${top}
+    <div class="cc-state" style="color:var(--amber)">Pide permiso para:</div>
+    <div class="cc-sub">./gradlew :app:testDebugUnitTest</div>
+    <div class="cc-btns"><button data-cc="deny">Denegar</button><button class="yes" data-cc="allow">Permitir</button></div>`;
+}
+function cc(action){
+  const set=(k,ms,f)=>setTimeout(()=>{f();render()},ms);
+  if(action==="listen"){state.cc="listening";state.ccSay="Ejecuta los tests del launcher";
+    set(0,1800,()=>{state.cc="working";state.ccStep="Leyendo app/src/test…"});
+    set(0,3600,()=>{state.cc="approval"});}
+  if(action==="allow"){state.cc="working";state.ccStep="./gradlew :app:testDebugUnitTest";
+    set(0,2200,()=>{state.cc="done";state.ccLast="Hecho: 4 tests pasados";document.getElementById("status").textContent="El reloj vibraría: tarea terminada"});}
+  if(action==="deny"){state.cc="done";state.ccLast="Cancelado. No se ejecutó nada."}
+  render();
+}
+function go(i){if(state.ambient)return;const n=(i+TABS.length)%TABS.length;if(n===state.tab)return;state.tab=n;render({hinge:true})}
+
+/* ---- inputs: bezel = wheel / arrows / buttons ---- */
+let wheelLock=0;
+document.getElementById("watch").addEventListener("wheel",e=>{e.preventDefault();const now=Date.now();if(now-wheelLock<180)return;wheelLock=now;go(state.tab+(e.deltaY>0?1:-1))},{passive:false});
+document.getElementById("cw").onclick=()=>go(state.tab+1);
+document.getElementById("ccw").onclick=()=>go(state.tab-1);
+document.addEventListener("keydown",e=>{if(e.key==="ArrowRight"||e.key==="ArrowDown"){go(state.tab+1);e.preventDefault()}if(e.key==="ArrowLeft"||e.key==="ArrowUp"){go(state.tab-1);e.preventDefault()}});
+document.getElementById("amb").onchange=e=>{state.ambient=e.target.checked;render()};
+document.getElementById("nodata").onchange=e=>{state.nodata=e.target.checked;render()};
+
+/* ---- demo clock: one minute every 4 s so the flip is visible ---- */
+setInterval(()=>{if(!document.getElementById("tick").checked)return;
+  state.minutes+=1;if(state.minutes>=23*60)state.minutes=14*60+12;
+  if(state.minutes%3===0&&!state.nodata)state.steps+=37;
+  if(state.minutes%9===0)state.battery=Math.max(5,state.battery-1);
+  render()},4000);
+
+render();
+</script>
+</body>
+</html>
