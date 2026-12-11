@@ -297,6 +297,10 @@ public struct BridgeStore {
         } else if let cwd = e.cwd, !cwd.isEmpty, e.name == "SessionStart" || sessions[e.sessionID]?.cwd.isEmpty == true {
             sessions[e.sessionID]?.cwd = cwd
         }
+        // The transcript knows the folder the session was opened in and its name; a hook's
+        // `cwd` follows the last `cd`, and the first prompt seen here is rarely the first.
+        if let cwd = e.transcript?.cwd, !cwd.isEmpty { sessions[e.sessionID]?.cwd = cwd }
+        if let t = e.transcript?.title.map(Self.title(from:)), !t.isEmpty { sessions[e.sessionID]?.title = t }
         touch(e.sessionID, change)
     }
 

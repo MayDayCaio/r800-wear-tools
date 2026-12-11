@@ -23,6 +23,9 @@ public final class BridgeServer: @unchecked Sendable {
         public var maxConnections = 64
         public var now: @Sendable () -> Date = { Date() }
 
+        /// Only transcripts under this folder are read.
+        public var transcriptRoot: URL = TranscriptInfo.defaultRoot
+
         public init(port: UInt16 = UInt16(BridgeConfig.defaultPort), token: String) {
             self.port = port
             self.token = token
@@ -50,6 +53,7 @@ public final class BridgeServer: @unchecked Sendable {
     private let options: Options
     private let runner: PromptRunner
     private var store: BridgeStore
+    private let transcripts: TranscriptCache
     private var auth: BridgeAuthenticator
     private var listener: NWListener?
     private var starting: CheckedContinuation<UInt16, Error>?
@@ -66,6 +70,7 @@ public final class BridgeServer: @unchecked Sendable {
         self.runner = runner
         self.store = BridgeStore(limits: options.limits, now: options.now)
         self.auth = BridgeAuthenticator(token: options.token)
+        self.transcripts = TranscriptCache(root: options.transcriptRoot, now: options.now)
     }
 
     // MARK: public
@@ -243,7 +248,8 @@ public final class BridgeServer: @unchecked Sendable {
                 return respond(c, HTTPResponse(status: 403))
             }
             guard r.method == "POST" else { return respond(c, HTTPResponse(status: 405)) }
-            guard let event = HookEvent.parse(r.body) else { return respond(c, HTTPResponse(status: 400)) }
+            guard var event = HookEvent.parse(r.body) else { return respond(c, HTTPResponse(status: 400)) }
+            event.transcript = transcripts.info(for: event)
             let result = store.handle(event)
             release(result.released)
             switch result.outcome {

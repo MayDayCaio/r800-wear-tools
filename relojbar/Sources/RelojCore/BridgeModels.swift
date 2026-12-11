@@ -81,6 +81,10 @@ public struct HookEvent: Equatable, Sendable {
     public var lastAssistantMessage: String?
     /// Why a `SessionStart` was sent: `startup`, `resume`, `clear` or `compact`.
     public var source: String?
+    /// The session's transcript file, as the hook reports it.
+    public var transcriptPath: String?
+    /// Read from the transcript by the server before the store sees the event.
+    public var transcript: TranscriptInfo?
 
     /// nil unless the body is a JSON object with string `hook_event_name` and `session_id`.
     public static func parse(_ data: Data) -> HookEvent? {
@@ -98,6 +102,7 @@ public struct HookEvent: Equatable, Sendable {
             notificationType: o["notification_type"] as? String,
             message: o["message"] as? String,
             lastAssistantMessage: o["last_assistant_message"] as? String,
-            source: o["source"] as? String)
+            source: o["source"] as? String,
+            transcriptPath: o["transcript_path"] as? String)
     }
 }

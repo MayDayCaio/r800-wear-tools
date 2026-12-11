@@ -135,3 +135,9 @@ The watch uses only the Tailscale address when `hosts` contains one (100.64.0.0/
 - `/api/events`: answers at once when `since` is missing, not a number, or different from the current `seq` (also when it is ahead: the bridge restarted).
 - `405` for a known path with the wrong method; `400` for chunked bodies.
 - Truncated titles and summaries end in `…` inside their limit.
+
+### Session title and project (bridge side)
+
+- `project` is the last component of the folder the session was opened in: the first `cwd` in the session's transcript. A hook's own `cwd` follows the last `cd` and is only the fallback.
+- `title` is the newest name the session was given (`custom-title` in the transcript), else the first prompt a person typed in it, else the first prompt the bridge saw. It can change while the session runs.
+- The bridge reads only the two ends of `.jsonl` files under `~/.claude`, at most every 30 s per session.
