@@ -68,4 +68,6 @@ Decisions live in pure Kotlin with JUnit tests: `Model.kt` (protocol parsing), `
 
 ## Fonts
 
-Cormorant and JetBrains Mono, both under the SIL Open Font License. The licences are in `app/src/main/assets/licenses/`.
+Radio Canada (variable, width and weight) for every word and figure, and Atkinson Hyperlegible Mono only for what a tool will run on the Mac (a command, a path). Both under the SIL Open Font License; the licences are in `app/src/main/assets/licenses/`.
+
+The watch is read at a glance, so nothing is set below 12 sp or below weight 500; `Theme.kt` has the roles (`Heading`, `Title`, `ProseLines`, `Label`, `Hint`, `Code`). A block of text takes the height its screen was composed for, not the one the font's metrics would give it, so changing a face does not move a layout.

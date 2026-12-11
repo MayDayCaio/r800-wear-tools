@@ -22,8 +22,10 @@ import kotlin.math.sqrt
  * states of [Words], or its slot goes away.
  *
  * Lengths are in mockup units (the 360 x 360 drawing), which are physical pixels on the watch. At
- * 300 dpi a 15 px line is the smallest thing that can be read at a glance, so nothing that informs
- * is set smaller, and a line that does not fit loses its least important part instead of shrinking.
+ * 300 dpi a 22.5 px line (12 sp) is the smallest thing read at a glance: the lines of the home
+ * screen are set at that or more, and one that does not fit loses its least important part instead
+ * of shrinking. The few lines with no room for it (the date, the readout and the names of the apps
+ * sky) are set semibold or bold in what room they have.
  */
 
 /** The Spanish words of the style, read from strings.xml by the UI and passed in so this file stays pure. */
@@ -133,23 +135,24 @@ object HomeLayout {
     const val RULE_Y = 198f
     const val EVENT_Y = 228f
     const val DETAIL_Y = 251f
-    /** The screen is 157 px wide here inside [TEXT_RADIUS]: seventeen characters of [STATS_SIZE]. */
+    /** The screen is 157 px wide here inside [TEXT_RADIUS]: the narrow cut holds the steps of a good day. */
     const val STATS_Y = 286f
     const val MIDNIGHT_Y = 338f
 
-    const val LABEL_SIZE = 15f
-    const val KICKER_SIZE = 15f
-    const val TIME_SIZE = 86f
-    const val LIGHT_SIZE = 22f
+    /** The "12" and "00" of the ring: 12 sp on the watch. */
+    const val LABEL_SIZE = 22.5f
+    /** The date: 12 sp where the circle is wide enough for it, never under [KICKER_MIN_SIZE]. */
+    const val KICKER_SIZE = 22.5f
+    const val KICKER_MIN_SIZE = 20f
+    /** Figures of Radio Canada are .69 em tall: at this size the clock is as tall as it always was. */
+    const val TIME_SIZE = 80f
+    const val LIGHT_SIZE = 24f
     const val EVENT_SIZE = 26f
     /** A title that needs two lines is set a step smaller, so the block stays apart from the figures. */
-    const val EVENT_SIZE_TWO_LINES = 24f
-    const val DETAIL_SIZE = 17f
-    /**
-     * The largest size whose characters advance 9 whole pixels (16 advances 10): at this width of the
-     * screen that is the difference between showing the steps of a good day and dropping them.
-     */
-    const val STATS_SIZE = 15.8f
+    const val EVENT_SIZE_TWO_LINES = 22.5f
+    /** 12 sp on the watch, the floor of what is read at a glance. */
+    const val DETAIL_SIZE = 22.5f
+    const val STATS_SIZE = 22.5f
 
     /** In ambient, with no agenda to show, the date and the clock move down to the optical centre. */
     const val AMBIENT_DROP = 46f
@@ -431,6 +434,7 @@ data class HomeRows(
     val timeSize: Float,
     val lightY: Float,
     val lightSize: Float,
+    val lightFace: Face,
     /** The short rule between the clock and the agenda; null when the room goes to the text instead. */
     val ruleY: Float?,
     /** One line, or two for a long title; empty when there is no agenda block. */
@@ -438,12 +442,16 @@ data class HomeRows(
     /** Baseline of the first title line; the second one is [titleSize] below (two lines are set solid). */
     val titleY: Float,
     val titleSize: Float,
+    /** The narrow cut when that is what shows the title whole, or more of it. */
+    val titleFace: Face,
     val detail: String,
     val detailY: Float,
     val detailSize: Float,
+    val detailFace: Face,
     val stats: StatsRow?,
     val statsY: Float,
     val statsSize: Float,
+    val statsFace: Face,
     /** Whether the "12" and "00" labels of the ring are drawn at all. */
     val showLabels: Boolean,
 )
@@ -459,62 +467,103 @@ const val FONT_SCALE_LARGE: Float = 1.15f
  */
 fun effectiveFontScale(system: Float): Float = system.coerceIn(FONT_SCALE_MIN, FONT_SCALE_MAX)
 
-// Cormorant italic: ascenders reach .72 em above the baseline, descenders .28 em below it.
-private const val SERIF_ASCENT = 0.72f
-private const val SERIF_DESCENT = 0.28f
-// JetBrains Mono: figures and ascenders reach .73 em, descenders .25 em.
-private const val MONO_ASCENT = 0.73f
-private const val MONO_DESCENT = 0.25f
+/**
+ * The cuts of Radio Canada this style sets its lines in: [width] is the width axis (75 to 100),
+ * [weight] the weight axis. A line that does not fit its row in a cut takes the narrow one of the
+ * same voice before it is set smaller or loses words.
+ */
+enum class Face(val width: Float, val weight: Int) {
+    CLOCK(88f, 600),
+    /** Light, for the ambient clock only: the largest thing on a screen that stays lit. */
+    CLOCK_AMBIENT(88f, 300),
+    /** The date sits where the circle is narrowest: the narrow cut is what lets it be 11 sp there. */
+    KICKER(75f, 600),
+    /** The kicker of the apps sky is the smallest line of the style: it is set bold. */
+    KICKER_BOLD(84f, 700),
+    LEAD(84f, 600),
+    LEAD_NARROW(75f, 600),
+    TITLE(84f, 600),
+    TITLE_NARROW(75f, 600),
+    DATA(84f, 600),
+    DATA_NARROW(75f, 600),
+    /** The hours on the ring. */
+    LABEL(84f, 600),
+    /** The names beside the stars: narrow, so a name fits the box it always had. */
+    STAR_NAME(75f, 600),
+    /** A grey sentence with nothing to compete with. */
+    QUIET(84f, 500),
+}
+
+/** Measures [text] set in a [Face] at a size, in mockup units. */
+typealias TextWidth = (text: String, face: Face, size: Float) -> Float
+
+// Radio Canada: ascenders reach .73 em above the baseline, capitals and figures .69 em, and
+// descenders .21 em below it.
+internal const val TYPE_ASCENT = 0.73f
+internal const val TYPE_CAP = 0.69f
+internal const val TYPE_DESCENT = 0.21f
 
 /**
  * Lays the home screen out for [text] at the system [fontScale].
  *
  * The clock never grows (it is display type already). The lines around it follow the font scale;
- * a long title takes a second line when there is room for one and is otherwise cut at a word; a
- * mono row shows the richest candidate that fits at its base size, then grows as far as it still
- * fits. [serifWidth] measures a string of italic Cormorant at a size, in mockup units.
+ * a long title takes the narrow cut, then a second line when there is room for one, and is
+ * otherwise cut at a word; a data row shows the richest candidate that fits at its base size, then
+ * grows as far as it still fits. [width] measures a string in a [Face] at a size, in mockup units.
  */
 fun layoutHome(
     text: HomeText,
     fontScale: Float = 1f,
-    pxPerUnit: Float = 1f,
-    serifWidth: (String, Float) -> Float,
+    width: TextWidth,
 ): HomeRows {
     val s = effectiveFontScale(fontScale)
     val large = s > FONT_SCALE_LARGE
     val hasAgenda = text.eventTitle.text.isNotEmpty()
     val drop = if (text.ambient && !hasAgenda) HomeLayout.AMBIENT_DROP else 0f
 
+    /** [wide] when [string] fits [room] in it at [size], otherwise [narrow]. */
+    fun faceFor(string: String, size: Float, room: Float, wide: Face, narrow: Face): Face =
+        if (width(string, wide, size) <= room) wide else narrow
+
+    // The date sits where the circle is narrow: its corners, not its baseline, are what must fit.
     val kickerY = HomeLayout.KICKER_Y + drop
-    val kickerSize = fitMonoSize(
-        chars = text.kicker.length,
-        base = HomeLayout.KICKER_SIZE * s,
-        maxWidth = HomeLayout.chord(kickerY - MONO_ASCENT * HomeLayout.KICKER_SIZE * s),
-        pxPerUnit = pxPerUnit,
-        letterSpacing = KICKER_TRACKING,
-        floor = HomeLayout.KICKER_SIZE,
-    )
+    val kickerSize = fitSize(base = HomeLayout.KICKER_SIZE * s, floor = HomeLayout.KICKER_MIN_SIZE) { size ->
+        width(text.kicker, Face.KICKER, size) <= HomeLayout.chord(kickerY - TYPE_CAP * size)
+    }
     val timeY = HomeLayout.TIME_Y + drop
 
     // The lead hangs from the clock by its ascenders, so a larger lead never closes up on the figures.
-    var lightSize = HomeLayout.LIGHT_SIZE * s
+    // The base sizes are a third larger than the ones the scale was first drawn for, so the lines
+    // under the clock follow it a shorter way: at 1.3 nothing is smaller than it used to be there.
+    var lightSize = HomeLayout.LIGHT_SIZE * min(s, LEAD_SCALE_MAX)
+    var lightFace = Face.LEAD
     if (text.light.text.isNotEmpty()) {
-        val room = HomeLayout.chord(timeY + LEAD_GAP + (SERIF_ASCENT + SERIF_DESCENT) * lightSize)
-        val wide = serifWidth(text.light.text, lightSize)
-        if (wide > room) lightSize = max(HomeLayout.LIGHT_SIZE, lightSize * room / wide)
+        fun room(size: Float) = HomeLayout.chord(timeY + LEAD_GAP + (TYPE_ASCENT + TYPE_DESCENT) * size)
+        lightFace = faceFor(text.light.text, HomeLayout.LIGHT_SIZE, room(HomeLayout.LIGHT_SIZE), Face.LEAD, Face.LEAD_NARROW)
+        val wide = width(text.light.text, lightFace, lightSize)
+        if (wide > room(lightSize)) lightSize = max(HomeLayout.LIGHT_SIZE, lightSize * room(lightSize) / wide)
     }
-    val lightY = timeY + LEAD_GAP + SERIF_ASCENT * lightSize
+    val lightY = timeY + LEAD_GAP + TYPE_ASCENT * lightSize
 
-    val statsSizeMax = HomeLayout.STATS_SIZE * s
+    // Content first: the richest candidate that fits at the base size, then as large as it still fits.
+    val statsSizeMax = HomeLayout.STATS_SIZE * min(s, FONT_SCALE_LARGE)
     val statsRoom = HomeLayout.chord(HomeLayout.STATS_Y)
-    val stats = text.stats.firstOrNull { monoWidth(it.length, HomeLayout.STATS_SIZE, pxPerUnit) <= statsRoom } ?: text.stats.lastOrNull()
-    val statsSize = if (stats == null) statsSizeMax else fitMonoSize(stats.length, statsSizeMax, statsRoom, pxPerUnit = pxPerUnit, floor = HomeLayout.STATS_SIZE)
+    val stats = text.stats.firstOrNull { width(it.text, Face.DATA_NARROW, HomeLayout.STATS_SIZE) <= statsRoom } ?: text.stats.lastOrNull()
+    val statsFace = if (stats == null) Face.DATA else faceFor(stats.text, HomeLayout.STATS_SIZE, statsRoom, Face.DATA, Face.DATA_NARROW)
+    var statsSize = if (stats == null) statsSizeMax else fitSize(statsSizeMax, HomeLayout.STATS_SIZE) { width(stats.text, statsFace, it) <= statsRoom }
 
     val titleScale = min(s, FONT_SCALE_LARGE)
     var titleSize = HomeLayout.EVENT_SIZE * titleScale
-    val detailSizeMax = HomeLayout.DETAIL_SIZE * s
-    fun detailBaseline(lastTitleY: Float, size: Float) = lastTitleY + SERIF_DESCENT * titleSize + 3.5f + MONO_ASCENT * size
+    var titleFace = Face.TITLE
+    val detailSizeMax = HomeLayout.DETAIL_SIZE * min(s, FONT_SCALE_LARGE)
+    fun detailBaseline(lastTitleY: Float, size: Float) = lastTitleY + TYPE_DESCENT * titleSize + DETAIL_GAP + TYPE_ASCENT * size
     fun titleRoom(baseline: Float, size: Float) = HomeLayout.chord(baseline + 0.1f * size)
+    /** The cut in which [title] fits one line at [size] with its baseline at [baseline], or null. */
+    fun oneLineFace(title: String, size: Float, baseline: Float): Face? = when {
+        width(title, Face.TITLE, size) <= titleRoom(baseline, size) -> Face.TITLE
+        width(title, Face.TITLE_NARROW, size) <= titleRoom(baseline, size) -> Face.TITLE_NARROW
+        else -> null
+    }
 
     var ruleY: Float? = null
     var titleLines = emptyList<String>()
@@ -523,22 +572,26 @@ fun layoutHome(
         val title = text.eventTitle.text.trim()
         // With the rule the title keeps its place; without it the title moves up under the lead.
         val withRule = !large && !text.ambient
-        val oneLineY = if (large) lightY + TITLE_GAP + SERIF_ASCENT * titleSize else lightY + (HomeLayout.EVENT_Y - HomeLayout.LIGHT_Y)
+        val oneLineY = if (large) lightY + TITLE_GAP + TYPE_ASCENT * titleSize else lightY + (HomeLayout.EVENT_Y - HomeLayout.LIGHT_Y)
         // Two lines are set a step smaller and solid, so the agenda still reads as title, hour, and
         // then, after a pause, the figures.
         val smallSize = HomeLayout.EVENT_SIZE_TWO_LINES * titleScale
-        val raisedY = lightY + TITLE_GAP + SERIF_ASCENT * smallSize
+        val raisedY = lightY + TITLE_GAP + TYPE_ASCENT * smallSize
         val secondY = raisedY + smallSize
-        val floor = if (stats != null) HomeLayout.STATS_Y - MONO_ASCENT * statsSize - 6f else HomeLayout.STATS_Y
-        val detailUnderTwo = secondY + SERIF_DESCENT * smallSize + 3.5f + (MONO_ASCENT + MONO_DESCENT) * HomeLayout.DETAIL_SIZE
+        val floor = if (stats != null) HomeLayout.STATS_Y - TYPE_CAP * statsSize - 6f else HomeLayout.STATS_Y
+        val detailUnderTwo = secondY + TYPE_DESCENT * smallSize + DETAIL_GAP + (TYPE_ASCENT + TYPE_DESCENT) * HomeLayout.DETAIL_SIZE
+        val whole = oneLineFace(title, titleSize, oneLineY)
+        val wholeSmall = whole ?: oneLineFace(title, smallSize, oneLineY)
         when {
-            serifWidth(title, titleSize) <= titleRoom(oneLineY, titleSize) -> {
+            whole != null -> {
+                titleFace = whole
                 titleLines = listOf(title)
                 titleY = oneLineY
                 if (withRule) ruleY = lightY + (HomeLayout.RULE_Y - HomeLayout.LIGHT_Y)
             }
             // A title just over the line fits it a step smaller: nothing else has to move.
-            serifWidth(title, smallSize) <= titleRoom(oneLineY, smallSize) -> {
+            wholeSmall != null -> {
+                titleFace = wholeSmall
                 titleSize = smallSize
                 titleLines = listOf(title)
                 titleY = oneLineY
@@ -548,11 +601,18 @@ fun layoutHome(
                 titleSize = smallSize
                 // The first line is held to the width it has just failed to fit, so there are always two.
                 val first = min(titleRoom(raisedY, smallSize), titleRoom(oneLineY, smallSize))
-                titleLines = wrapTwo(title, first, titleRoom(secondY, smallSize)) { serifWidth(it, smallSize) }
+                fun wrap(face: Face) = wrapTwo(title, first, titleRoom(secondY, smallSize)) { width(it, face, smallSize) }
+                titleLines = wrap(Face.TITLE)
+                // Two lines that still lose words say more in the narrow cut.
+                if (titleLines.last().endsWith(ELLIPSIS)) {
+                    titleFace = Face.TITLE_NARROW
+                    titleLines = wrap(Face.TITLE_NARROW)
+                }
                 titleY = raisedY
             }
             else -> {
-                titleLines = listOf(cutToWidth(title, titleRoom(oneLineY, titleSize)) { serifWidth(it, titleSize) })
+                titleFace = Face.TITLE_NARROW
+                titleLines = listOf(cutToWidth(title, titleRoom(oneLineY, titleSize)) { width(it, Face.TITLE_NARROW, titleSize) })
                 titleY = oneLineY
                 if (withRule) ruleY = lightY + (HomeLayout.RULE_Y - HomeLayout.LIGHT_Y)
             }
@@ -560,14 +620,16 @@ fun layoutHome(
     }
 
     val lastTitleY = titleY + (titleLines.size - 1).coerceAtLeast(0) * titleSize
-    // Content first: the richest candidate that fits at the base size, then as large as it still fits.
     val detailRoom = HomeLayout.chord(detailBaseline(lastTitleY, detailSizeMax))
-    val detail = text.eventDetail.firstOrNull { monoWidth(it.length, HomeLayout.DETAIL_SIZE, pxPerUnit) <= detailRoom }
+    val detail = text.eventDetail.firstOrNull { width(it, Face.DATA_NARROW, HomeLayout.DETAIL_SIZE) <= detailRoom }
         ?: text.eventDetail.lastOrNull().orEmpty()
-    var detailSize = fitMonoSize(detail.length, detailSizeMax, detailRoom, pxPerUnit = pxPerUnit, floor = HomeLayout.DETAIL_SIZE)
-    // The detail may not grow into the figures.
+    val detailFace = faceFor(detail, HomeLayout.DETAIL_SIZE, detailRoom, Face.DATA, Face.DATA_NARROW)
+    var detailSize = if (detail.isEmpty()) detailSizeMax else fitSize(detailSizeMax, HomeLayout.DETAIL_SIZE) { width(detail, detailFace, it) <= detailRoom }
+    // Neither the figures nor the detail may grow into the pause that sets the figures apart.
     if (stats != null) {
-        val ceiling = (HomeLayout.STATS_Y - MONO_ASCENT * statsSize - 4f - lastTitleY - SERIF_DESCENT * titleSize - 3.5f) / (MONO_ASCENT + MONO_DESCENT)
+        val statsTop = detailBaseline(lastTitleY, HomeLayout.DETAIL_SIZE) + FIGURES_PAUSE
+        statsSize = max(HomeLayout.STATS_SIZE, min(statsSize, (HomeLayout.STATS_Y - statsTop) / TYPE_CAP))
+        val ceiling = (HomeLayout.STATS_Y - TYPE_CAP * statsSize - FIGURES_PAUSE - lastTitleY - TYPE_DESCENT * titleSize - DETAIL_GAP) / TYPE_ASCENT
         detailSize = max(HomeLayout.DETAIL_SIZE, min(detailSize, ceiling))
     }
 
@@ -578,22 +640,32 @@ fun layoutHome(
         timeSize = HomeLayout.TIME_SIZE,
         lightY = lightY,
         lightSize = lightSize,
+        lightFace = lightFace,
         ruleY = ruleY,
         titleLines = titleLines,
         titleY = titleY,
         titleSize = titleSize,
+        titleFace = titleFace,
         detail = detail,
         detailY = detailBaseline(lastTitleY, detailSize),
         detailSize = detailSize,
+        detailFace = detailFace,
         stats = stats,
         statsY = HomeLayout.STATS_Y,
         statsSize = statsSize,
+        statsFace = statsFace,
         showLabels = !large && !text.ambient,
     )
 }
 
 /** From the clock's baseline to the top of the lead's ascenders. */
-private const val LEAD_GAP = 15f
+private const val LEAD_GAP = 13.5f
+/** From the title's descenders to the top of the detail's ascenders. */
+private const val DETAIL_GAP = 2.5f
+/** From the detail's baseline to the top of the figures, when both have grown with the font scale. */
+private const val FIGURES_PAUSE = 14f
+/** How far the lead follows the font scale. */
+private const val LEAD_SCALE_MAX = 1.2f
 /** From the lead's baseline to the top of the title's ascenders when no rule sits between them. */
 private const val TITLE_GAP = 12f
 
@@ -804,42 +876,20 @@ fun wrapTwo(text: String, firstWidth: Float, secondWidth: Float, width: (String)
     return listOf(head(taken), cutToWidth(tail(taken), secondWidth, width))
 }
 
-/** Advance of one JetBrains Mono character, in em. */
-const val MONO_ADVANCE: Float = 0.6f
-
-/** Extra room after each character of the kicker, in em. */
-const val KICKER_TRACKING: Float = 0.14f
+/** Extra room after each character of an upper-case kicker, in em. */
+const val KICKER_TRACKING: Float = 0.02f
 
 /**
- * Width of [chars] monospaced characters at [size]. The screen lays text out on whole pixels: every
- * character advances `round(size x advance)` pixels. [pxPerUnit] is how many pixels a unit is,
- * [letterSpacing] the extra em between characters (it is not rounded).
+ * The largest size from [floor] to [base], in steps of half a unit, at which [fits] holds. [floor]
+ * is returned even when the line does not fit at it: the caller chooses what the line says so that
+ * it does, and a line is never set smaller than what can be read.
  */
-fun monoWidth(chars: Int, size: Float, pxPerUnit: Float = 1f, letterSpacing: Float = 0f): Float =
-    chars * (Math.round(size * pxPerUnit * MONO_ADVANCE) + size * pxPerUnit * letterSpacing) / pxPerUnit
-
-/**
- * The largest size from [floor] to [base] at which [chars] monospaced characters fit [maxWidth].
- * [floor] is returned even when the line does not fit at it: the caller chooses what the line says
- * so that it does, and a line is never set smaller than what can be read.
- */
-fun fitMonoSize(
-    chars: Int,
-    base: Float,
-    maxWidth: Float,
-    pxPerUnit: Float = 1f,
-    letterSpacing: Float = 0f,
-    floor: Float = base,
-): Float {
-    if (chars <= 0 || base <= floor) return max(base, floor)
-    if (monoWidth(chars, base, pxPerUnit, letterSpacing) <= maxWidth) return base
-    // The size goes down in steps of one pixel of advance: the largest size that still rounds to each step.
-    var step = Math.round(base * pxPerUnit * MONO_ADVANCE) - 1
-    while (step >= 1) {
-        val size = min(base, (step + 0.45f) / (pxPerUnit * MONO_ADVANCE))
-        if (size <= floor) break
-        if (monoWidth(chars, size, pxPerUnit, letterSpacing) <= maxWidth) return size
-        step--
+fun fitSize(base: Float, floor: Float, fits: (size: Float) -> Boolean): Float {
+    if (base <= floor) return max(base, floor)
+    var size = base
+    while (size > floor) {
+        if (fits(size)) return size
+        size -= 0.5f
     }
     return floor
 }

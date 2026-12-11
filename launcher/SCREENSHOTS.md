@@ -2,7 +2,7 @@
 
 Every screen of the launcher is rendered off-device, on the JVM, at the watch's real geometry:
 360 x 360 px at 300 dpi (192 dp), round. Robolectric's native graphics draw the real composables
-with the real fonts and strings; everything outside the round screen is painted grey, so a pixel
+with the real fonts (Radio Canada, Atkinson Hyperlegible Mono) and strings; everything outside the round screen is painted grey, so a pixel
 the bezel would clip shows as missing.
 
 ```

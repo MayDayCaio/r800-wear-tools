@@ -236,8 +236,8 @@ internal class DialPainter(
     }
 
     private companion object {
-        /** Cap height of the monogram's face (Roboto Condensed), in em: 1456 / 2048. */
-        const val CAP_HEIGHT = 0.711f
+        /** Cap height of the monogram's face (Radio Canada), in em: 690 / 1000. */
+        const val CAP_HEIGHT = 0.69f
         const val AMBIENT_ARC_ALPHA = 0.7f
     }
 }

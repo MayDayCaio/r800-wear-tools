@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Apps</string>
+    <string name="app_name">Inicio</string>
     <string name="switcher_title">ESTILOS</string>
     <string name="switcher_current">EN USO</string>
     <string name="switcher_use">usar</string>
-    <!-- One line per style, 32 characters at most: it must stay clear of the page dots at 14 px mono. -->
+    <!-- One line per style, 32 characters at most: it must stay clear of the page dots at 26 px (14 sp). -->
     <string name="switcher_about_tarjetas">el día en una pila de tarjetas</string>
     <string name="switcher_about_constelacion">tu día dibujado en el cielo</string>
     <string name="switcher_about_dial">la hora y un anillo de apps</string>

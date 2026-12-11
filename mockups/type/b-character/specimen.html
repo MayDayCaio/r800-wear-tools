@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Sistema tipográfico B · carácter</title>
+<style>
+@font-face{font-family:"Besley";src:url("fonts/Besley%5Bwght%5D.ttf") format("truetype");font-weight:400 900}
+@font-face{font-family:"Atkinson Next";src:url("fonts/AtkinsonHyperlegibleNext%5Bwght%5D.ttf") format("truetype");font-weight:200 800}
+@font-face{font-family:"Atkinson Mono";src:url("fonts/AtkinsonHyperlegibleMono%5Bwght%5D.ttf") format("truetype");font-weight:200 800}
+:root{
+  --chalk:#f4f1e8; --soft:#c3c8d4; --amber:#ffb21e; --verm:#ff6b3d; --teal:#5fd3c4; --rule:#2a3350; --card:#0d1736;
+  /* scale: px = sp x 1.875 */
+  --time:98px; --time-small:71px; --title:34px; --body:28px; --data:30px; --label:24px; --mono:26px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1120px;height:760px;background:#17181c;overflow:hidden}
+body{display:grid;grid-template-columns:repeat(3,360px);grid-template-rows:repeat(2,360px);gap:13px;padding:13px;
+  font-family:"Atkinson Next";color:var(--chalk);-webkit-font-smoothing:antialiased}
+.w{position:relative;width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden}
+.w>*{position:absolute}
+.n{position:fixed;font:600 13px "Atkinson Next";color:#777}
+/* roles */
+.time{font-family:"Besley";font-weight:600;font-size:var(--time);line-height:1;letter-spacing:-.01em;font-feature-settings:"tnum","lnum"}
+.time-s{font-family:"Besley";font-weight:600;font-size:var(--time-small);line-height:1;font-feature-settings:"tnum","lnum"}
+.title{font-family:"Besley";font-weight:600;font-size:var(--title);line-height:1.08;letter-spacing:-.012em}
+.body{font-weight:500;font-size:var(--body);line-height:1.15}
+.data{font-weight:600;font-size:var(--data);line-height:1.1;font-feature-settings:"tnum","lnum"}
+.label{font-weight:600;font-size:var(--label);line-height:1.1;letter-spacing:.015em}
+.mono{font-family:"Atkinson Mono";font-weight:500;font-size:var(--mono);line-height:1;font-feature-settings:"zero"}
+.c{left:0;width:360px;text-align:center;white-space:nowrap}
+.amber{color:var(--amber)} .soft{color:var(--soft)} .verm{color:var(--verm)}
+
+/* 1 tarjetas */
+#t .card{left:8px;top:8px;width:344px;height:214px;border-radius:48px;background:var(--card);border:2px solid #5a4a1e}
+#t .card2{left:30px;top:232px;width:300px;height:160px;border-radius:44px;background:#0a1026;border:2px solid #1f2742}
+/* 2 constelacion */
+#k svg{left:0;top:0}
+#k .rule{left:150px;top:222px;width:60px;height:2px;background:#3a4468}
+/* 3 terminal */
+#x .row{left:42px;white-space:pre}
+#x .k{color:#7fd69a} 
+/* 4 apps */
+#a .it{left:0;height:64px;display:flex;align-items:center;gap:14px}
+#a .d{flex:none;width:56px;height:56px;border-radius:50%;background:#4a4e58}
+#a .it span{display:block}
+.app{font-weight:600;font-size:30px}
+/* 5 ambient */
+#m{color:#8d8d8d}
+/* 6 glyph */
+</style></head><body>
+
+<div class="w" id="t">
+  <div class="card"></div>
+  <div class="label amber c" style="top:20px">vie 11 dic</div>
+  <div class="time-s c" style="top:50px">16:40</div>
+  <div class="title c" style="top:127px">Revisión de sprint</div>
+  <div class="data c" style="top:173px">17:30 <span class="body soft">· en 50 min</span></div>
+  <div class="card2"></div>
+  <div class="data c" style="top:245px">9° <span class="body soft">despejado ·</span> 62 %</div>
+  <div class="data c" style="top:287px">4.812 <span class="body soft">pasos</span></div>
+</div>
+
+<div class="w" id="k">
+  <svg width="360" height="360"><circle cx="180" cy="180" r="172" fill="none" stroke="#232b45" stroke-width="3"/>
+    <path d="M180 8 A172 172 0 1 1 31 94" fill="none" stroke="#ffb21e" stroke-width="5" stroke-linecap="round"/></svg>
+  <div class="label soft c" style="top:44px">vie 11 dic</div>
+  <div class="time c" style="top:70px">16:40</div>
+  <div class="body amber c" style="top:176px;font-family:Besley;font-weight:500;font-size:26px">anochece en 1 h 12</div>
+  <div class="rule"></div>
+  <div class="title c" style="top:236px;font-size:30px">Revisión de sprint</div>
+  <div class="data c" style="top:278px">17:30 <span class="body soft">· 50 min</span></div>
+</div>
+
+<div class="w" id="x">
+  <div class="mono c" style="top:28px;font-size:64px;font-weight:700">16:40</div>
+  <div class="mono row" style="top:108px"><span class="k">hoy  </span> vie 11 dic</div>
+  <div class="mono row" style="top:147px"><span class="k">prox </span> 17:30 sprint</div>
+  <div class="mono row" style="top:186px"><span class="k">clima</span> 9° despejado</div>
+  <div class="mono row" style="top:225px"><span class="k">bat  </span> 62 %</div>
+  <div class="mono row" style="top:264px"><span class="k">pasos</span> 4.812</div>
+  <div class="mono c verm" style="top:304px">&gt; _</div>
+</div>
+
+<div class="w" id="a">
+  <div class="it app" style="top:12px;left:92px;opacity:.6"><i class="d" style="width:44px;height:44px"></i><span>Alarma</span></div>
+  <div class="it app" style="top:78px;left:44px"><i class="d"></i><span>Calendario</span></div>
+  <div class="it app" style="top:148px;left:26px"><i class="d"></i><span style="line-height:1.05">Configuración<br>del sistema</span></div>
+  <div class="it app" style="top:218px;left:44px"><i class="d"></i><span>Música</span></div>
+  <div class="it app" style="top:286px;left:92px;opacity:.6"><i class="d" style="width:44px;height:44px"></i><span>Tiempo</span></div>
+</div>
+
+<div class="w" id="m">
+  <div class="time c" style="top:112px;font-weight:500;color:#9c9c9c">16:40</div>
+  <div class="body c" style="top:222px;color:#8a8a8a">vie 11 dic · 17:30 sprint</div>
+</div>
+
+<div class="w" id="g">
+  <div class="data c" style="top:30px">0123456789</div>
+  <div class="time c" style="top:56px">01234</div>
+  <div class="time c" style="top:140px">56789</div>
+  <div class="body c" style="top:250px">1l I 0O 38 69 5S</div>
+  <div class="body c" style="top:288px">áéíóúñ ¿¡ °%·</div>
+</div>
+</body></html>

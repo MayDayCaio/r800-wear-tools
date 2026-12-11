@@ -35,8 +35,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
@@ -44,10 +44,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.Text
 import dev.caio.watchlauncher.core.LauncherColors
+import dev.caio.watchlauncher.core.LauncherType
 import dev.caio.watchlauncher.core.LauncherState
 import dev.caio.watchlauncher.core.RoundScreen
 import kotlin.math.hypot
@@ -110,14 +112,7 @@ internal fun HomeScreen(
     val text = remember(state, words) { homeText(state, words) }
     val ring = remember(state.now, state.daylight, state.events) { dayRing(state) }
     val measurer = rememberTextMeasurer(cacheSize = 0)
-    val rows = remember(text, m) {
-        val unit = Density(1f, 1f)
-        layoutHome(text, m.type, m.px) { string, size ->
-            // Measured at the heavier of the two italic weights, so neither runs over.
-            measurer.measure(string, serifStyle(size.sp, italic = true, FontWeight.SemiBold), softWrap = false, maxLines = 1, density = unit)
-                .size.width.toFloat()
-        }
-    }
+    val rows = remember(text, m) { layoutHome(text, m.type, measurer.widthOf()) }
     val ambient = state.ambient
     val openSky by rememberUpdatedState(onOpenSky)
     val openSkyLabel = stringResource(R.string.style_constelacion_a11y_open_sky)
@@ -160,40 +155,41 @@ internal fun HomeScreen(
         }
 
         if (rows.showLabels) {
-            val label = monoStyle(m.sp(HomeLayout.LABEL_SIZE))
+            val label = faceStyle(Face.LABEL, m.sp(HomeLayout.LABEL_SIZE))
             if (ring.showNoonLabel) RowText(stringResource(R.string.style_constelacion_noon), HomeLayout.NOON_Y, label, SkyColors.Dim, m)
             if (ring.showMidnightLabel) RowText(stringResource(R.string.style_constelacion_midnight), HomeLayout.MIDNIGHT_Y, label, SkyColors.Dim, m)
         }
 
         RowText(
             remember(text.kicker) { tracked(text.kicker, KICKER_TRACKING) }, rows.kickerY,
-            monoStyle(m.sp(rows.kickerSize)),
+            faceStyle(Face.KICKER, m.sp(rows.kickerSize)),
             if (ambient) SkyColors.Dim else SkyColors.Soft, m,
         )
         RowText(
             remember(text.time) { clockString(text.time) }, rows.timeY,
             // Light in ambient: the largest thing on a screen that stays lit should light the fewest pixels.
-            serifStyle(m.sp(rows.timeSize), italic = false, if (ambient) FontWeight.Light else FontWeight.Medium, letterSpacingEm = CLOCK_TRACKING),
+            faceStyle(if (ambient) Face.CLOCK_AMBIENT else Face.CLOCK, m.sp(rows.timeSize), letterSpacingEm = CLOCK_TRACKING),
             if (ambient) SkyColors.Soft else LauncherColors.Chalk, m,
         )
         RowText(
             text.light.text, rows.lightY,
-            serifStyle(m.sp(rows.lightSize), italic = true, FontWeight.SemiBold),
+            // The accent voice: what was an italic is told apart by its weight and its amber.
+            faceStyle(rows.lightFace, m.sp(rows.lightSize)),
             text.light.tone.color(ambient), m,
         )
-        val title = serifStyle(m.sp(rows.titleSize), italic = true, FontWeight.Medium)
+        val title = faceStyle(rows.titleFace, m.sp(rows.titleSize))
         rows.titleLines.forEachIndexed { line, string ->
             RowText(string, rows.titleY + line * rows.titleSize, title, text.eventTitle.tone.color(ambient), m)
         }
         RowText(
             rows.detail, rows.detailY,
-            monoStyle(m.sp(rows.detailSize), FontWeight.Medium),
+            faceStyle(rows.detailFace, m.sp(rows.detailSize)),
             text.detailTone.color(ambient), m,
         )
         rows.stats?.let { stats ->
             RowText(
                 remember(stats) { statsString(stats) }, rows.statsY,
-                monoStyle(m.sp(rows.statsSize), FontWeight.Medium),
+                faceStyle(rows.statsFace, m.sp(rows.statsSize)),
                 SkyColors.Soft, m,
             )
         }
@@ -226,24 +222,19 @@ private fun BoxScope.AskBand(top: Float, height: Float, m: Metrics, onAsk: () ->
 }
 
 /** Tracking of the clock, in em. */
-private const val CLOCK_TRACKING = -0.012f
+private const val CLOCK_TRACKING = -0.01f
+/** How far the colon is raised, in em: it is drawn for lower case and the figures are taller. */
+private const val COLON_RISE = 0.085f
 
-/**
- * The clock with its colon set for figures: Cormorant's colon sits on the baseline, made for
- * lower case, and looks dropped between lining figures. It is raised to their middle and its side
- * bearings are tightened.
- */
+/** The clock with its colon raised to the middle of the figures. */
 private fun clockString(time: String): AnnotatedString = buildAnnotatedString {
     val colon = time.indexOf(':')
     if (colon <= 0) {
         append(time)
         return@buildAnnotatedString
     }
-    val tight = SpanStyle(letterSpacing = (CLOCK_TRACKING - 0.024f).em)
-    append(time, 0, colon - 1)
-    withStyle(tight) { append(time[colon - 1]) }
-    // The figure after the colon keeps a little more air: a 4 or a 7 reaches out to the left.
-    withStyle(SpanStyle(letterSpacing = (CLOCK_TRACKING - 0.006f).em, baselineShift = BaselineShift(0.07f))) { append(':') }
+    append(time, 0, colon)
+    withStyle(SpanStyle(baselineShift = BaselineShift(COLON_RISE))) { append(':') }
     append(time, colon + 1, time.length)
 }
 
@@ -356,27 +347,29 @@ private fun DrawScope.drawLink(from: Offset, to: Offset, startGap: Float, endGap
     )
 }
 
-internal fun monoStyle(size: androidx.compose.ui.unit.TextUnit, weight: FontWeight = FontWeight.Normal, letterSpacingEm: Float = 0f): TextStyle =
+/**
+ * A line of the style: Radio Canada in the cut [face] names, with tabular lining figures so a
+ * clock or a figure never shifts when a digit changes.
+ */
+internal fun faceStyle(face: Face, size: TextUnit, letterSpacingEm: Float = 0f): TextStyle =
     TextStyle(
-        fontFamily = SkyType.Mono,
-        fontWeight = weight,
+        fontFamily = LauncherType.sans(face.width),
+        fontWeight = FontWeight(face.weight),
         fontSize = size,
+        fontFeatureSettings = LauncherType.TABULAR_FIGURES,
         letterSpacing = if (letterSpacingEm == 0f) 0.em else letterSpacingEm.em,
     )
 
 /**
- * Cormorant with lining figures: its default old-style 3, 4, 5, 7 and 9 hang below the baseline and
- * ran into the line underneath.
+ * Measures a string in a [Face] at a size, in mockup units (density 1). The kicker is measured
+ * the way it is drawn: tracked.
  */
-internal fun serifStyle(size: androidx.compose.ui.unit.TextUnit, italic: Boolean, weight: FontWeight, letterSpacingEm: Float = 0f): TextStyle =
-    TextStyle(
-        fontFamily = SkyType.Serif,
-        fontWeight = weight,
-        fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-        fontSize = size,
-        fontFeatureSettings = "lnum",
-        letterSpacing = if (letterSpacingEm == 0f) 0.em else letterSpacingEm.em,
-    )
+internal fun TextMeasurer.widthOf(): TextWidth = { string, face, size ->
+    val text = if (face == Face.KICKER) tracked(string, KICKER_TRACKING) else AnnotatedString(string)
+    measure(text, faceStyle(face, size.sp), softWrap = false, maxLines = 1, density = UNIT_DENSITY).size.width.toFloat()
+}
+
+private val UNIT_DENSITY = Density(1f, 1f)
 
 /** One centred line with its baseline at [baseline]. What the line says was chosen to fit: nothing is shrunk or cut here. */
 @Composable

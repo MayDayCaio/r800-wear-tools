@@ -16,6 +16,9 @@ The data is `SampleData` and variations of it, and the app lists of `ScreenshotD
 only). The alarm of `sky-live-alarm` is set through the real `AlarmManager` of the test environment.
 
 What the numbers in the code mean: lengths are mockup units, which are physical pixels on the
-watch (1.875 px per dp). Nothing that informs is set under 15 px, a touch target is at least 64 px,
+watch (1.875 px per dp). The lines of the home screen are set at 22.5 px (12 sp) or more, in Radio Canada; the date (20 to
+22.5 px) and the apps sky (kicker 18, datum 21, star names 16) have no room for that and are set
+semibold or bold. Which stars are named is decided with the box each name had in the system face at
+15 px, so the choice of face never changes it; the name is set inside that box. A touch target is at least 64 px,
 and a row that does not fit loses its least important part instead of shrinking (`layoutHome`,
 `statsCandidates`, `fitName`).

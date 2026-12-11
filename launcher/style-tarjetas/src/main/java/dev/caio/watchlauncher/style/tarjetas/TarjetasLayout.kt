@@ -166,7 +166,7 @@ enum class Role {
     OPEN,
     /** Peeking under "now" on the home: the weather row, the steps line. */
     HOME,
-    /** Peeking under an open card: one mono line. */
+    /** Peeking under an open card: one line. */
     PEEK,
 }
 
@@ -449,7 +449,7 @@ fun wakesOnNow(idleMillis: Long): Boolean = idleMillis > RESUME_MILLIS
 
 /**
  * The system font scale is applied to every text of the style, but only within this range: under
- * 0.9 the mono lines drop below what reads on a 300 dpi wrist, and over 1.15 the cards, which
+ * 0.9 the small lines drop below what reads on a 300 dpi wrist, and over 1.15 the cards, which
  * cannot grow on a 360 px round screen, would clip their own text.
  */
 const val MIN_FONT_SCALE = 0.9f

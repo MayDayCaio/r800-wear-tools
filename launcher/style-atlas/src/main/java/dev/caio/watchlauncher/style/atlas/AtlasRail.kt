@@ -3,6 +3,8 @@ package dev.caio.watchlauncher.style.atlas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.fonts.Font
+import android.graphics.fonts.FontFamily
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -17,7 +19,9 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import dev.caio.watchlauncher.core.LauncherColors
+import dev.caio.watchlauncher.core.R as CoreR
 import kotlin.math.min
 
 internal fun AtlasTab.color(): Color = when (this) {
@@ -64,10 +68,15 @@ internal fun AtlasBackdrop(
     modifier: Modifier = Modifier,
 ) {
     val stars = remember { AtlasGeometry.starField() }
-    val paint = remember {
+    val resources = LocalContext.current.resources
+    val paint = remember(resources) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            letterSpacing = 0.08f
+            // Radio Canada at its heaviest: the labels are small capitals on a narrow band.
+            typeface = runCatching {
+                val bold = Font.Builder(resources, CoreR.font.radio_canada_vf).setFontVariationSettings("'wght' 700, 'wdth' 100").build()
+                Typeface.CustomFallbackBuilder(FontFamily.Builder(bold).build()).build()
+            }.getOrNull() ?: Typeface.DEFAULT_BOLD
+            letterSpacing = LABEL_TRACKING
             textAlign = Paint.Align.CENTER
         }
     }
@@ -136,7 +145,9 @@ internal fun AtlasBackdrop(
                     // The label sits in the middle of the band. A clockwise path grows letters
                     // outwards, a counter-clockwise one inwards: hence the half capital either way.
                     val half = textSize * CAP_HEIGHT / 2f
-                    val r = if (tab.flipped) radius + half else radius - half
+                    // An idle label that reads clockwise sits a pixel nearer the centre, so an accent
+                    // ("DÍA") stays inside its narrow band.
+                    val r = if (tab.flipped) radius + half else radius - half - IDLE_INSET * k * (1f - w)
                     tab.box.set(centre.x - r, centre.y - r, centre.x + r, centre.y + r)
                     tab.path.rewind()
                     if (tab.flipped) tab.path.addArc(tab.box, tab.arc.end - 90f, -tab.arc.sweep)
@@ -155,11 +166,19 @@ private fun labelSize(paint: Paint, label: String, desired: Float, radius: Float
     return fitTextSize(desired, paint.measureText(label), available)
 }
 
-/** Height of a Roboto capital relative to the text size. */
-private const val CAP_HEIGHT = 0.71f
-/** Label sizes in design px: 13 px is the smallest capital that survives sunlight on this screen. */
-private const val ACTIVE_TEXT = 15f
-private const val IDLE_TEXT = 13f
+/** Height of a Radio Canada capital relative to the text size. */
+private const val CAP_HEIGHT = 0.69f
+/**
+ * Label sizes in design px, as large as the bands allow: capitals 14.5 px tall on the 30 px
+ * active band and 11 px on the 16 px idle one. Both are under the 12 sp floor of running text
+ * (the band cannot take more), hence the heaviest weight.
+ */
+private const val ACTIVE_TEXT = 21f
+private const val IDLE_TEXT = 16f
+/** Design px an idle clockwise label is moved towards the centre of the watch. */
+private const val IDLE_INSET = 1f
+/** In em. Less than a small capital usually gets: the size was worth more than the air. */
+private const val LABEL_TRACKING = 0.05f
 /** Degrees of an arc kept free at the ends of its label. */
 private const val LABEL_MARGIN = 6f
 /** How much of its colour an idle band keeps. */

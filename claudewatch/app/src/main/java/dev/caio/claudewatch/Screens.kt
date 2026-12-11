@@ -66,7 +66,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -221,6 +220,7 @@ fun Notice(
     onFooter: () -> Unit = {},
     lit: Boolean = action == null,
     hintLines: Int = 3,
+    code: Boolean = false,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -236,17 +236,30 @@ fun Notice(
                     // The footer is short and can sit low; this keeps the wide headline off the top.
                     Spacer(Modifier.height(14.dp))
                 }
-                Serif(headline, Modifier.width(136.dp), size = 22.sp, maxLines = 2, align = TextAlign.Center)
+                Heading(headline, Modifier.width(136.dp), size = 20.sp, line = 24.64.sp, maxLines = 2, align = TextAlign.Center)
                 if (hint != null) {
                     Spacer(Modifier.height(4.dp))
-                    Mono(tied(hint), Modifier.width(148.dp), maxLines = hintLines, align = TextAlign.Center, color = Ink.Dim)
+                    if (code) {
+                        // What ran on the Mac stays in the mono face, on the same line height as a Hint.
+                        Code(
+                            AnnotatedString(hint),
+                            Modifier.width(148.dp),
+                            size = 12.sp,
+                            line = 14.85.sp,
+                            color = Ink.Dim,
+                            maxLines = hintLines,
+                            align = TextAlign.Center,
+                        )
+                    } else {
+                        Hint(tied(hint), Modifier.width(148.dp), maxLines = hintLines)
+                    }
                 }
                 if (action != null) {
                     Spacer(Modifier.height(8.dp))
                     Target(action, Modifier.width(124.dp), onClick = onAction)
                 }
                 if (footer != null) {
-                    Mono(
+                    Label(
                         footer,
                         Modifier.tap(onClick = onFooter).padding(horizontal = 18.dp, vertical = 10.dp),
                         color = Ink.Chalk2,
@@ -262,9 +275,15 @@ private fun tied(text: String): String = text.replace(" el Mac", " el\u00A0Mac")
 
 /** The status on a line of its own, whole: amber when the session waits for the user. */
 @Composable
-private fun StatusLabel(session: Session, now: Long, size: TextUnit = 11.sp) {
+private fun StatusLabel(session: Session, now: Long) {
     val waits = needsUser(session)
-    Mono(statusLabel(session, now), size = size, color = if (waits) Ink.Amber else Ink.Chalk2, bold = waits)
+    Label(
+        statusLabel(session, now),
+        size = 14.sp,
+        line = 14.85.sp,
+        color = if (waits) Ink.Amber else Ink.Chalk2,
+        weight = if (waits) FontWeight.Bold else FontWeight.SemiBold,
+    )
 }
 
 /**
@@ -272,12 +291,12 @@ private fun StatusLabel(session: Session, now: Long, size: TextUnit = 11.sp) {
  * when) is never cut: when the line is too long, the project name is the part that shrinks.
  */
 @Composable
-private fun ContextLine(project: String, detail: String?, maxWidth: Dp, color: Color = Ink.Dim, size: TextUnit = 10.sp) {
+private fun ContextLine(project: String, detail: String?, maxWidth: Dp, color: Color = Ink.Dim, line: TextUnit = 13.5.sp) {
     val name = project.trim()
     if (name.isEmpty() && detail.isNullOrEmpty()) return
     Row(Modifier.widthIn(max = maxWidth), verticalAlignment = Alignment.CenterVertically) {
-        if (name.isNotEmpty()) Mono(name, Modifier.weight(1f, fill = false), size = size, color = color)
-        if (!detail.isNullOrEmpty()) Mono(if (name.isEmpty()) detail else " · $detail", size = size, color = color)
+        if (name.isNotEmpty()) Label(name, Modifier.weight(1f, fill = false), line = line, color = color, family = Type.Narrow)
+        if (!detail.isNullOrEmpty()) Label(if (name.isEmpty()) detail else " · $detail", line = line, color = color)
     }
 }
 
@@ -335,10 +354,10 @@ fun SessionsScreen(
                     }
                 }
                 if (ui.link != Link.ONLINE) {
-                    Mono(
+                    Label(
                         Texts.OFFLINE,
                         Modifier.align(Alignment.TopCenter).padding(top = 12.dp).background(Ink.Black).padding(horizontal = 6.dp),
-                        size = 10.sp,
+                        line = 13.5.sp,
                         color = Ink.Ember,
                     )
                 }
@@ -361,7 +380,7 @@ private fun SessionRow(session: Session, now: Long, offset: Int) {
     if (offset == 0) {
         StatusLabel(session, now)
         Spacer(Modifier.height(3.dp))
-        Title(title, maxWidth = 156.dp, size = 21.sp)
+        Title(title, maxWidth = 156.dp, size = 19.sp, line = 23.52.sp)
         Spacer(Modifier.height(3.dp))
         // A request is on a timer: the time left takes the place of the detail.
         val detail = session.livePending(now)?.let { countdownText(remainingSeconds(it, now)) } ?: statusDetail(session, now)
@@ -372,7 +391,7 @@ private fun SessionRow(session: Session, now: Long, offset: Int) {
                 Box(Modifier.size(5.dp).background(Ink.Amber, CircleShape))
                 Spacer(Modifier.width(6.dp))
             }
-            Title(title, maxWidth = 106.dp, size = 16.sp, color = Ink.Dim, maxLines = 1)
+            Title(title, maxWidth = 106.dp, size = 14.sp, line = 17.92.sp, color = Ink.Dim, weight = FontWeight.Medium, maxLines = 1)
         }
     }
 }
@@ -380,11 +399,11 @@ private fun SessionRow(session: Session, now: Long, offset: Int) {
 @Composable
 private fun SettingsRow(offset: Int) {
     if (offset == 0) {
-        Mono(Texts.SETTINGS, size = 15.sp, color = Ink.Chalk)
+        Label(Texts.SETTINGS, size = 17.sp, line = 20.25.sp, color = Ink.Chalk)
         Spacer(Modifier.height(3.dp))
-        Mono(Texts.SETTINGS_HINT, size = 10.sp, color = Ink.Dim)
+        Label(Texts.SETTINGS_HINT, line = 13.5.sp, color = Ink.Dim)
     } else {
-        Mono(Texts.SETTINGS, size = 12.sp, color = Ink.Dim)
+        Label(Texts.SETTINGS, size = 14.sp, line = 16.2.sp, color = Ink.Dim)
     }
 }
 
@@ -419,7 +438,7 @@ fun DetailScreen(
                 Spacer(Modifier.height(12.dp))
                 Hairline()
                 Spacer(Modifier.height(10.dp))
-                Mono(asked, Modifier.width(140.dp), size = 11.sp, color = Ink.Chalk2, maxLines = 4, align = TextAlign.Center)
+                Code(AnnotatedString(asked), Modifier.width(140.dp), size = 12.sp, line = 14.85.sp, maxLines = 4, align = TextAlign.Center)
             }
             if (message.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
@@ -430,18 +449,18 @@ fun DetailScreen(
         },
     ) {
         if (offline) {
-            Mono(Texts.OFFLINE, size = 11.sp, color = Ink.Ember)
+            Label(Texts.OFFLINE, color = Ink.Ember)
         } else {
             StatusLabel(session, now)
         }
         Spacer(Modifier.height(4.dp))
-        Title(displayTitle(session), maxWidth = 152.dp, size = 22.sp)
+        Title(displayTitle(session), maxWidth = 152.dp, size = 19.sp, line = 24.64.sp)
         when {
             pending != null -> {
                 Spacer(Modifier.height(8.dp))
                 Target(Texts.ANSWER, Modifier.width(132.dp), primary = true, enabled = !offline) { onAnswer(pending) }
                 Spacer(Modifier.height(6.dp))
-                ContextLine(pending.tool.trim(), countdownText(remainingSeconds(pending, now)), 112.dp, color = Ink.Amber, size = 11.sp)
+                ContextLine(pending.tool.trim(), countdownText(remainingSeconds(pending, now)), 112.dp, color = Ink.Amber, line = 14.85.sp)
             }
             session.status == Status.IDLE -> {
                 Spacer(Modifier.height(8.dp))
@@ -458,7 +477,7 @@ fun DetailScreen(
                 }
                 if (note != null) {
                     Spacer(Modifier.height(8.dp))
-                    Mono(note, Modifier.width(140.dp), maxLines = 2, align = TextAlign.Center, color = Ink.Chalk2)
+                    Hint(note, Modifier.width(140.dp), color = Ink.Chalk2, maxLines = 2)
                 }
                 Spacer(Modifier.height(8.dp))
                 ContextLine(projectOf(session), statusDetail(session, now), 124.dp)
@@ -561,7 +580,7 @@ fun PermissionScreen(
 
     val closed = phase as? Asking.Closed
     if (closed != null) {
-        Notice(closed.text, hint = shown?.let { it.summary.ifBlank { it.tool } }, lit = closed.good, hintLines = 2)
+        Notice(closed.text, hint = shown?.let { it.summary.ifBlank { it.tool } }, lit = closed.good, hintLines = 2, code = true)
         return
     }
 
@@ -583,12 +602,12 @@ fun PermissionScreen(
         }
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(d * 0.09f))
-            Mono(
+            Label(
                 if (busy) Texts.SENDING else countdownText(left),
                 Modifier.height(17.dp),
-                size = 12.sp,
+                size = 14.sp,
                 color = if (hurry && !busy) Ink.Ember else Ink.Amber,
-                bold = true,
+                weight = FontWeight.Bold,
             )
             // Never cut: what is out of sight scrolls into it, by touch or with the bezel.
             val scroll = rememberScrollState()
@@ -610,7 +629,7 @@ fun PermissionScreen(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Mono(
+                Code(
                     requestText(request),
                     Modifier.verticalScroll(scroll).padding(vertical = 4.dp),
                     size = 12.sp,
@@ -630,7 +649,7 @@ fun PermissionScreen(
                     }
                 } else {
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        Mono(Texts.ALLOW_ON_MAC, color = Ink.Dim, maxLines = 2, align = TextAlign.Center)
+                        Label(Texts.ALLOW_ON_MAC, color = Ink.Dim, maxLines = 2, align = TextAlign.Center)
                     }
                 }
             }
@@ -638,9 +657,9 @@ fun PermissionScreen(
             Box(Modifier.width(d * 0.58f).height(d * 0.224f).padding(top = 4.dp), contentAlignment = Alignment.TopCenter) {
                 val problem = error
                 if (problem != null) {
-                    Mono(problem, size = 10.sp, color = Ink.Ember, maxLines = 2, align = TextAlign.Center)
+                    Label(problem, size = 12.sp, line = 13.5.sp, color = Ink.Ember, maxLines = 2, align = TextAlign.Center)
                 } else {
-                    Title(session?.let(::displayTitle).orEmpty(), maxWidth = d * 0.58f, size = 14.sp, color = Ink.Dim, maxLines = 1)
+                    Title(session?.let(::displayTitle).orEmpty(), maxWidth = d * 0.58f, size = 13.sp, line = 15.68.sp, color = Ink.Dim, maxLines = 1)
                 }
             }
         }
@@ -740,11 +759,17 @@ fun MessageScreen(active: Boolean, onText: (String) -> Unit, onKeyboard: () -> U
             val selected = offset == 0
             when (val choice = choices[index]) {
                 Choice.Dictate ->
-                    Mono(Texts.DICTATE.lowercase(), size = if (selected) 15.sp else 12.sp, color = if (selected) Ink.Amber else Ink.Dim)
+                    Label(Texts.DICTATE.lowercase(), size = if (selected) 17.sp else 14.sp, color = if (selected) Ink.Amber else Ink.Dim)
                 Choice.Keyboard ->
-                    Mono(Texts.KEYBOARD.lowercase(), size = if (selected) 15.sp else 12.sp, color = if (selected) Ink.Chalk else Ink.Dim)
+                    Label(Texts.KEYBOARD.lowercase(), size = if (selected) 17.sp else 14.sp, color = if (selected) Ink.Chalk else Ink.Dim)
                 is Choice.Quick ->
-                    Serif(choice.text, size = if (selected) 24.sp else 18.sp, color = if (selected) Ink.Chalk else Ink.Dim)
+                    Heading(
+                        choice.text,
+                        size = if (selected) 21.sp else 16.sp,
+                        line = if (selected) 26.88.sp else 20.16.sp,
+                        color = if (selected) Ink.Chalk else Ink.Dim,
+                        weight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    )
             }
         }
     }
@@ -765,13 +790,13 @@ fun KeyboardScreen(onText: (String) -> Unit) {
         modifier = Modifier.fillMaxSize().padding(start = 34.dp, end = 34.dp, top = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Mono(Texts.MESSAGE_LABEL.lowercase(), color = Ink.Dim)
+        Label(Texts.MESSAGE_LABEL.lowercase(), color = Ink.Dim)
         Spacer(Modifier.height(6.dp))
         BasicTextField(
             value = text,
             onValueChange = { text = it.take(MAX_PROMPT_CHARS) },
             modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            textStyle = TextStyle(color = Ink.Chalk, fontFamily = Type.Mono, fontSize = 14.sp, lineHeight = 19.sp),
+            textStyle = Type.Input.copy(color = Ink.Chalk),
             cursorBrush = SolidColor(Ink.Amber),
             maxLines = 3,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -811,14 +836,22 @@ fun ConfirmScreen(session: Session?, sessionId: String, text: String, active: Bo
     }
 
     RoundColumn(active) {
-        Title("${Texts.TO} ${session?.let(::displayTitle) ?: "…"}", maxWidth = 116.dp, size = 15.sp, color = Ink.Dim, maxLines = 1)
+        Title("${Texts.TO} ${session?.let(::displayTitle) ?: "…"}", maxWidth = 116.dp, size = 14.sp, line = 16.8.sp, color = Ink.Dim, weight = FontWeight.Medium, maxLines = 1)
         Spacer(Modifier.height(6.dp))
         // A short reply reads as a title; a dictated paragraph needs the room.
-        ProseLines(text, width = 152.dp, size = if (text.length <= 40) 22.sp else 18.sp, color = Ink.Chalk, italic = true)
+        val short = text.length <= 40
+        ProseLines(
+            text,
+            width = 152.dp,
+            size = if (short) 20.sp else 15.sp,
+            line = if (short) 26.64.sp else 21.8.sp,
+            color = Ink.Chalk,
+            weight = if (short) FontWeight.SemiBold else FontWeight.Medium,
+        )
         Spacer(Modifier.height(10.dp))
         // Next to the button that was just pressed, wherever a long message has scrolled it.
         error?.let {
-            Mono(it, Modifier.width(140.dp), color = Ink.Ember, maxLines = 3, align = TextAlign.Center)
+            Label(it, Modifier.width(140.dp), color = Ink.Ember, maxLines = 3, align = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
         }
         Target(
@@ -857,7 +890,7 @@ fun SettingsScreen(link: Link, active: Boolean, onReconnect: () -> Unit, startSc
             Spacer(Modifier.height(12.dp))
             Hairline()
             Spacer(Modifier.height(12.dp))
-            Mono(
+            Label(
                 when (link) {
                     Link.ONLINE -> "mac · en línea"
                     Link.CONNECTING -> "mac · conectando"
@@ -871,7 +904,7 @@ fun SettingsScreen(link: Link, active: Boolean, onReconnect: () -> Unit, startSc
             Target(Texts.RECONNECT, Modifier.width(132.dp), onClick = onReconnect)
         },
     ) {
-        Serif(Texts.ALERTS, size = 23.sp)
+        Heading(Texts.ALERTS, size = 21.sp, line = 25.76.sp)
         Spacer(Modifier.height(2.dp))
         Row(
             modifier = Modifier.width(132.dp).height(48.dp).tap {
@@ -881,11 +914,18 @@ fun SettingsScreen(link: Link, active: Boolean, onReconnect: () -> Unit, startSc
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Mono(if (alerts) Texts.ALERTS_ON else Texts.ALERTS_OFF, size = 13.sp, color = if (alerts) Ink.Amber else Ink.Chalk2)
+            Label(if (alerts) Texts.ALERTS_ON else Texts.ALERTS_OFF, size = 15.sp, color = if (alerts) Ink.Amber else Ink.Chalk2)
             Switch(alerts)
         }
         Spacer(Modifier.height(2.dp))
-        Mono(Texts.ALERTS_NOTE, Modifier.width(148.dp), maxLines = 4, color = Ink.Dim, size = 10.sp, align = TextAlign.Center)
+        Label(
+            Texts.ALERTS_NOTE,
+            Modifier.width(148.dp),
+            maxLines = 4,
+            color = Ink.Dim,
+            line = 13.5.sp,
+            align = TextAlign.Center,
+        )
     }
 }
 

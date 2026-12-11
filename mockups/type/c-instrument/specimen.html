@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>C · Instrumento — Saira + Martian Mono</title>
+<style>
+@font-face{font-family:"Saira";src:url("fonts/Saira-wdth-wght.ttf") format("truetype");font-weight:100 900;font-stretch:50% 125%}
+@font-face{font-family:"Martian Mono";src:url("fonts/MartianMono-wdth-wght.ttf") format("truetype");font-weight:100 800;font-stretch:75% 112.5%}
+:root{
+  --ink:#fff; --soft:#c9ced6; --dim:#b3b9c2; --amber:#ffb02e; --rule:#4a505a; --amb:#a2a7ae;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1120px;height:760px;background:#17181b;overflow:hidden}
+body{display:grid;grid-template-columns:repeat(3,360px);grid-template-rows:repeat(2,360px);gap:13px;padding:13px;justify-content:center;align-content:center}
+.w{position:relative;width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden;color:var(--ink)}
+.w>*{position:absolute}
+.c{left:0;right:0;text-align:center;white-space:nowrap}
+
+/* ---- roles (px = sp x 1.875) ---- */
+.time,.time-s,.time-xs{font-family:"Saira";font-stretch:75%;font-weight:600;font-feature-settings:"tnum","lnum";line-height:.82;letter-spacing:0}
+.time{font-size:135px}                     /* Time 72sp */
+.time-s{font-size:90px}                    /* TimeSmall 48sp */
+.title{font-family:"Saira";font-stretch:87.5%;font-weight:600;font-size:34px;line-height:38px;letter-spacing:.005em} /* Title 18sp */
+.body{font-family:"Saira";font-stretch:87.5%;font-weight:500;font-size:28px;line-height:32px;letter-spacing:.01em}  /* Body 15sp */
+.data{font-family:"Martian Mono";font-stretch:75%;font-weight:500;font-size:26px;line-height:32px}                 /* Data 14sp */
+.label{font-family:"Martian Mono";font-stretch:75%;font-weight:600;font-size:24.4px;line-height:28px;letter-spacing:0;color:var(--dim)} /* Label 13sp */
+.amber{color:var(--amber)} .soft{color:var(--soft)} .dimc{color:var(--dim)}
+
+/* 1 tarjetas */
+.card{left:22px;right:22px;border:1.5px solid var(--rule);border-radius:30px}
+.card.now{top:20px;height:204px;border:2px solid #b07a1c}
+.card.next{top:234px;height:60px}
+.card.peek{top:304px;height:60px}
+.row{left:0;right:0;display:flex;justify-content:center;gap:22px;white-space:nowrap}
+
+/* 3 terminal */
+.kv{left:30px;right:0;display:grid;grid-template-columns:90px 1fr;column-gap:14px;align-items:baseline;white-space:nowrap}
+.kv .label{text-align:right}
+.kv .data{color:var(--ink)}
+
+/* 4 apps */
+.app{display:flex;align-items:center;gap:14px;height:84px}
+.disc{flex:none;width:60px;height:60px;border-radius:50%;background:#4a4f57}
+
+/* 5 ambient */
+.amb-time{font-weight:500;color:#000;-webkit-text-stroke:6px var(--amb);paint-order:stroke fill}
+</style>
+
+<!-- 1 · Pila de tarjetas -->
+<div class="w">
+  <div class="card now"></div>
+  <div class="c label amber" style="top:30px">vie 11 dic</div>
+  <div class="c time-s" style="top:68px">16:40</div>
+  <div class="c title" style="top:138px">Revisión de sprint</div>
+  <div class="c data amber" style="top:180px">17:30 · en 50 min</div>
+  <div class="card next"></div>
+  <div class="row body" style="top:248px"><span><span class="data">9°</span> despejado</span><span class="data soft">62 %</span></div>
+  <div class="card peek"></div>
+</div>
+
+<!-- 2 · Constelación / Dial -->
+<div class="w">
+  <div class="c label" style="top:46px">vie 11 dic</div>
+  <div class="c time" style="top:90px">16:40</div>
+  <div class="c title amber" style="top:210px">Revisión de sprint</div>
+  <div class="c data soft" style="top:251px">17:30 · en 50 min</div>
+</div>
+
+<!-- 3 · Terminal -->
+<div class="w">
+  <div class="kv" style="top:64px"><span class="label">hora</span><span class="data" style="font-weight:700">16:40</span></div>
+  <div class="kv" style="top:114px"><span class="label">fecha</span><span class="data">vie 11 dic</span></div>
+  <div class="kv" style="top:164px"><span class="label">cita</span><span class="data amber">17:30 sprint</span></div>
+  <div class="kv" style="top:214px"><span class="label">clima</span><span class="data">9° despejado</span></div>
+  <div class="kv" style="top:264px"><span class="label">bat</span><span class="data">62 %</span></div>
+</div>
+
+<!-- 4 · Apps -->
+<div class="w">
+  <div class="app" style="top:12px;left:78px"><span class="disc"></span><span class="body">Alarma</span></div>
+  <div class="app" style="top:96px;left:30px"><span class="disc"></span><span class="body">Calendario</span></div>
+  <div class="app" style="top:180px;left:30px"><span class="disc"></span><span class="body" style="line-height:30px">Configuración<br>del sistema</span></div>
+  <div class="app" style="top:264px;left:78px"><span class="disc"></span><span class="body">Tiempo</span></div>
+</div>
+
+<!-- 5 · Ambiente -->
+<div class="w">
+  <div class="c time amb-time" style="top:106px">16:40</div>
+  <div class="c data" style="top:240px;color:var(--amb)">17:30 sprint</div>
+</div>
+
+<!-- 6 · Prueba de glifos -->
+<div class="w">
+  <div class="c data" style="top:34px">0123456789</div>
+  <div class="c time-s" style="top:70px">01234</div>
+  <div class="c time-s" style="top:144px">56789</div>
+  <div class="c data" style="top:222px">1l I 0O 38 69 5S</div>
+  <div class="c body" style="top:254px">1l I 0O 38 69 5S</div>
+  <div class="c data soft" style="top:286px">áéíóúñ ¿¡ °%·</div>
+</div>
+</html>

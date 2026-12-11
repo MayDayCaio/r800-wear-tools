@@ -49,7 +49,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.wear.compose.material3.Text
 import dev.caio.watchlauncher.core.AppInfo
 import dev.caio.watchlauncher.core.LauncherColors
 import kotlinx.coroutines.Job

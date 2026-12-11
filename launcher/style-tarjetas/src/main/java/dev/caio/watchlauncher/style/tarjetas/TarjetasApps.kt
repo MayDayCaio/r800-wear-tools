@@ -81,7 +81,7 @@ internal fun AppsView(
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(Modifier.padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(header.label, style = type.mono14, color = TarjetasColors.Soft, maxLines = 1, softWrap = false)
+                Text(header.label, Modifier.lineBox(type.label), style = type.label, color = TarjetasColors.Soft, maxLines = 1, softWrap = false)
                 // A long name steps down a size, then takes two lines; only then is it cut.
                 val name = rememberFitted(header.name, NAME_WIDTH, type.appNameSizes, type.appNameTwo)
                 Box(Modifier.width(NAME_WIDTH).height(46.dp), contentAlignment = Alignment.Center) {

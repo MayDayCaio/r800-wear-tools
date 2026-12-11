@@ -46,5 +46,17 @@ internal fun testWords(): Words = Words(
     condition = { it.name.lowercase() },
 )
 
-/** A stand-in for measuring italic Cormorant: every character is .38 em wide. */
-internal val fakeSerif: (String, Float) -> Float = { text, size -> text.length * size * 0.38f }
+/**
+ * A stand-in for measuring Radio Canada, close to what the real cuts measure: every character is
+ * .43 em wide, .405 em in a narrow cut and .47 em in the tracked capitals of the kicker.
+ */
+internal val fakeType: TextWidth = { text, face, size ->
+    text.length * size * when {
+        face == Face.KICKER -> 0.47f
+        face.width < 80f -> 0.405f
+        else -> 0.43f
+    }
+}
+
+/** A stand-in for measuring a name: every character is .38 em wide. */
+internal val fakeName: (String, Float) -> Float = { text, size -> text.length * size * 0.38f }

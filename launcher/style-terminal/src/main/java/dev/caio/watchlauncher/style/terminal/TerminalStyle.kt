@@ -39,21 +39,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -74,9 +70,9 @@ import dev.caio.watchlauncher.core.HomeStyle
 import dev.caio.watchlauncher.core.LauncherActions
 import dev.caio.watchlauncher.core.LauncherColors
 import dev.caio.watchlauncher.core.LauncherState
+import dev.caio.watchlauncher.core.LauncherType
 import dev.caio.watchlauncher.core.RoundScreen
 import dev.caio.watchlauncher.core.rotaryDetents
-import dev.caio.watchlauncher.core.R as CoreR
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.max
@@ -161,25 +157,32 @@ private val Tone.ambient: Color
 private fun Color.fade(alpha: Float): Color = if (alpha >= 1f) this else copy(alpha = alpha)
 
 /*
- * Both font files of :core are variable (weight axis), and :core only declares their regular
- * weight. This style declares the weights it needs from the same files: no new assets, no
- * smeared fake bold.
+ * Type: one family, Atkinson Hyperlegible Mono from :core ([LauncherType.Mono]), in two weights:
+ * SemiBold for everything and Bold for the one thing a screen is about. Nothing here is big
+ * (the line grid was drawn for 13-unit text), so nothing is set lighter than SemiBold.
+ *
+ * Its characters are 0.632 em wide, 5 % wider than the face the grid was drawn for, and every
+ * size is one to three units up. [TRACKING] and [ROW_TRACKING] give that width back: each line
+ * still holds the characters it held (26 in a status value, 26 in the event title, 22 in a command
+ * of the detail card), whether the renderer snaps the advance to the pixel or not. The one
+ * exception is a name in the app list ([SIZE_LIST]): 20 characters to a line instead of 22.
+ * Sizes are whole units: on the watch a unit is a pixel, and the type is not left to be rounded.
  */
-@OptIn(ExperimentalTextApi::class)
-private fun variable(resId: Int, weight: FontWeight, style: FontStyle = FontStyle.Normal) =
-    Font(resId, weight, style, variationSettings = FontVariation.Settings(weight, style))
-
-private val Mono = FontFamily(
-    variable(CoreR.font.jetbrains_mono, FontWeight.Normal),
-    // One emphasis weight for everything (titles, the selected command, "abrir"): one typeface to load.
-    variable(CoreR.font.jetbrains_mono, FontWeight.SemiBold),
-)
-
-private val ClockSerif = FontFamily(
-    variable(CoreR.font.cormorant_italic, FontWeight.Medium, FontStyle.Italic),
-    // Ambient: the regular cut, bigger. It reads from further away and lights fewer pixels per stroke.
-    variable(CoreR.font.cormorant_italic, FontWeight.Normal, FontStyle.Italic),
-)
+private const val SIZE_ROW = 15f
+private const val SIZE_SUB = 15f
+private const val SIZE_COMMAND = 16f
+private const val SIZE_TITLE = 17f
+/** Names in the app list and the selected ring letter: the 48-unit rows have room for more than a command. */
+private const val SIZE_LIST = 18f
+private const val SIZE_RING = 16f
+private val Emphasis = FontWeight.Bold
+private val TRACKING = (-0.07).em
+/** Six characters of a status key and a clear gap fit in the 62-unit key column up to this size, whatever the font scale. */
+private const val SIZE_ROW_MAX = 16.1f
+/** The status rows are a unit bigger in the same cells: the 26-character value must still fit in 213 units. */
+private val ROW_TRACKING = (-0.09).em
+/** How much of its cell the clock's colon gives up on each side: a full mono cell reads as "16 : 40". */
+private const val COLON_TRIM_EM = 0.18f
 
 /**
  * Converts mockup units to the real screen. Text follows the system font scale within the
@@ -196,6 +199,8 @@ private class Metrics(sidePx: Int, private val density: Float, fontScale: Float)
     fun px(units: Float): Float = units * unitPx
     fun dp(units: Float): Dp = (units * unitPx / density).dp
     fun sp(units: Float): TextUnit = (units * unitPx * typeScale / density).sp
+    /** As [sp], for text that has a ceiling: it grows with the font scale up to [maxUnits] and stops. */
+    fun sp(units: Float, maxUnits: Float): TextUnit = (min(units * typeScale, maxUnits) * unitPx / density).sp
     fun displaySp(units: Float): TextUnit = (units * unitPx * displayScale / density).sp
 
     override fun equals(other: Any?): Boolean = other is Metrics && other.unitPx == unitPx &&
@@ -207,26 +212,30 @@ private class Metrics(sidePx: Int, private val density: Float, fontScale: Float)
 /** Text styles, shapes and strokes, built once per screen size. */
 @Immutable
 private class Look(m: Metrics) {
-    val small = TextStyle(fontFamily = Mono, fontSize = m.sp(13f))
-    val date = small.copy(letterSpacing = 0.06.em)
-    /** The line under the event title: it carries the countdown, so it is a size up. */
-    val sub = TextStyle(fontFamily = Mono, fontSize = m.sp(14f))
-    val command = TextStyle(fontFamily = Mono, fontSize = m.sp(15f), lineHeight = m.sp(18f))
-    val commandOn = command.copy(fontWeight = FontWeight.SemiBold)
-    val title = TextStyle(fontFamily = Mono, fontSize = m.sp(16f), fontWeight = FontWeight.SemiBold, lineHeight = m.sp(20f))
-    val chevron = TextStyle(fontFamily = Mono, fontSize = m.sp(17f))
-    val ring = TextStyle(fontFamily = Mono, fontSize = m.sp(12f))
-    val ringOn = TextStyle(fontFamily = Mono, fontSize = m.sp(14f), fontWeight = FontWeight.SemiBold)
-    val clock = TextStyle(
-        fontFamily = ClockSerif,
-        fontStyle = FontStyle.Italic,
-        fontWeight = FontWeight.Medium,
-        fontSize = m.displaySp(CLOCK_SIZE),
-        letterSpacing = 0.01.em,
-        fontFeatureSettings = CLOCK_FEATURES,
-    )
+    /**
+     * Status rows, notes, hints: the face and weight of [LauncherType.DataMono], but not its size.
+     * That role is 14 sp (26 px); the widest status value is 26 characters in 213 px, which holds
+     * 15 px (8 sp) and no more. It is the smallest text of the style and is SemiBold for that reason.
+     */
+    val small = LauncherType.DataMono.copy(fontSize = m.sp(SIZE_ROW, SIZE_ROW_MAX), lineHeight = TextUnit.Unspecified, letterSpacing = ROW_TRACKING)
+    val date = small.copy(fontSize = m.sp(SIZE_COMMAND), letterSpacing = 0.02.em)
+    /** The line under the event title: it carries the countdown. */
+    val sub = small.copy(fontSize = m.sp(SIZE_SUB), letterSpacing = TRACKING)
+    /** The prompt and the detail card: their boxes were drawn for this size. */
+    val command = small.copy(fontSize = m.sp(SIZE_COMMAND), lineHeight = m.sp(19f), letterSpacing = TRACKING)
+    val commandOn = command.copy(fontWeight = Emphasis)
+    /** A name in the app list. */
+    val list = command.copy(fontSize = m.sp(SIZE_LIST), lineHeight = m.sp(21f))
+    val listOn = list.copy(fontWeight = Emphasis)
+    val title = small.copy(fontSize = m.sp(SIZE_TITLE), fontWeight = Emphasis, lineHeight = m.sp(20f), letterSpacing = TRACKING)
+    val chevron = small.copy(fontSize = m.sp(18f), letterSpacing = TextUnit.Unspecified)
+    val ring = small.copy(fontSize = m.sp(SIZE_RING), letterSpacing = TextUnit.Unspecified)
+    val ringOn = ring.copy(fontSize = m.sp(SIZE_LIST), fontWeight = Emphasis)
+    /** The [LauncherType.TimeMono] role, at its own size (30 sp on the watch). */
+    val clock = LauncherType.TimeMono.copy(fontSize = m.displaySp(CLOCK_SIZE), lineHeight = TextUnit.Unspecified)
     val clockBig = clock.copy(fontSize = m.displaySp(CLOCK_SIZE_BIG))
-    val clockAmbient = clock.copy(fontWeight = FontWeight.Normal, fontSize = m.displaySp(CLOCK_SIZE_AMBIENT))
+    /** Ambient: the light cut, bigger. It reads from further away and lights fewer pixels per stroke. */
+    val clockAmbient = clock.copy(fontWeight = FontWeight.Light, fontSize = m.displaySp(CLOCK_SIZE_AMBIENT))
     val corner6 = RoundedCornerShape(m.dp(6f))
     val corner8 = RoundedCornerShape(m.dp(8f))
     val stroke1Round = Stroke(m.px(1f), cap = StrokeCap.Round)
@@ -236,9 +245,11 @@ private class Look(m: Metrics) {
     val stroke3Round = Stroke(m.px(3f), cap = StrokeCap.Round)
 }
 
+private const val ADVANCE_SAMPLE = "00000000000000000000"
+
 /** The measured advance of one character of each monospaced style: what fits is counted, not guessed. */
 @Immutable
-private data class Chars(val small: Float, val title: Float, val command: Float)
+private data class Chars(val small: Float, val title: Float, val command: Float, val list: Float)
 
 /** Read once per configuration, not on every bezel click. */
 @Composable
@@ -431,8 +442,10 @@ internal fun TerminalScreen(
         CompositionLocalProvider(LocalDensity provides flat) {
             val measurer = rememberTextMeasurer(cacheSize = 0)
             val chars = remember(look) {
-                fun advance(style: TextStyle) = measurer.measure("0", style).size.width.toFloat()
-                Chars(advance(look.small), advance(look.title), advance(look.commandOn))
+                // A run, not one character: the tracking between characters is part of the advance,
+                // and a single measured character is rounded to a whole pixel.
+                fun advance(style: TextStyle) = measurer.measure(ADVANCE_SAMPLE, style).size.width.toFloat() / ADVANCE_SAMPLE.length
+                Chars(advance(look.small), advance(look.title), advance(look.commandOn), advance(look.list))
             }
             val condition = state.weather?.condition?.let { stringResource(it.labelRes) }
             val home = if (nav.screen != Screen.HOME) null else remember(
@@ -482,7 +495,7 @@ internal fun TerminalScreen(
                 when {
                     home != null && state.ambient -> AmbientScreen(state, home, strings, m, look)
                     home != null -> HomeScreen(state, home, m, look)
-                    else -> AppsScreen(state, nav, commands, card, strings, m, look)
+                    else -> AppsScreen(state, nav, commands, card, strings, m, look, chars)
                 }
             }
         }
@@ -521,6 +534,31 @@ private fun Line(
         maxLines = 1,
         style = style,
     )
+}
+
+/**
+ * "16:40", centred in its box. The digits keep their tabular cells; the colon is laid out in a
+ * narrower one ([COLON_TRIM_EM] off each side), so the hour and the minutes read as one figure.
+ */
+@Composable
+private fun Clock(time: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val trim = with(LocalDensity.current) { (style.fontSize * COLON_TRIM_EM).roundToPx() }
+    Row(
+        modifier.wrapContentHeight(Alignment.CenterVertically, unbounded = true),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(time.substringBefore(':'), color = color, softWrap = false, maxLines = 1, style = style)
+        Text(
+            ":",
+            Modifier.layout { measurable, constraints ->
+                val colon = measurable.measure(constraints)
+                layout((colon.width - 2 * trim).coerceAtLeast(0), colon.height) { colon.place(-trim, 0) }
+            },
+            color = color, softWrap = false, maxLines = 1, style = style,
+        )
+        Text(time.substringAfter(':'), color = color, softWrap = false, maxLines = 1, style = style)
+    }
 }
 
 /** Text that may take [lines] lines before it is cut with an ellipsis, centred in its height. */
@@ -597,15 +635,13 @@ private const val BLINK_MILLIS = 530L
 // ---------------------------------------------------------------------------------------------
 
 /*
- * The clock is the hero: nothing else on the screen is half its size. It is set in lining
- * figures, where every digit stands at full height: the mockup's old-style ones are prettier,
- * but half of them (0, 1, 2) are only as tall as a lower-case letter, and a time is read at a
- * glance from all four.
+ * The clock is the hero: nothing else on the screen is half its size. Its figures are lining and
+ * tabular (every digit at full height and of one width), and stand as tall as the ones the
+ * layout was drawn around, so the clock fills the same box.
  */
-private const val CLOCK_SIZE = 62f
-private const val CLOCK_SIZE_BIG = 78f
-private const val CLOCK_SIZE_AMBIENT = 76f
-private const val CLOCK_FEATURES = "lnum"
+private const val CLOCK_SIZE = 56.25f
+private const val CLOCK_SIZE_BIG = 70f
+private const val CLOCK_SIZE_AMBIENT = 60f
 
 /** The daylight arc: a little in from the edge, so the raised bezel does not hide it on a tilted wrist. */
 private const val ARC_RADIUS = 169f
@@ -657,10 +693,7 @@ private fun BoxScope.HomeScreen(state: LauncherState, home: HomeModel, m: Metric
 
     DaylightArc(state, m, look)
     Line(date, look.date, Ink.Dim, Modifier.at(m, HOME_X, layout.dateTop, 250f, layout.dateHeight), TextAlign.Center)
-    Line(
-        clock, if (layout.bigClock) look.clockBig else look.clock, Ink.Text,
-        Modifier.at(m, 20f, layout.clockTop, 320f, layout.clockBox), TextAlign.Center,
-    )
+    Clock(clock, if (layout.bigClock) look.clockBig else look.clock, Ink.Text, Modifier.at(m, 20f, layout.clockTop, 320f, layout.clockBox))
 
     // Next event, or its empty state. The bar takes the accent when there is something to do
     // about it: an event coming, or a permission to grant.
@@ -721,7 +754,7 @@ private fun BoxScope.AmbientScreen(state: LauncherState, home: HomeModel, string
     val dy = shift.second.toFloat()
 
     Line(date, look.date, Ink.Dim, Modifier.at(m, 55f + dx, 88f + dy, 250f, 18f), TextAlign.Center)
-    Line(clock, look.clockAmbient, Ink.AmbientClock, Modifier.at(m, 20f + dx, 112f + dy, 320f, 70f), TextAlign.Center)
+    Clock(clock, look.clockAmbient, Ink.AmbientClock, Modifier.at(m, 20f + dx, 112f + dy, 320f, 70f))
 
     // Under the clock, one line each and only when there is something to say: the event, then
     // the battery. With no event the battery takes its place, so the face never has a hole.
@@ -780,6 +813,7 @@ private fun BoxScope.AppsScreen(
     strings: TerminalStrings,
     m: Metrics,
     look: Look,
+    chars: Chars,
 ) {
     val selected = commands.getOrNull(nav.selected) ?: return
     val loading = state.apps.isEmpty()
@@ -826,11 +860,15 @@ private fun BoxScope.AppsScreen(
                     Modifier.at(m, LIST_X, y, LIST_W, height),
                     padStart = 22f, padEnd = 10f, chevronX = 7f,
                     selected = on, boxed = on, nameLines = if (on) 2 else 1, alpha = rowAlpha(offset),
+                    nameStyle = if (on) look.listOn else look.list,
                 )
             }
             group != null -> Unit
             // One line above the first command leads back to the day.
-            index == -1 -> Line("↑ " + stringResource(R.string.style_terminal_back_home), look.command, Ink.Dim, aside)
+            index == -1 -> Row(aside, verticalAlignment = Alignment.CenterVertically) {
+                UpArrow(m, look, chars.list)
+                Line(stringResource(R.string.style_terminal_back_home), look.list, Ink.Dim)
+            }
             // The app list has not arrived yet: say so instead of showing a lonely command.
             loading -> if (offset == 1) {
                 Row(aside, verticalAlignment = Alignment.CenterVertically) {
@@ -843,6 +881,28 @@ private fun BoxScope.AppsScreen(
         }
     }
 }
+
+/**
+ * "↑ " drawn, two character cells wide: the face has no arrows, and a glyph borrowed from
+ * whatever the system falls back to would match neither its weight nor its height.
+ */
+@Composable
+private fun UpArrow(m: Metrics, look: Look, cellPx: Float) {
+    val cell = with(LocalDensity.current) { cellPx.toDp() }
+    Canvas(Modifier.size(cell, m.dp(ARROW_HEIGHT * m.typeScale))) {
+        val x = size.width / 2f
+        val top = look.stroke2Round.width / 2f
+        val head = size.height * ARROW_HEAD
+        drawLine(Ink.Dim, Offset(x, size.height), Offset(x, top), look.stroke2Round.width, StrokeCap.Round)
+        drawLine(Ink.Dim, Offset(x, top), Offset(x - head, top + head), look.stroke2Round.width, StrokeCap.Round)
+        drawLine(Ink.Dim, Offset(x, top), Offset(x + head, top + head), look.stroke2Round.width, StrokeCap.Round)
+    }
+    Spacer(Modifier.size(cell, m.dp(1f)))
+}
+
+/** As tall as a capital of the list names; the head is this share of the height, to each side and down. */
+private const val ARROW_HEIGHT = 13f
+private const val ARROW_HEAD = 0.36f
 
 /**
  * The ring: one letter per initial, the current one in amber with a mark behind it, and while
@@ -903,6 +963,7 @@ private fun CommandRow(
     boxed: Boolean,
     nameLines: Int,
     alpha: Float,
+    nameStyle: TextStyle = if (selected) look.commandOn else look.command,
 ) {
     val box = if (boxed) {
         modifier.background(Ink.Selection, look.corner8).border(m.dp(1f), Ink.SelectionBorder, look.corner8)
@@ -924,7 +985,7 @@ private fun CommandRow(
                 overflow = TextOverflow.Ellipsis,
                 softWrap = nameLines > 1,
                 maxLines = nameLines,
-                style = if (selected) look.commandOn else look.command,
+                style = nameStyle,
             )
             if (note != null) {
                 Line(

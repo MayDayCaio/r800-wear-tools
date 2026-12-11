@@ -142,7 +142,8 @@ class TarjetasTextTest {
         val sun = model.sun!!
         assertEquals("ocaso 17:48", sun.label)
         assertEquals(listOf("en 1 h 08 min", "1 h 08 min"), sun.inTexts)
-        assertEquals("↓ 17:48", sun.mark)
+        assertEquals("17:48", sun.mark)
+        assertFalse(sun.rising)
         assertFalse(sun.night)
         assertEquals(492f / 560f, sun.progress, 1e-3f)
         assertEquals(4, model.hours.size)
@@ -166,7 +167,8 @@ class TarjetasTextTest {
         assertTrue(sun.night)
         assertEquals("amanecer 08:29", sun.label)
         assertEquals("en 9 h 17 min", sun.inTexts.first())
-        assertEquals("↑ 08:29", sun.mark)
+        assertEquals("08:29", sun.mark)
+        assertTrue(sun.rising)
         // 17:48 -> 08:29 is 881 min; 23:12 is 324 min in.
         assertEquals(324f / 881f, sun.progress, 1e-3f)
     }

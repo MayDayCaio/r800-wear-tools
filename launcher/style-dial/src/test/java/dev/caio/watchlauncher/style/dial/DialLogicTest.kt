@@ -355,13 +355,13 @@ class DialLogicTest {
 
     @Test fun anAppNameStepsDownThroughThreeSizesAndThenTakesTwoLines() {
         val room = DialType.NAME_WIDTH
-        assertEquals(52f, DialType.nameSize(naturalWidth = 150f, room = room)!!, 0f)
-        assertEquals(52f, DialType.nameSize(naturalWidth = room, room = room)!!, 0f)
-        assertEquals(44f, DialType.nameSize(naturalWidth = 230f, room = room)!!, 0f)
-        assertEquals(36f, DialType.nameSize(naturalWidth = 290f, room = room)!!, 0f)
-        assertNull(DialType.nameSize(naturalWidth = 300f, room = room))
-        // Even on two lines a name stays display type, well above the data rows.
-        assertTrue(DialType.NAME_TWO_LINES_MIN >= 26f && DialType.NAME_TWO_LINES < DialType.NAME_SIZES.last())
+        assertEquals(40f, DialType.nameSize(naturalWidth = 150f, room = room)!!, 0f)
+        assertEquals(40f, DialType.nameSize(naturalWidth = room, room = room)!!, 0f)
+        assertEquals(34f, DialType.nameSize(naturalWidth = 230f, room = room)!!, 0f)
+        assertEquals(30f, DialType.nameSize(naturalWidth = 270f, room = room)!!, 0f)
+        assertNull(DialType.nameSize(naturalWidth = 280f, room = room))
+        // Even on two lines a name is never under 12 sp (22.5 px), nor under the data rows.
+        assertTrue(DialType.NAME_TWO_LINES_MIN >= 24f && DialType.NAME_TWO_LINES < DialType.NAME_SIZES.last())
         // And it never reaches the icons at 9 and 3 o'clock.
         assertTrue(DialType.NAME_WIDTH / 2f + 16f <= g.RING_RADIUS - 10f - 12f)
     }

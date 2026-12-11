@@ -232,12 +232,15 @@ data class SunModel(
     val label: String,
     /** How long until [label] happens, longest first: "en 1 h 08 min", "1 h 08 min". The first that fits is shown. */
     val inTexts: List<String>,
-    /** "↓ 17:48" / "↑ 08:28": the same fact for the home row. */
+    /** "17:48" / "08:28": the same fact for the home row, where an arrow is drawn before it ([rising]). */
     val mark: String,
     /** 0..1 of the day (sunrise to sunset) or of the night (sunset to sunrise) already spent. */
     val progress: Float,
     val night: Boolean,
-)
+) {
+    /** The direction of the arrow of [mark]: by night the next thing the sun does is rise. */
+    val rising: Boolean get() = night
+}
 
 /**
  * [today] is the daylight of [now]'s date. The night reaches into the day before or after, whose
@@ -255,7 +258,7 @@ fun sunModel(now: ZonedDateTime, today: Daylight, labels: Labels, adjacent: (Loc
         today.isDay(time) -> SunModel(
             label = labels.sunset.fill(Es.time(today.sunset)),
             inTexts = inSpans(Duration.between(time, today.sunset), labels),
-            mark = "↓ " + Es.time(today.sunset),
+            mark = Es.time(today.sunset),
             progress = fraction(date.atTime(today.sunrise), date.atTime(today.sunset)),
             night = false,
         )
@@ -264,7 +267,7 @@ fun sunModel(now: ZonedDateTime, today: Daylight, labels: Labels, adjacent: (Loc
             SunModel(
                 label = labels.sunrise.fill(Es.time(today.sunrise)),
                 inTexts = inSpans(Duration.between(time, today.sunrise), labels),
-                mark = "↑ " + Es.time(today.sunrise),
+                mark = Es.time(today.sunrise),
                 progress = fraction(dusk, date.atTime(today.sunrise)),
                 night = true,
             )
@@ -275,7 +278,7 @@ fun sunModel(now: ZonedDateTime, today: Daylight, labels: Labels, adjacent: (Loc
             SunModel(
                 label = labels.sunrise.fill(Es.time(sunrise)),
                 inTexts = inSpans(Duration.between(local, dawn), labels),
-                mark = "↑ " + Es.time(sunrise),
+                mark = Es.time(sunrise),
                 progress = fraction(date.atTime(today.sunset), dawn),
                 night = true,
             )
@@ -303,7 +306,7 @@ data class WeatherModel(
 /** "9°" with a real minus sign: the hyphen of the core format is too short next to figures. */
 internal fun temperature(celsius: Double): String = Es.temperature(celsius).replace('-', '−')
 
-/** Characters the hours of the weather card may add up to: its 240 px at 13 px mono, less the gaps. */
+/** Characters the hours of the weather card may add up to: what its 240 px hold at the note size, less the gaps. */
 const val HOURS_ROW_CHARS = 25
 
 /** From this probability on, rain today matters more than the wind. */

@@ -26,7 +26,7 @@ class DayTest {
     private fun star(label: String, pkg: String, count: Int = 0, activity: String = "Main"): Star =
         buildSky(listOf(AppInfo(label, pkg, activity, count)), "Estilos").stars.first()
 
-    private fun rows(state: LauncherState, scale: Float = 1f): HomeRows = layoutHome(homeText(state, words), scale, serifWidth = fakeSerif)
+    private fun rows(state: LauncherState, scale: Float = 1f): HomeRows = layoutHome(homeText(state, words), scale, width = fakeType)
 
     private fun event(title: String, startMinutes: Long, minutes: Long = 30) =
         CalendarEvent(title, now.plusMinutes(startMinutes), now.plusMinutes(startMinutes + minutes))
@@ -238,7 +238,7 @@ class DayTest {
     @Test fun theFiguresLoseTheStepsThenTheTemperatureAndNeverShrink() {
         val all = homeText(full, words).stats.map { it.text }
         assertEquals(listOf("9°  62 %  4.812 pasos", "9°  62 %  4.812", "9°  62 %", "batería 62 %"), all)
-        // The row holds seventeen characters: the unit goes, the steps of a good day stay.
+        // The row holds seventeen narrow characters: the unit goes, the steps of a good day stay.
         assertEquals("9°  62 %  4.812", rows(full).stats!!.text)
         assertEquals("9°  62 %  12.480", rows(full.copy(steps = 12480)).stats!!.text)
         assertEquals("−3°  62 %  12.480", rows(full.copy(steps = 12480, weather = full.weather!!.copy(temperatureC = -3.0))).stats!!.text)
@@ -328,34 +328,46 @@ class DayTest {
     @Test fun theBaseLayoutIsTheOneTheDesignGives() {
         val r = rows(full)
         assertEquals(72f, r.kickerY, 0.001f)
-        assertEquals(15f, r.kickerSize, 0.001f)
+        // The date is as large as the narrow top of the circle lets it be.
+        assertTrue(r.kickerSize in HomeLayout.KICKER_MIN_SIZE..HomeLayout.KICKER_SIZE)
         assertEquals(150f, r.timeY, 0.001f)
-        assertEquals(86f, r.timeSize, 0.001f)
+        assertEquals(80f, r.timeSize, 0.001f)
         assertEquals(181f, r.lightY, 0.2f)
-        assertEquals(22f, r.lightSize, 0.001f)
+        assertEquals(24f, r.lightSize, 0.001f)
+        assertEquals(Face.LEAD, r.lightFace)
         assertEquals(198f, r.ruleY!!, 0.2f)
         assertEquals(listOf("Revisión de sprint"), r.titleLines)
         assertEquals(228f, r.titleY, 0.2f)
         assertEquals(26f, r.titleSize, 0.001f)
+        assertEquals(Face.TITLE, r.titleFace)
         assertEquals("17:30 · en 50 min", r.detail)
-        assertEquals(251f, r.detailY, 0.5f)
-        assertEquals(17f, r.detailSize, 0.001f)
+        // 1.4 px lower than with the old faces: the new figures are taller and may not touch the title.
+        assertEquals(252.4f, r.detailY, 0.2f)
+        assertEquals(22.5f, r.detailSize, 0.001f)
+        assertEquals(Face.DATA, r.detailFace)
+        assertEquals(22.5f, r.statsSize, 0.001f)
         assertEquals(286f, r.statsY, 0.001f)
         assertTrue(r.showLabels)
     }
 
-    @Test fun nothingThatInformsIsSetUnderFifteenPixels() {
+    @Test fun nothingThatInformsIsSetUnderTwelveSpButTheDate() {
         val long = full.copy(
             steps = 12480,
             events = listOf(event("Reunión trimestral de planificación con todo el equipo", 50)),
         )
+        // 12 sp is 22.5 px on the watch. Only the date, on the narrow top of the circle, may be smaller.
         for (state in listOf(full, empty, long, full.copy(ambient = true), full.copy(events = emptyList()))) {
             for (scale in listOf(0.85f, 1f, 1.15f, 1.3f)) {
                 val r = rows(state, scale)
-                assertTrue(minOf(r.kickerSize, r.lightSize, r.titleSize, r.detailSize, r.statsSize) >= 15f)
-                assertTrue(HomeLayout.LABEL_SIZE >= 15f)
+                assertTrue(minOf(r.lightSize, r.titleSize, r.detailSize, r.statsSize) >= 22.5f)
+                assertTrue(r.kickerSize >= 20f)
+                assertTrue(HomeLayout.LABEL_SIZE >= 22.5f)
             }
         }
+        // Nothing but the ambient clock is lighter than semibold: small text needs the weight.
+        assertTrue(Face.entries.all { it.weight >= 600 || it == Face.CLOCK_AMBIENT || it == Face.QUIET })
+        assertEquals(500, Face.QUIET.weight)
+        assertTrue(Face.entries.all { it.width in 75f..100f })
     }
 
     @Test fun everyRowStaysInsideTheTextCircle() {
@@ -373,19 +385,19 @@ class DayTest {
                 val t = homeText(state, words)
                 val r = rows(state, scale)
                 val where = "${t.eventTitle.text} at $scale"
-                assertTrue("kicker of $where", monoWidth(t.kicker.length, r.kickerSize, letterSpacing = KICKER_TRACKING) <= HomeLayout.chord(r.kickerY - 0.73f * r.kickerSize) + 3f)
-                assertTrue("lead of $where", fakeSerif(t.light.text, r.lightSize) <= HomeLayout.chord(r.lightY + 0.28f * r.lightSize) + 0.5f)
+                assertTrue("kicker of $where", fakeType(t.kicker, Face.KICKER, r.kickerSize) <= HomeLayout.chord(r.kickerY - 0.69f * r.kickerSize))
+                assertTrue("lead of $where", fakeType(t.light.text, r.lightFace, r.lightSize) <= HomeLayout.chord(r.lightY + 0.21f * r.lightSize) + 0.5f)
                 r.titleLines.forEachIndexed { i, line ->
-                    assertTrue("title of $where", fakeSerif(line, r.titleSize) <= HomeLayout.chord(r.titleY + i * r.titleSize + 0.1f * r.titleSize) + 0.5f)
+                    assertTrue("title of $where", fakeType(line, r.titleFace, r.titleSize) <= HomeLayout.chord(r.titleY + i * r.titleSize + 0.1f * r.titleSize) + 0.5f)
                 }
-                assertTrue("detail of $where", monoWidth(r.detail.length, r.detailSize) <= HomeLayout.chord(r.detailY))
-                r.stats?.let { assertTrue("figures of $where", monoWidth(it.length, r.statsSize) <= HomeLayout.chord(r.statsY)) }
-                // And the rows do not run into each other.
+                assertTrue("detail of $where", fakeType(r.detail, r.detailFace, r.detailSize) <= HomeLayout.chord(r.detailY))
+                r.stats?.let { assertTrue("figures of $where", fakeType(it.text, r.statsFace, r.statsSize) <= HomeLayout.chord(r.statsY)) }
+                // And the rows do not run into each other: ascenders .73 em, figures .69 em, descenders .21 em.
                 if (r.titleLines.isNotEmpty()) {
                     val lastTitle = r.titleY + (r.titleLines.size - 1) * r.titleSize
-                    assertTrue("title under lead of $where", r.titleY - 0.72f * r.titleSize >= r.lightY + 0.28f * r.lightSize)
-                    assertTrue("detail under title of $where", r.detailY - 0.73f * r.detailSize >= lastTitle + 0.28f * r.titleSize)
-                    if (r.stats != null) assertTrue("figures under detail of $where", r.statsY - 0.73f * r.statsSize >= r.detailY + 0.25f * r.detailSize)
+                    assertTrue("title under lead of $where", r.titleY - 0.73f * r.titleSize >= r.lightY + 0.21f * r.lightSize)
+                    assertTrue("detail under title of $where", r.detailY - 0.73f * r.detailSize >= lastTitle + 0.21f * r.titleSize)
+                    if (r.stats != null) assertTrue("figures under detail of $where", r.statsY - 0.69f * r.statsSize >= r.detailY + 0.21f * r.detailSize)
                 }
             }
         }
@@ -394,7 +406,7 @@ class DayTest {
     @Test fun aLongTitleTakesTwoLinesAtFullSizeAndIsCutAtAWord() {
         val state = full.copy(events = listOf(event("Reunión trimestral de planificación con todo el equipo", 50)))
         val r = rows(state)
-        // Two lines are set at 24, never smaller, and never both small and cut mid-word.
+        // Two lines are set at 22.5, never smaller, and never both small and cut mid-word.
         assertEquals(HomeLayout.EVENT_SIZE_TWO_LINES, r.titleSize, 0.001f)
         assertEquals(2, r.titleLines.size)
         assertEquals("Reunión trimestral", r.titleLines[0])
@@ -406,9 +418,10 @@ class DayTest {
         assertTrue(r.titleY < HomeLayout.EVENT_Y)
         assertEquals(HomeLayout.STATS_Y, r.statsY, 0.001f)
         assertEquals(HomeLayout.DETAIL_SIZE, r.detailSize, 0.001f)
-        // A title just over the line is set at 24 where it is; the rule stays.
-        val nearly = rows(full.copy(events = listOf(event("Revisión médica de la tía", 95))))
-        assertEquals(listOf("Revisión médica de la tía"), nearly.titleLines)
+        // A title just over the line is set at 22.5, in the narrow cut, where it is; the rule stays.
+        val nearly = rows(full.copy(events = listOf(event("Revisión médica del abuelo", 95))))
+        assertEquals(listOf("Revisión médica del abuelo"), nearly.titleLines)
+        assertEquals(Face.TITLE_NARROW, nearly.titleFace)
         assertEquals(HomeLayout.EVENT_SIZE_TWO_LINES, nearly.titleSize, 0.001f)
         assertEquals(228f, nearly.titleY, 0.2f)
         assertNotNull(nearly.ruleY)
@@ -417,32 +430,49 @@ class DayTest {
         assertEquals(listOf("Revisión médica", "de la abuela Carmen"), medium.titleLines)   // balanced, not "… abuela / Carmen"
     }
 
-    @Test fun onTheNarrowerSecondRowAnOngoingEventKeepsItsEndAndDropsTheNow() {
+    @Test fun aDetailTooLongForItsRowTakesTheNarrowCutAndThenLosesWords() {
         val state = full.copy(events = listOf(event("Reunión trimestral de planificación con todo el equipo", -10)))
         val r = rows(state)
         assertEquals(2, r.titleLines.size)
-        assertEquals("hasta las 17:00", r.detail)
-        assertEquals("ahora, hasta las 17:00", rows(full.copy(events = listOf(event("Daily", -10)))).detail)
+        assertEquals("ahora, hasta las 17:00", r.detail)
+        // On the narrower row under two lines a detail a character longer still fits whole, in the narrow cut.
+        val longer = layoutHome(homeText(state, words).copy(eventDetail = listOf("mañana, de 9:00 a 10:30", "mañana 9:00")), width = fakeType)
+        assertEquals("mañana, de 9:00 a 10:30", longer.detail)
+        assertEquals(Face.DATA_NARROW, longer.detailFace)
+        val daily = rows(full.copy(events = listOf(event("Daily", -10))))
+        assertEquals("ahora, hasta las 17:00", daily.detail)
+        assertEquals(Face.DATA, daily.detailFace)
+        // What fits in no cut at the base size gives way to the next candidate; nothing is set smaller.
+        val wordy = layoutHome(homeText(state, words).copy(eventDetail = listOf("ahora mismo, hasta las 17:00 h", "hasta las 17:00")), width = fakeType)
+        assertEquals("hasta las 17:00", wordy.detail)
+        assertEquals(HomeLayout.DETAIL_SIZE, wordy.detailSize, 0.001f)
     }
 
     @Test fun theFontScaleGrowsTheTextAroundTheClockButNotTheClock() {
         val r = rows(full, 1.3f)
-        assertEquals(86f, r.timeSize, 0.001f)
+        assertEquals(80f, r.timeSize, 0.001f)
         assertEquals(150f, r.timeY, 0.001f)
-        assertEquals(22f * 1.3f, r.lightSize, 0.01f)
-        // The lead hangs from the clock by its ascenders: 15 px under the figures at any size.
-        assertEquals(15f, r.lightY - 0.72f * r.lightSize - r.timeY, 0.01f)
-        assertEquals(15f, rows(full).lightY - 0.72f * 22f - 150f, 0.01f)
+        // The lead follows the scale as far as 1.2, the rows under it as far as 1.15.
+        assertEquals(24f * 1.2f, r.lightSize, 0.01f)
+        // The lead hangs from the clock by its ascenders: 13.5 px under the figures at any size.
+        assertEquals(13.5f, r.lightY - 0.73f * r.lightSize - r.timeY, 0.01f)
+        assertEquals(13.5f, rows(full).lightY - 0.73f * 24f - 150f, 0.01f)
         // The rule and the ring labels give their room to the text.
         assertNull(r.ruleY)
         assertFalse(r.showLabels)
-        assertTrue("detail ${r.detailSize}", r.detailSize > HomeLayout.DETAIL_SIZE * 1.15f)
+        assertEquals(HomeLayout.DETAIL_SIZE * 1.15f, r.detailSize, 0.01f)
         // Content first: what a row says does not get shorter to be set bigger. The figures row is
-        // the narrowest: it grows one pixel of advance, which is all its fifteen characters allow.
+        // the narrowest: it grows as far as its fifteen characters fit, and no further.
         assertEquals("17:30 · en 50 min", r.detail)
         assertEquals("9°  62 %  4.812", r.stats!!.text)
-        assertEquals(10, Math.round(r.statsSize * MONO_ADVANCE))
-        assertEquals(20.5f, rows(full.copy(steps = null), 1.3f).statsSize, 0.1f)
+        assertTrue("figures ${r.statsSize}", r.statsSize > HomeLayout.STATS_SIZE && r.statsSize < HomeLayout.STATS_SIZE * 1.15f)
+        assertTrue(fakeType(r.stats!!.text, r.statsFace, r.statsSize) <= HomeLayout.chord(HomeLayout.STATS_Y))
+        // A pause stays between the detail and the figures, whatever grows.
+        for (scale in listOf(1f, 1.15f, 1.3f)) {
+            val grown = rows(full, scale)
+            assertTrue("pause at $scale", grown.statsY - 0.69f * grown.statsSize - grown.detailY >= 13.9f)
+        }
+        assertEquals(HomeLayout.STATS_SIZE * 1.15f, rows(full.copy(steps = null), 1.3f).statsSize, 0.01f)
         // A scale under 1 is not followed: the base sizes are the floor.
         assertEquals(rows(full), rows(full, 0.85f))
     }
@@ -588,42 +618,33 @@ class DayTest {
         assertEquals(emptyList<String>(), wrapTwo(" ", 10f, 10f, chars))
     }
 
-    @Test fun monoLinesAdvanceWholePixels() {
-        // 17 px advances 10 px a character, and so does 16; 15.8 advances 9.
-        assertEquals(170f, monoWidth(17, 17f), 0.001f)
-        assertEquals(170f, monoWidth(17, 16f), 0.001f)
-        assertEquals(153f, monoWidth(17, HomeLayout.STATS_SIZE), 0.001f)
-        // The kicker's letter spacing counts too, and is not rounded.
-        assertEquals(10 * (9f + 15f * 0.14f), monoWidth(10, 15f, letterSpacing = 0.14f), 0.001f)
-    }
-
-    @Test fun aMonoLineGrowsWithTheFontScaleOnlyAsFarAsItFits() {
-        assertEquals(22f, fitMonoSize(chars = 10, base = 22f, maxWidth = 200f, floor = 17f), 0.001f)
-        // 17 characters in 204 px: 12 px of advance each, so the largest size that rounds to 12.
-        val fitted = fitMonoSize(chars = 17, base = 22.1f, maxWidth = 204f, floor = 17f)
-        assertEquals(12, Math.round(fitted * MONO_ADVANCE))
-        assertTrue(fitted > 20f && fitted < 22.1f)
+    @Test fun aLineGrowsWithTheFontScaleOnlyAsFarAsItFits() {
+        val tenWide: (Float) -> Float = { size -> 10 * size }   // a line that is ten times its size wide
+        assertEquals(22f, fitSize(base = 22f, floor = 17f) { tenWide(it) <= 220f }, 0.001f)
+        // Down in steps of half a unit to the largest size that fits.
+        assertEquals(20.5f, fitSize(base = 22f, floor = 17f) { tenWide(it) <= 205f }, 0.001f)
         // Never under the floor, even when the line does not fit there: what it says is chosen to fit.
-        assertEquals(17f, fitMonoSize(chars = 40, base = 22f, maxWidth = 204f, floor = 17f), 0.001f)
-        assertEquals(17f, fitMonoSize(chars = 40, base = 17f, maxWidth = 204f, floor = 17f), 0.001f)
-        assertEquals(17f, fitMonoSize(chars = 0, base = 17f, maxWidth = 204f), 0.001f)
+        assertEquals(17f, fitSize(base = 22f, floor = 17f) { false }, 0.001f)
+        assertEquals(17f, fitSize(base = 17f, floor = 17f) { false }, 0.001f)
+        // A base under the floor is raised to it.
+        assertEquals(17f, fitSize(base = 15f, floor = 17f) { true }, 0.001f)
     }
 
     @Test fun aLongAppNameIsSetSmallerOrCutButNeverBoth() {
-        assertEquals(FittedName("Agenda", NAME_SIZE), fitName("Agenda", 240f, width = fakeSerif))
-        assertEquals(FittedName("Buscar mi móvil", NAME_SIZE), fitName("Buscar mi móvil", 240f, width = fakeSerif))
+        assertEquals(FittedName("Agenda", NAME_SIZE), fitName("Agenda", 240f, width = fakeName))
+        assertEquals(FittedName("Buscar mi móvil", NAME_SIZE), fitName("Buscar mi móvil", 240f, width = fakeName))
         // 23 characters need 27.5 px to fit 240: still above the floor, so the name stays whole.
-        val whole = fitName("Grabadora de voz Google", 240f, width = fakeSerif)
+        val whole = fitName("Grabadora de voz Google", 240f, width = fakeName)
         assertEquals("Grabadora de voz Google", whole.text)
         assertTrue(whole.size < NAME_SIZE && whole.size >= NAME_MIN_SIZE)
         // Too long for the floor: cut at a word, at full size.
         assertEquals(
             FittedName("Administrador de…", NAME_SIZE),
-            fitName("Administrador de dispositivos de Samsung Galaxy Wearable", 240f, width = fakeSerif),
+            fitName("Administrador de dispositivos de Samsung Galaxy Wearable", 240f, width = fakeName),
         )
-        val oneWord = fitName("Supercalifragilisticoespialidosamente", 240f, width = fakeSerif)
+        val oneWord = fitName("Supercalifragilisticoespialidosamente", 240f, width = fakeName)
         assertEquals(NAME_SIZE, oneWord.size, 0.001f)
-        assertTrue(oneWord.text.endsWith("…") && fakeSerif(oneWord.text, NAME_SIZE) <= 240f)
+        assertTrue(oneWord.text.endsWith("…") && fakeName(oneWord.text, NAME_SIZE) <= 240f)
     }
 
     @Test fun theTextCircleIsWidestAtTheCentre() {

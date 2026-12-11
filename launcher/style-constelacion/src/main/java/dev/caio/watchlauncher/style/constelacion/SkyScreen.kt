@@ -41,11 +41,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.caio.watchlauncher.core.LauncherColors
 import dev.caio.watchlauncher.core.LauncherState
@@ -137,10 +135,30 @@ private const val STAR_REACH = 45f
 private const val KICKER_Y = 260f
 private const val NAME_Y = 287f
 private const val DATUM_Y = 310f
-private const val KICKER_SIZE = 15f
-/** Like the day figures of the home screen: the largest size that advances 9 px, for 22 characters a row. */
-private const val DATUM_SIZE = HomeLayout.STATS_SIZE
-private const val LABEL_SIZE = 15f
+private const val KICKER_SIZE = 18f
+/** Capitals this small need air between them. */
+private const val SKY_KICKER_TRACKING = 0.06f
+/** The datum has the room the name's descenders leave it: 11 sp, set semibold. */
+private const val DATUM_SIZE = 21f
+/** How far the name follows the font scale: its ascenders stop short of the kicker. */
+private const val NAME_SCALE_MAX = 1.05f
+/**
+ * The name beside a star, and the box it is given in the sky.
+ *
+ * Which stars are named depends on the room each name takes, to the pixel. So that changing the
+ * face never changes which stars are named, the box is the one the name always had: its measure in
+ * the system face at [LABEL_BOX_SIZE]. The name is then set in the style's own face inside that box.
+ */
+private class StarLabel(val text: TextLayoutResult, val boxWidth: Float, val boxHeight: Float)
+
+/** As large as a name can be set in the box its star leaves it: 8.5 sp, semibold. */
+private const val LABEL_SIZE = 16f
+/** A name wider than its box is set smaller to fit it, down to this size. */
+private const val LABEL_MIN_SIZE = 15f
+/** The size of the system face in which a name's box is measured (see [StarLabel]). */
+private const val LABEL_BOX_SIZE = 15f
+/** How far a name may be wider than its box: the measures are whole pixels. */
+private const val LABEL_BOX_SLACK = 1f
 /** The readout circle is 234 wide where the name's descenders end. */
 private const val NAME_WIDTH = 232f
 /** The radius text keeps to under the horizon: 6 px inside the notches of the bezel ring. */
@@ -150,7 +168,7 @@ private const val TRAVEL_ALPHA = 0.6f
 
 /** Between the cross of the pole and the first ring of the grid. */
 private const val EMPTY_SKY_Y = 174f
-private const val EMPTY_SKY_SIZE = 20f
+private const val EMPTY_SKY_SIZE = 22.5f
 
 /** What the draw phase remembers between frames of a turn. Plain fields: nothing here is observed. */
 private class TurnMemory {
@@ -189,25 +207,37 @@ internal fun SkyScreen(
 
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val unit = remember { Density(1f, 1f) }
+    val width = remember(measurer) { measurer.widthOf() }
+    // A name too long for the row takes the narrow cut before it is set smaller or cut.
+    val nameFace = remember(info.name, f) {
+        if (width(info.name.trim(), Face.TITLE, NAME_SIZE * min(f, NAME_SCALE_MAX)) <= NAME_WIDTH) Face.TITLE else Face.TITLE_NARROW
+    }
     val name = remember(info.name, f) {
-        fitName(info.name, NAME_WIDTH, base = NAME_SIZE * min(f, 1.1f)) { string, size ->
-            measurer.measure(string, serifStyle(size.sp, italic = true, FontWeight.Medium), softWrap = false, maxLines = 1, density = unit)
-                .size.width.toFloat()
-        }
+        fitName(info.name, NAME_WIDTH, base = NAME_SIZE * min(f, NAME_SCALE_MAX)) { string, size -> width(string, nameFace, size) }
     }
 
     // Labels are laid out once per app list, directly in mockup units (density 1), and drawn inside
     // the scaled canvas, so a frame of the turn allocates nothing.
-    val labels: List<TextLayoutResult> = remember(sky) {
-        val style = TextStyle(fontFamily = FontFamily.Default, fontSize = LABEL_SIZE.sp)
-        sky.stars.map { measurer.measure(skyLabel(it.label), style, softWrap = false, maxLines = 1, density = unit) }
+    val labels: List<StarLabel> = remember(sky) {
+        val box = TextStyle(fontFamily = FontFamily.Default, fontSize = LABEL_BOX_SIZE.sp)
+        sky.stars.map { star ->
+            val label = skyLabel(star.label)
+            fun measure(style: TextStyle) = measurer.measure(label, style, softWrap = false, maxLines = 1, density = unit)
+            val room = measure(box).size
+            var text = measure(faceStyle(Face.STAR_NAME, LABEL_SIZE.sp))
+            if (text.size.width > room.width + LABEL_BOX_SLACK) {
+                val size = max(LABEL_MIN_SIZE, LABEL_SIZE * (room.width + LABEL_BOX_SLACK) / text.size.width)
+                text = measure(faceStyle(Face.STAR_NAME, size.sp))
+            }
+            StarLabel(text, room.width.toFloat(), room.height.toFloat())
+        }
     }
     val plan = remember(sky, selected, labels) {
         placeLabels(
             sky = sky,
             selected = selected,
-            widths = FloatArray(labels.size) { labels[it].size.width.toFloat() },
-            height = labels.firstOrNull()?.size?.height?.toFloat() ?: 0f,
+            widths = FloatArray(labels.size) { labels[it].boxWidth },
+            height = labels.firstOrNull()?.boxHeight ?: 0f,
         )
     }
 
@@ -342,29 +372,27 @@ internal fun SkyScreen(
 
         // A sky with no apps says so instead of looking broken; its one star is the style switcher.
         if (sky.stars.size == 1) {
-            RowText(words.emptySky, EMPTY_SKY_Y, serifStyle(m.sp(EMPTY_SKY_SIZE), italic = true, FontWeight.Medium), SkyColors.Dim, m)
+            RowText(words.emptySky, EMPTY_SKY_Y, faceStyle(Face.QUIET, m.sp(EMPTY_SKY_SIZE)), SkyColors.Dim, m)
         }
 
         // Under the horizon: which constellation and what time it is, the star's name, its live datum.
-        // The kicker and the name grow a little with the font scale; the datum, the line that most
-        // needs it, as far as its row holds.
-        val kickerSize = KICKER_SIZE * min(f, FONT_SCALE_LARGE)
+        // The three rows fill the room between the horizon and the edge at their base sizes, which
+        // are already larger than the ones the font scale used to reach: only the name follows it.
         RowText(
-            remember(info.group, info.clock) { kickerString(info.group, info.clock) }, KICKER_Y + (kickerSize - KICKER_SIZE),
-            monoStyle(m.sp(kickerSize)), SkyColors.Dim, m,
+            remember(info.group, info.clock) { kickerString(info.group, info.clock) }, KICKER_Y,
+            faceStyle(Face.KICKER_BOLD, m.sp(KICKER_SIZE)), SkyColors.Dim, m,
         )
         RowText(
             name.text, NAME_Y,
-            serifStyle(m.sp(name.size), italic = true, FontWeight.Medium),
+            faceStyle(nameFace, m.sp(name.size)),
             LauncherColors.Chalk, m, alpha = if (travelling) TRAVEL_ALPHA else 1f,
         )
         // The datum belongs to the star in the reticle: while the sky travels there is none to tell.
         if (!travelling) {
-            val datumSize = fitMonoSize(
-                info.datum.text.length, DATUM_SIZE * f, HomeLayout.chord(DATUM_Y, READOUT_RADIUS),
-                pxPerUnit = m.px, floor = DATUM_SIZE,
-            )
-            RowText(info.datum.text, DATUM_Y, monoStyle(m.sp(datumSize), FontWeight.Medium), info.datum.tone.color(), m)
+            val datum = info.datum.text
+            val datumRoom = HomeLayout.chord(DATUM_Y, READOUT_RADIUS)
+            val datumFace = remember(datum) { if (width(datum, Face.DATA, DATUM_SIZE) <= datumRoom) Face.DATA else Face.DATA_NARROW }
+            RowText(datum, DATUM_Y, faceStyle(datumFace, m.sp(DATUM_SIZE)), info.datum.tone.color(), m)
         }
     }
 }
@@ -378,15 +406,12 @@ private fun nextAlarmClock(context: Context, state: LauncherState): ZonedDateTim
 
 /**
  * "DÍA · 16:40": the constellation is a label, tracked out and dim; the time is a figure, set tight
- * and a step brighter. The spaces around the dot are narrowed so it sits midway between the two.
+ * and a step brighter.
  */
 private fun kickerString(group: String, clock: String): AnnotatedString = buildAnnotatedString {
-    append(tracked(group, KICKER_TRACKING, SkyColors.Dim))
-    val thin = SpanStyle(color = SkyColors.Dim, letterSpacing = (-0.3f).em)
-    withStyle(thin) { append(' ') }
-    withStyle(SpanStyle(color = SkyColors.Dim)) { append('·') }
-    withStyle(thin) { append(' ') }
-    append(tracked(clock, 0.02f, SkyColors.Soft))
+    append(tracked(group, SKY_KICKER_TRACKING, SkyColors.Dim))
+    withStyle(SpanStyle(color = SkyColors.Dim)) { append(" · ") }
+    withStyle(SpanStyle(color = SkyColors.Soft)) { append(clock) }
 }
 
 /**
@@ -397,7 +422,7 @@ private fun DrawScope.drawSky(
     sky: Sky,
     selected: Int,
     plan: LabelPlan,
-    labels: List<TextLayoutResult>,
+    labels: List<StarLabel>,
     xs: FloatArray,
     ys: FloatArray,
     memory: TurnMemory,
@@ -492,10 +517,13 @@ private fun DrawScope.drawSky(
             for (i in 0 until min(n, labels.size)) {
                 val dx = plan.dx[i]
                 if (dx.isNaN()) continue
+                val label = labels[i]
+                // In its box: against the side its star is on, and centred on the box's height.
+                val inset = if (dx < 0f) label.boxWidth - label.text.size.width else 0f
                 drawText(
-                    textLayoutResult = labels[i],
+                    textLayoutResult = label.text,
                     color = if (stars[i].constellation == group) LauncherColors.Chalk else SkyColors.Dim,
-                    topLeft = Offset(xs[i] + dx, ys[i] + plan.dy[i]),
+                    topLeft = Offset(xs[i] + dx + inset, ys[i] + plan.dy[i] - (label.text.size.height - label.boxHeight) / 2f),
                     alpha = seated,
                 )
             }

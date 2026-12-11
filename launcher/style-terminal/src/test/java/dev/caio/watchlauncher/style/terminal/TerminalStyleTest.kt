@@ -684,7 +684,9 @@ class TerminalStyleTest {
         assertEquals(0.85f, typeScale(0.5f), 0f)
         assertEquals(1f, displayScale(1.3f), 0f)
         assertEquals(0.85f, displayScale(0.5f), 0f)
-        // The renderer rounds the 7.8 px advance of 13 px JetBrains Mono up to 8.
+        // 15 px Atkinson Hyperlegible Mono tracked -0.09 em advances 15 x (0.632 - 0.09) = 8.13 px: the 26
+        // characters of the longest status value ("9° despejado · ocaso 17:48") still fit in its 213 px.
+        assertEquals(26, monoCapacity(213f, 8.13f))
         assertEquals(26, monoCapacity(213f, 8f))
         assertEquals(25, monoCapacity(205f, 8f))
         assertEquals(20, monoCapacity(213f, 10.4f))

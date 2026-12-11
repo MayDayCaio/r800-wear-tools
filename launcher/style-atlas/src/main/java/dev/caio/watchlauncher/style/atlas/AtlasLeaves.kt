@@ -55,11 +55,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.wear.compose.material3.Text
 import dev.caio.watchlauncher.core.AppInfo
 import dev.caio.watchlauncher.core.ClaudeSession
 import dev.caio.watchlauncher.core.Es
 import dev.caio.watchlauncher.core.LauncherColors
+import dev.caio.watchlauncher.core.LauncherType
 import dev.caio.watchlauncher.core.rememberAppIcon
 import java.time.LocalDate
 
@@ -81,7 +81,8 @@ private const val LEAF_ROOM = AtlasGeometry.LEAF_WIDTH - 2f * LEAF_PAD
 internal fun HoyLeaf(date: LocalDate, time: String, next: NextUp, stats: HoyStats, type: AtlasType, m: AtlasMetrics) {
     Column(Modifier.fillMaxSize().padding(horizontal = m.d(LEAF_PAD))) {
         FitHeight(Modifier.weight(if (stats.any) AtlasGeometry.HOY_SPLIT else 1f).fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(top = m.d(10f), bottom = m.d(6f)), horizontalAlignment = Alignment.CenterHorizontally) {
+            // At the largest font scale the "when" line would sit on the hairline: a little more room under it keeps them apart.
+            Column(Modifier.fillMaxWidth().padding(top = m.d(10f), bottom = m.d(if (m.fontScale >= 1.3f) 10f else 6f)), horizontalAlignment = Alignment.CenterHorizontally) {
                 DateLine(date, LauncherColors.Amber, type, m)
                 FigureLine(type.time.fontSize, CLOCK_CAP_RATIO, Modifier.padding(top = m.d(8f), bottom = m.d(11f))) {
                     Text(time, style = type.time, maxLines = 1, softWrap = false)
@@ -113,13 +114,13 @@ internal fun HoyLeaf(date: LocalDate, time: String, next: NextUp, stats: HoyStat
 }
 
 /**
- * The date in the atlas's italic: in full when that fits, otherwise (a long month, a large system
- * font) in its short form, "Vie 11 dic".
+ * The date in the atlas's accent voice: in full when that fits, otherwise (a long month, a large system
+ * font) in its short form, "Vie 11 dic". [roomPx] is the width it has, in design px.
  */
 @Composable
-internal fun DateLine(date: LocalDate, color: Color, type: AtlasType, m: AtlasMetrics) {
+internal fun DateLine(date: LocalDate, color: Color, type: AtlasType, m: AtlasMetrics, roomPx: Float = LEAF_ROOM) {
     val measurer = rememberTextMeasurer(cacheSize = 2)
-    val room = with(LocalDensity.current) { m.d(LEAF_ROOM).toPx() }
+    val room = with(LocalDensity.current) { m.d(roomPx).toPx() }
     val text = remember(date, type.heading, room, m.fontScale) {
         val long = dateLine(date)
         val fits = m.fontScale < SHORT_DATE_FONT_SCALE &&
@@ -130,7 +131,10 @@ internal fun DateLine(date: LocalDate, color: Color, type: AtlasType, m: AtlasMe
 }
 
 private const val SHORT_DATE_FONT_SCALE = 1.15f
-private const val MIN_DATE_SQUEEZE = 0.9f
+/** The long date is kept while squeezing it leaves it 22.5 px or more ([TEXT_FLOOR]): under that, the short one reads better. */
+private const val MIN_DATE_SQUEEZE = 0.94f
+/** Rounds of fitting a line to its room; the second is nearly always the last. */
+private const val FIT_PASSES = 3
 
 /**
  * One line at the largest size, between the style's own and [floor] design px, at which it fits
@@ -142,9 +146,17 @@ private fun AutoLine(text: AnnotatedString, style: TextStyle, color: Color, m: A
     val measurer = rememberTextMeasurer(cacheSize = 2)
     val room = with(LocalDensity.current) { m.d(LEAF_ROOM).toPx() }
     val size = remember(text, style, room, floor, m) {
-        val width = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width.toFloat()
         // A hair under the room: text does not scale to the exact pixel.
-        fitTextSize(style.fontSize.value, width, room * 0.98f, m.fixed(floor).value)
+        val target = room * 0.98f
+        val least = m.fixed(floor).value
+        var size = style.fontSize.value
+        // A variable face does not narrow in exact proportion to its size: fit, then check the result.
+        for (pass in 0 until FIT_PASSES) {
+            val width = measurer.measure(text, style.copy(fontSize = size.sp), softWrap = false, maxLines = 1).size.width.toFloat()
+            if (width <= (if (pass == 0) target else room) || size <= least) break
+            size = fitTextSize(size, width, target, least)
+        }
+        size
     }
     Text(
         text,
@@ -256,12 +268,13 @@ internal fun AmbientLeaf(face: AmbientFace, shift: Pair<Int, Int>, type: AtlasTy
             Modifier.offset(m.d(shift.first.toFloat()), m.d(shift.second.toFloat())).width(m.d(AMBIENT_ROOM)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            DateLine(face.date, AtlasColors.AmbientDate, type, m)
+            DateLine(face.date, AtlasColors.AmbientDate, type, m, roomPx = AMBIENT_ROOM)
             FigureLine(type.time.fontSize, CLOCK_CAP_RATIO, Modifier.padding(top = m.d(8f), bottom = m.d(12f))) {
-                Text(face.time, style = type.time, color = AtlasColors.AmbientTime, fontWeight = FontWeight.Thin, maxLines = 1, softWrap = false)
+                Text(face.time, style = type.time, color = AtlasColors.AmbientTime, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false)
             }
             if (face.event != null) {
-                Text(face.event, style = type.body, color = AtlasColors.AmbientText, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                // A narrower cut than the body's, for this line only: a long title keeps more of its letters.
+                Text(face.event, style = type.body.copy(fontFamily = LauncherType.sans(AMBIENT_EVENT_WIDTH)), color = AtlasColors.AmbientText, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
             if (face.batteryLevel != null) {
                 Text(
@@ -276,6 +289,8 @@ internal fun AmbientLeaf(face: AmbientFace, shift: Pair<Int, Int>, type: AtlasTy
 
 /** Width of the always-on block, in design px: inside the round glass at the height of its lowest line. */
 private const val AMBIENT_ROOM = 276f
+/** Width axis of the always-on event line. */
+private const val AMBIENT_EVENT_WIDTH = 78f
 
 // ---------------------------------------------------------------- shared pieces
 
@@ -391,7 +406,7 @@ private fun AgendaRowView(row: AgendaRow, type: AtlasType, m: AtlasMetrics) {
                 if (aside != null) {
                     Text(
                         aside,
-                        style = type.small,
+                        style = type.aside,
                         color = if (row.imminent) LauncherColors.Amber else AtlasColors.Muted,
                         maxLines = 1, softWrap = false, textAlign = TextAlign.End,
                         modifier = Modifier.weight(1f).alignByBaseline(),
@@ -649,7 +664,7 @@ internal fun AppIcon(app: AppInfo, size: Dp, type: AtlasType) {
         val letters = remember(app.label) { appMonogram(app.label) }
         Box(Modifier.size(size).background(tint, CircleShape), contentAlignment = Alignment.Center) {
             val fontSize = with(LocalDensity.current) { (size * 0.42f).toSp() }
-            Text(letters, style = type.app, fontSize = fontSize, lineHeight = fontSize, color = LauncherColors.Chalk, maxLines = 1, softWrap = false)
+            Text(letters, style = type.app, fontSize = fontSize, lineHeight = fontSize * LINE_BOX, color = LauncherColors.Chalk, maxLines = 1, softWrap = false)
         }
     }
 }

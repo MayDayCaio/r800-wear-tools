@@ -162,8 +162,8 @@ class ScreenshotTest {
         permission("permission-1-bash", asking)
         permission("permission-2-deny-only", asking.copy(pending = pending("WebFetch", "WebFetch", complete = false)))
         permission("permission-3-long", asking.copy(pending = pending(summary = "git commit -am \"arregla el test de login\" && git push origin main --force-with-lease", left = 7)))
-        shot("permission-4-allowed") { Notice(Texts.ALLOWED, hint = "touch desde-el-reloj.txt", lit = true, hintLines = 2) }
-        shot("permission-5-expired") { Notice(Texts.EXPIRED, hint = "touch desde-el-reloj.txt", lit = false, hintLines = 2) }
+        shot("permission-4-allowed") { Notice(Texts.ALLOWED, hint = "touch desde-el-reloj.txt", lit = true, hintLines = 2, code = true) }
+        shot("permission-5-expired") { Notice(Texts.EXPIRED, hint = "touch desde-el-reloj.txt", lit = false, hintLines = 2, code = true) }
         list("list-7-waiting", ui(waiting, ended))
 
         // Sheet 5: writing to a session.

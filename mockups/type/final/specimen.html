@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tipo FINAL · Radio Canada (+ Italic) + Atkinson Hyperlegible Mono</title>
+<style>
+@font-face{font-family:"Radio Canada";src:url("fonts/RadioCanada[wdth,wght].ttf") format("truetype");font-weight:300 700;font-stretch:75% 100%;font-style:normal}
+@font-face{font-family:"Radio Canada";src:url("fonts/RadioCanada-Italic[wdth,wght].ttf") format("truetype");font-weight:300 700;font-stretch:75% 100%;font-style:italic}
+@font-face{font-family:"Atkinson Mono";src:url("fonts/AtkinsonHyperlegibleMono[wght].ttf") format("truetype");font-weight:200 800}
+
+:root{
+  --ink:#ffffff; --ink2:#d6dae1; --key:#bcc2cb; --accent:#ffb21e; --card:#161b27; --rule:#3a404d;
+  --amb-time:#c9ccd2; --amb-line:#b6bac1;
+  /* px = sp x 1.875 on this watch */
+  --time:123.75px;      /* 66 sp */
+  --time-small:90px;    /* 48 sp */
+  --title:33.75px;      /* 18 sp */
+  --body:30px;          /* 16 sp */
+  --data:30px;          /* 16 sp */
+  --accent-sz:30px;     /* 16 sp */
+  --label:26.25px;      /* 14 sp */
+  --mono:28.125px;      /* 15 sp */
+  --mono-key:33.75px;   /* 18 sp */
+  --time-mono:75px;     /* 40 sp */
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1490px;height:760px;background:#1d1f24;overflow:hidden}
+body{display:grid;grid-template-columns:repeat(4,360px);grid-auto-rows:380px;gap:0 10px;padding:8px 10px 0;
+  font-family:"Radio Canada",sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;font-kerning:normal}
+.cell{position:relative}
+.cap{font:10px/18px ui-monospace,Menlo,monospace;color:#8b8f98;text-align:center;white-space:nowrap}
+.w{position:relative;width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden}
+.w>*{position:absolute}
+
+/* ---------- roles ---------- */
+.time{font-size:var(--time);font-weight:700;font-stretch:80%;line-height:.9;letter-spacing:-.01em;font-variant-numeric:tabular-nums lining-nums}
+.time-small{font-size:var(--time-small);font-weight:700;font-stretch:85%;line-height:.9;letter-spacing:-.005em;font-variant-numeric:tabular-nums lining-nums}
+.title{font-size:var(--title);font-weight:600;font-stretch:84%;line-height:1.1;letter-spacing:0}
+.body{font-size:var(--body);font-weight:500;font-stretch:90%;line-height:1.15;letter-spacing:.005em;color:var(--ink2)}
+.data{font-size:var(--data);font-weight:600;font-stretch:95%;line-height:1.15;font-variant-numeric:tabular-nums lining-nums;color:var(--ink)}
+.label{font-size:var(--label);font-weight:600;font-stretch:92%;line-height:1.15;letter-spacing:.015em}
+.accent{font-size:var(--accent-sz);font-style:italic;font-weight:600;font-stretch:90%;line-height:1.15;letter-spacing:.005em;color:var(--accent);font-variant-numeric:tabular-nums lining-nums}
+.mono{font-family:"Atkinson Mono",monospace;font-size:var(--mono);font-weight:600;line-height:1.15;letter-spacing:0}
+.mono-key{font-family:"Atkinson Mono",monospace;font-size:var(--mono-key);font-weight:700;line-height:1.1}
+.time-mono{font-family:"Atkinson Mono",monospace;font-size:var(--time-mono);font-weight:700;line-height:1;letter-spacing:-.02em}
+.time-mono .col{letter-spacing:-.22em;margin-left:-.2em}
+.i2{color:var(--ink2)} .ac{color:var(--accent)} .wh{color:var(--ink)}
+.nw{white-space:nowrap}
+.c{left:0;width:360px;text-align:center}
+
+/* ---------- 1 · tarjetas ---------- */
+#c1 .k1{left:14px;top:-60px;width:332px;height:290px;border-radius:44px;background:var(--card)}
+#c1 .top{top:33px;display:flex;justify-content:center;gap:18px}
+#c1 .time-small{top:62px}
+#c1 .title{top:147px}
+#c1 .when{top:186px}
+#c1 .chip{background:var(--card);border-radius:23px;height:46px}
+#c1 .k2{left:66px;top:238px;width:228px}
+#c1 .wxr{top:244px;display:flex;justify-content:center;align-items:center;gap:10px}
+#c1 .sun{position:static;width:22px;height:22px;border-radius:50%;background:var(--accent)}
+#c1 .k3{left:84px;top:292px;width:192px}
+#c1 .steps{top:298px}
+
+/* ---------- 2 · constelación / dial ---------- */
+.ring{inset:6px;border-radius:50%;border:2px solid #2a2e38}
+.arc{inset:6px;border-radius:50%;border:3px solid transparent;border-top-color:var(--accent);border-right-color:var(--accent);transform:rotate(12deg);clip-path:polygon(50% 0,100% 0,100% 62%,50% 50%)}
+.cd .date{top:38px} .cd .time{top:66px} .cd .acc{top:186px} .cd .rule{left:160px;top:229px;width:40px;height:2px;background:var(--rule)}
+.cd .ev{top:238px} .cd .when{top:277px}
+
+/* ---------- 3 · atlas ---------- */
+#c3 svg{left:0;top:0}
+#c3 .l{left:0;width:336px;text-align:center}
+#c3 .date{top:50px} #c3 .time-small{top:80px} #c3 .title{top:163px;font-stretch:80%} #c3 .when{top:200px}
+#c3 .foot{top:244px;display:flex;justify-content:center;gap:16px}
+#c3 text{font-family:"Radio Canada";font-size:26.25px;font-weight:700;font-stretch:84%;letter-spacing:.02em}
+
+/* ---------- 4 · terminal ---------- */
+#c4 .time-mono{top:29px}
+#c4 .bar{left:29px;top:103px;width:4px;height:34px;background:var(--accent);border-radius:2px}
+#c4 .mono-key{left:46px;top:102px}
+#c4 .rows{left:46px;top:144px}
+#c4 .row{height:34px;display:flex;align-items:center;white-space:pre}
+#c4 .k{color:var(--key);width:5ch}
+
+/* ---------- 5 · apps ---------- */
+#c5 .item{display:flex;align-items:center;gap:14px;height:66px;left:0;white-space:nowrap}
+#c5 .disc{flex:none;width:52px;height:52px;border-radius:50%;background:#3a3e47}
+#c5 .item .lab{font-size:var(--body);font-weight:600;font-stretch:90%;color:#e6e8ec}
+#c5 .item.sel .disc{background:#7a8192;width:62px;height:62px}
+#c5 .item.sel .title{font-weight:700;line-height:1.02;white-space:normal;width:204px}
+#c5 .i0{top:6px;left:98px} #c5 .i1{top:72px;left:46px} #c5 .i2r{top:140px;left:20px;height:80px}
+#c5 .i3r{top:222px;left:46px} #c5 .i4{top:288px;left:98px}
+#c5 .i0 .lab,#c5 .i4 .lab{color:#cfd3da}
+
+/* ---------- 6 · ambiente ---------- */
+#c6 .date{top:38px;color:var(--amb-line)}
+#c6 .time{top:66px;font-weight:500;color:var(--amb-time)}
+#c6 .line{top:238px;color:var(--amb-line);font-weight:600}
+
+/* ---------- 7 · glifos ---------- */
+#c7 .c{white-space:nowrap}
+#c7 .g1{top:26px} #c7 .g2{top:56px} #c7 .g3{top:132px}
+#c7 .g4{top:214px} #c7 .g5{top:246px} #c7 .g6{top:280px} #c7 .g7{top:312px}
+</style>
+</head>
+<body>
+
+<div class="cell"><div class="w" id="c1">
+  <div class="k1"></div>
+  <div class="label top c nw"><span class="ac">vie 11 dic</span><span class="wh">62 %</span></div>
+  <div class="time-small c">16:40</div>
+  <div class="title c nw">Revisión de sprint</div>
+  <div class="when c nw"><span class="data">17:30</span><span class="body"> · en 50 min</span></div>
+  <div class="chip k2"></div>
+  <div class="wxr c nw"><span class="sun"></span><span><span class="data">9°</span><span class="body"> despejado</span></span></div>
+  <div class="chip k3"></div>
+  <div class="steps c nw"><span class="data">4.812</span><span class="body"> pasos</span></div>
+</div><div class="cap">1 · Tarjetas</div></div>
+
+<div class="cell"><div class="w cd" id="c2">
+  <div class="ring"></div><div class="arc"></div>
+  <div class="label date c i2">vie 11 dic</div>
+  <div class="time c">16:40</div>
+  <div class="accent acc c nw">1 h 08 de luz</div>
+  <div class="rule"></div>
+  <div class="title ev c nw">Revisión de sprint</div>
+  <div class="when c nw"><span class="data">17:30</span><span class="body"> · en 50 min</span></div>
+</div><div class="cap">2 · Constelación / Dial</div></div>
+
+<div class="cell"><div class="w" id="c3">
+  <svg width="360" height="360" viewBox="0 0 360 360" id="rail"></svg>
+  <div class="accent date l nw">vie 11 dic</div>
+  <div class="time-small l">16:40</div>
+  <div class="title l nw">Revisión de sprint</div>
+  <div class="when l nw"><span class="data">17:30</span><span class="body"> · en 50 min</span></div>
+  <div class="foot l nw"><span class="data">62 %</span><span class="data">4.812</span><span class="data">9°</span></div>
+</div><div class="cap">3 · Atlas</div></div>
+
+<div class="cell"><div class="w" id="c4">
+  <div class="time-mono c">16<span class="col">:</span>40</div>
+  <div class="bar"></div>
+  <div class="mono-key nw"><span class="ac">17:30</span> sprint</div>
+  <div class="rows mono">
+    <div class="row"><span class="k">aire</span><span>9° despejado</span></div>
+    <div class="row"><span class="k">día</span><span>vie 11 dic</span></div>
+    <div class="row"><span class="k">pila</span><span>62 %</span></div>
+    <div class="row"><span class="k">paso</span><span>4.812</span></div>
+  </div>
+</div><div class="cap">4 · Terminal</div></div>
+
+<div class="cell"><div class="w" id="c5">
+  <div class="item i0"><span class="disc"></span><span class="lab">Alarma</span></div>
+  <div class="item i1"><span class="disc"></span><span class="lab">Calendario</span></div>
+  <div class="item i2r sel"><span class="disc"></span><span class="title">Configuración del sistema</span></div>
+  <div class="item i3r"><span class="disc"></span><span class="lab">Mensajes</span></div>
+  <div class="item i4"><span class="disc"></span><span class="lab">Tiempo</span></div>
+</div><div class="cap">5 · Apps</div></div>
+
+<div class="cell"><div class="w cd" id="c6">
+  <div class="label date c">vie 11 dic</div>
+  <div class="time c">16:40</div>
+  <div class="title line c nw">17:30 sprint</div>
+</div><div class="cap">6 · Ambiente</div></div>
+
+<div class="cell"><div class="w" id="c7">
+  <div class="data c g1">0123456789</div>
+  <div class="time-small c g2">01234</div>
+  <div class="time-small c g3">56789</div>
+  <div class="body c g4 wh">1l I 0O 38 69 5S 17</div>
+  <div class="body c g5 wh">áéíóúñü ¿¡ °%·</div>
+  <div class="mono c g6">0123456789</div>
+  <div class="accent c g7">¿año? 1 h 08</div>
+</div><div class="cap">7 · Glifos</div></div>
+
+<div class="cell"><div class="w cd" id="c8">
+  <div class="ring"></div>
+  <div class="label date c i2">mié 30 sept</div>
+  <div class="time c">20:08</div>
+  <div class="accent acc c nw">anochece en 2 h 45</div>
+  <div class="rule"></div>
+  <div class="title ev c nw" style="font-stretch:75%">Cumpleaños de Ángela</div>
+  <div class="when c nw"><span class="data">23:30</span><span class="body"> · en 3 h 22</span></div>
+</div><div class="cap">8 · Peor caso</div></div>
+
+<script>
+// Atlas: acetate leaf disc + four arc tabs on the right edge, labels on the curve.
+const svg=document.getElementById('rail');
+const P=(r,a)=>{const t=(a-90)*Math.PI/180;return [180+r*Math.cos(t),180+r*Math.sin(t)]};
+const tabs=[['hoy','#f3efe2',true],['agenda','#ffb21e'],['salud','#35c9b4'],['apps','#ff6b3d']];
+const a0=22,span=34,gap=2,ro=180,ri=148;let h='<circle cx="180" cy="180" r="144" fill="#121a3a"/><defs>';
+tabs.forEach((t,i)=>{const s=a0+i*span,e=s+span-gap,flip=(s+e)/2>120;
+  h+=flip?`<path id="tp${i}" d="M${P(173,e)}A173 173 0 0 0 ${P(173,s)}"/>`:`<path id="tp${i}" d="M${P(155,s)}A155 155 0 0 1 ${P(155,e)}"/>`});
+h+='</defs>';
+tabs.forEach((t,i)=>{const s=a0+i*span,e=s+span-gap;
+  h+=`<path d="M${P(ro,s)}A${ro} ${ro} 0 0 1 ${P(ro,e)}L${P(ri,e)}A${ri} ${ri} 0 0 0 ${P(ri,s)}Z" fill="${t[2]?t[1]:'#1c2448'}"/>`;
+  h+=`<text fill="${t[2]?'#0a1433':t[1]}"><textPath href="#tp${i}" startOffset="50%" text-anchor="middle">${t[0]}</textPath></text>`});
+svg.innerHTML=h;
+</script>
+</body>
+</html>

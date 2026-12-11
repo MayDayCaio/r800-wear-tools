@@ -7,22 +7,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
+import androidx.wear.compose.material3.Text as WearText
 import dev.caio.watchlauncher.core.LauncherColors
-import dev.caio.watchlauncher.core.R as CoreR
+import dev.caio.watchlauncher.core.LauncherType
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -56,7 +59,7 @@ internal object AtlasColors {
 
 /**
  * Converts the 360-unit design space to this screen. On the watch (192 dp wide at 300 dpi) one
- * design unit is exactly one physical pixel. Text that carries data is never under 22 of them
+ * design unit is exactly one physical pixel. Text that carries data is never under 22.5 of them
  * (12 sp there): the mock-up's 13 px was half the size a wrist needs.
  *
  * [fontScale] is the system font scale the leaves honour (already capped).
@@ -80,69 +83,131 @@ internal class AtlasMetrics(val unit: Dp, val fontScale: Float) {
     override fun hashCode(): Int = unit.hashCode() * 31 + fontScale.hashCode()
 }
 
-/** The smallest size, in design px, of any text that carries data. */
-internal const val TEXT_FLOOR = 22f
+/** The smallest size, in design px, of any text that carries data: 12 sp on the watch. */
+internal const val TEXT_FLOOR = 22.5f
 
-/** Every text style of the leaves, built once per screen size and font scale. */
+/**
+ * Every text style of the leaves, built once per screen size and font scale.
+ *
+ * One family, Radio Canada from `:core` ([LauncherType.sans]): roles differ by weight and by the
+ * width axis, which is what fits Spanish words on a 223 px leaf. Sizes are design px (px on the
+ * watch; sp = px / 1.875).
+ *
+ * Every style states its line box, [style]'s `line`, and the leaves' own [Text] holds a line to
+ * exactly that box whatever the face's metrics. The boxes are the ones the leaves were laid out
+ * with (1.172 of the size each role had then), so a larger letter moves nothing under it.
+ */
 @Immutable
-internal class AtlasType(m: AtlasMetrics) {
-    private val sans = FontFamily.Default
+internal class AtlasType(private val m: AtlasMetrics) {
     private val chalk = LauncherColors.Chalk
     private val muted = AtlasColors.Muted
 
-    /** The date. Cormorant with lining figures: its old-style "11" reads as "II" at this size. */
-    val heading = TextStyle(fontFamily = AtlasFonts.Serif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.SemiBold, fontSize = m.t(25f), lineHeight = 1.05.em, fontFeatureSettings = "lnum", color = LauncherColors.Amber)
+    /** [size] design px on a line box of [line] design px; figures always tabular and lining. */
+    private fun style(width: Float, weight: FontWeight, size: Float, line: Float, color: Color, tracking: Float = 0f) = TextStyle(
+        fontFamily = LauncherType.sans(width), fontWeight = weight, fontSize = m.t(size), lineHeight = (line / size).em,
+        letterSpacing = tracking.em, fontFeatureSettings = LauncherType.TABULAR_FIGURES, color = color,
+    )
+
+    /** The date: the atlas's accent voice, in amber. Narrow, so "Viernes 11 de diciembre" stays whole. */
+    val heading = style(75f, FontWeight.SemiBold, 24f, 30.3f, LauncherColors.Amber)
     /** Laid out by [FigureLine], which ignores the line box, so no line height is set. It shrinks as the font scale grows. */
-    val time = TextStyle(fontFamily = AtlasFonts.Clock, fontWeight = FontWeight.Light, fontSize = m.fixed(clockSize(m.fontScale)), letterSpacing = (-0.03).em, color = chalk)
+    val time = TextStyle(
+        fontFamily = LauncherType.sans(88f), fontWeight = FontWeight.SemiBold, fontSize = m.fixed(clockSize(m.fontScale)),
+        letterSpacing = (-0.01).em, fontFeatureSettings = LauncherType.TABULAR_FIGURES, color = chalk,
+    )
     /** The next event's title on "Hoy". */
-    val title = TextStyle(fontFamily = sans, fontWeight = FontWeight.Medium, fontSize = m.t(26f), lineHeight = 1.15.em, color = chalk)
+    val title = style(84f, FontWeight.SemiBold, 28f, 30.5f, chalk)
     /** Running text: countdowns, notes, calls to action. */
-    val body = TextStyle(fontFamily = sans, fontSize = m.t(22f), lineHeight = 1.18.em, fontFeatureSettings = "tnum", color = chalk)
-    val stat = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = m.t(22f), lineHeight = 1.18.em, fontFeatureSettings = "tnum", color = chalk)
+    val body = style(84f, FontWeight.Medium, 24f, 25.8f, chalk)
+    val stat = style(86f, FontWeight.SemiBold, 24f, 25.8f, chalk)
     /** Agenda rows: the time, then the title. */
-    val rowTime = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = m.t(24f), lineHeight = 1.15.em, fontFeatureSettings = "tnum", color = chalk)
-    val rowTitle = TextStyle(fontFamily = sans, fontSize = m.t(24f), lineHeight = 1.15.em, color = chalk)
+    val rowTime = style(84f, FontWeight.SemiBold, 26f, 28.1f, chalk)
+    val rowTitle = style(86f, FontWeight.Medium, 26f, 28f, chalk)
     /** Units, places and other second-rank words. */
-    val small = TextStyle(fontFamily = sans, fontSize = m.t(20f), lineHeight = 1.2.em, fontFeatureSettings = "tnum", color = muted)
+    val small = style(82f, FontWeight.Medium, 23f, 23.5f, muted)
+    /** What stands on a row's right, after its figure: "en 1 h 50 min". The narrowest cut, so the two never meet. */
+    val aside = style(76f, FontWeight.Medium, 23f, 23.5f, muted)
     /** Names of measures, in upper case. */
-    val key = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = m.t(18f), lineHeight = 1.2.em, letterSpacing = 0.08.em, color = muted)
-    val value = TextStyle(fontFamily = sans, fontWeight = FontWeight.Medium, fontSize = m.t(34f), lineHeight = 1.12.em, letterSpacing = (-0.01).em, fontFeatureSettings = "tnum", color = chalk)
-    val hero = value.copy(fontSize = m.t(48f), lineHeight = 1.08.em)
+    val key = style(92f, FontWeight.SemiBold, 22.5f, 21.1f, muted, tracking = 0.04f)
+    val value = style(95f, FontWeight.SemiBold, 34f, 39.85f, chalk, tracking = -0.01f)
+    val hero = style(95f, FontWeight.SemiBold, 48f, 56.25f, chalk, tracking = -0.01f)
     /** An app's name in the 2 x 2 block, and in the full list. */
-    val cell = TextStyle(fontFamily = sans, fontWeight = FontWeight.Medium, fontSize = m.t(20f), lineHeight = 1.15.em, color = chalk)
-    val app = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = m.t(24f), lineHeight = 1.12.em, color = chalk)
+    val cell = style(75f, FontWeight.SemiBold, 22.5f, 23.45f, chalk)
+    val app = style(84f, FontWeight.SemiBold, 26f, 27.5f, chalk)
     /** Addresses and states of the developer rows. */
-    val tech = TextStyle(fontFamily = sans, fontWeight = FontWeight.Medium, fontSize = m.t(22f), lineHeight = 1.18.em, fontFeatureSettings = "tnum", color = chalk)
+    val tech = style(90f, FontWeight.SemiBold, 24f, 25.8f, chalk)
     /** The capital shown while the bezel spins through the app list. */
-    val letter = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = m.fixed(76f), color = chalk)
+    val letter = TextStyle(fontFamily = LauncherType.Sans, fontWeight = FontWeight.SemiBold, fontSize = m.fixed(76f), color = chalk)
 }
 
 /**
- * The clock's own digits, 2 kB per file: only `0-9`, `:` and space.
+ * The text of the leaves: Wear's [WearText] held to the line box its style declares.
  *
- * The mock-up sets the time in Roboto Flex 300 at its display optical size, whose stems are about
- * 3.4 px at this size: between Roboto Thin and Light. The watch's system sans has neither (the
- * first build came out regular), so the style brings its own: [Clock] is Roboto Light with the
- * stems taken down to 3.4 px, and the ambient cut is Roboto Thin brought up to 2.3 px so it stays
- * visible when dimmed. Made with `style-atlas/tools/reweight_clock_font.py`.
+ * A face's own ascent and descent decide how tall a line of text is laid out (Radio Canada's are
+ * 1.23 of the size), and a line height cannot take the first line's top or the last line's bottom
+ * under them. Here the box is cut to the declared line height instead, with the baseline
+ * [BASELINE_SHARE] of the way down it: the first baseline and the space under the last one are
+ * where the leaves were designed, whatever the face and however large its letters. Lines in
+ * between follow the line height as usual. A style without a line height (the clock, which
+ * [FigureLine] places itself) is left alone.
  */
-internal object AtlasFonts {
-    val Clock = FontFamily(
-        Font(R.font.style_atlas_clock, FontWeight.Light),
-        Font(R.font.style_atlas_clock_ambient, FontWeight.Thin),
-    )
-
-    /**
-     * The shared Cormorant italic at sturdier weights. It is a variable font whose default is its
-     * lightest (300): fine for a 56 px clock, too frail for 20 px amber on blue. The mock-up's
-     * serif (Roboto Serif) is much darker; these cuts bring the atlas's headings back to that colour.
-     */
-    @OptIn(ExperimentalTextApi::class)
-    val Serif = FontFamily(
-        Font(CoreR.font.cormorant_italic, FontWeight.Medium, FontStyle.Italic, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-        Font(CoreR.font.cormorant_italic, FontWeight.SemiBold, FontStyle.Italic, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+@Composable
+internal fun Text(
+    text: AnnotatedString,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    fontWeight: FontWeight? = null,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+    textAlign: TextAlign? = null,
+    overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    val size = if (fontSize.isSpecified) fontSize else style.fontSize
+    val line = if (lineHeight.isSpecified) lineHeight else style.lineHeight
+    val boxed = if (line.isUnspecified) modifier else modifier.layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val first = placeable[FirstBaseline]
+        val last = placeable[LastBaseline]
+        if (first == AlignmentLine.Unspecified || last == AlignmentLine.Unspecified) {
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        } else {
+            val box = if (line.isEm) line.value * size.toPx() else line.toPx()
+            // Each rounded on its own, as the platform rounds a face's ascent and descent.
+            val ascent = (box * BASELINE_SHARE).roundToInt()
+            val descent = (box * (1f - BASELINE_SHARE)).roundToInt()
+            val top = ascent - first
+            val height = (top + last + descent).coerceAtLeast(0)
+            layout(placeable.width, height, mapOf(FirstBaseline to ascent, LastBaseline to top + last)) { placeable.place(0, top) }
+        }
+    }
+    WearText(
+        text, boxed, color = color, fontSize = fontSize, fontWeight = fontWeight, lineHeight = lineHeight,
+        textAlign = textAlign, overflow = overflow, softWrap = softWrap, maxLines = maxLines, style = style,
     )
 }
+
+@Composable
+internal fun Text(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    fontWeight: FontWeight? = null,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+    textAlign: TextAlign? = null,
+    overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+) = Text(AnnotatedString(text), style, modifier, color, fontSize, fontWeight, lineHeight, textAlign, overflow, softWrap, maxLines)
+
+/** Where the baseline sits in a line box, from its top: the share the leaves were designed with (0.928 of 1.172). */
+private const val BASELINE_SHARE = 0.792f
+/** A line box over the size of the text it was designed for. */
+internal const val LINE_BOX = 1.172f
 
 /**
  * Lays its single child out at its natural width and scales it down, as a picture, when that is
@@ -192,7 +257,7 @@ internal fun FigureLine(fontSize: TextUnit, capRatio: Float, modifier: Modifier 
     }
 }
 
-/** Height of Roboto's figures over its font size (1456 / 2048). */
+/** Height of Radio Canada's figures over its font size, measured on the rendered clock (the same as the face before it). */
 internal const val CLOCK_CAP_RATIO = 0.711f
 
 /**

@@ -271,17 +271,17 @@ object DialType {
      */
     fun fittingSize(largest: Float, smallest: Float, naturalWidth: Float, room: Float): Float {
         if (naturalWidth <= room || naturalWidth <= 0f) return largest
-        // A little slack: italics overhang their advance width.
+        // A little slack: glyph advances are rounded to whole pixels.
         return (largest * room * 0.98f / naturalWidth).coerceIn(min(smallest, largest), largest)
     }
 
-    /** Sizes of the selected app's name on one line, in mock units: the mockup's, then two steps down. */
-    val NAME_SIZES = floatArrayOf(52f, 44f, 36f)
+    /** Sizes of the selected app's name on one line, in mock units (px on the watch): 21, 18 and 16 sp. */
+    val NAME_SIZES = floatArrayOf(40f, 34f, 30f)
     /** A name too long for one line at the smallest step is set on two lines of this size... */
-    const val NAME_TWO_LINES = 32f
-    const val NAME_LINE_HEIGHT = 34f
+    const val NAME_TWO_LINES = 28f
+    const val NAME_LINE_HEIGHT = 31f
     /** ...and only a name too long even for that shrinks to this, and is cut at the end of its second line. */
-    const val NAME_TWO_LINES_MIN = 26f
+    const val NAME_TWO_LINES_MIN = 24f
     /** Widest a name may be: it never reaches the icons at 9 and 3 o'clock. */
     const val NAME_WIDTH = 204f
 

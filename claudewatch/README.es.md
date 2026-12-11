@@ -68,4 +68,6 @@ Las decisiones están en Kotlin puro con tests de JUnit: `Model.kt` (lectura del
 
 ## Tipografías
 
-Cormorant y JetBrains Mono, las dos con la SIL Open Font License. Las licencias están en `app/src/main/assets/licenses/`.
+Radio Canada (variable, anchura y peso) para todas las palabras y cifras, y Atkinson Hyperlegible Mono solo para lo que una herramienta va a ejecutar en el Mac (un comando, una ruta). Las dos con la SIL Open Font License; las licencias están en `app/src/main/assets/licenses/`.
+
+El reloj se lee de un vistazo, así que nada va por debajo de 12 sp ni de peso 500; los papeles están en `Theme.kt` (`Heading`, `Title`, `ProseLines`, `Label`, `Hint`, `Code`). Un bloque de texto ocupa la altura para la que se compuso su pantalla, no la que le darían las métricas de la fuente, así que cambiar de letra no mueve la composición.

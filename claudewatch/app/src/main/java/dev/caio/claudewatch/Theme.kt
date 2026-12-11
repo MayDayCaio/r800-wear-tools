@@ -27,16 +27,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -45,6 +48,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * True black, warm off-white, one amber accent, thin lines. Same palette as the watch face.
@@ -75,45 +81,115 @@ fun contrastRatio(a: Color, b: Color): Float {
     return (maxOf(first, second) + 0.05f) / (minOf(first, second) + 0.05f)
 }
 
+/**
+ * Two faces. Radio Canada, a humanist sans with sturdy strokes and a width axis, carries every
+ * word and figure; its digits are tabular by default. Atkinson Hyperlegible Mono is only for
+ * what will run on the Mac (a command, a path), where 0/O and 1/l/I must not be confused.
+ *
+ * The watch is read at a glance at 300 dpi: nothing is set below 12 sp, and nothing below
+ * weight 500.
+ */
+// Variable font axes are still an experimental API in Compose.
+@OptIn(ExperimentalTextApi::class)
 object Type {
-    /** Cormorant: titles, in italic. */
-    val Serif = FontFamily(
-        Font(R.font.cormorant, FontWeight.Normal, FontStyle.Normal),
-        Font(R.font.cormorant_italic, FontWeight.Normal, FontStyle.Italic),
+    private val Weights = listOf(FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
+
+    /** Radio Canada at [width] percent of its normal width (75 to 100). */
+    private fun radioCanada(width: Float) = FontFamily(
+        Weights.map { weight ->
+            Font(
+                R.font.radio_canada_vf,
+                weight,
+                variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight), FontVariation.width(width)),
+            )
+        },
     )
 
-    /** JetBrains Mono: everything technical. */
-    val Mono = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
+    /** Titles: narrow, so that a session's title keeps its words on a round screen. */
+    val Narrow = radioCanada(77f)
+
+    /** Running text: a message from Claude, or one about to be sent. */
+    val Prose = radioCanada(88f)
+
+    /** Labels: a status, a project, a button. */
+    val Sans = radioCanada(92f)
+
+    /** Hints: a sentence in small type, at the full width, where the letters are most open. */
+    val Wide = radioCanada(100f)
+
+    val Mono = FontFamily(
+        Weights.map { weight ->
+            Font(
+                R.font.atkinson_hyperlegible_mono_vf,
+                weight,
+                variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
+            )
+        },
+    )
+
+    /** The letters sit in the middle of their line, and the first and last lines get no less than the rest. */
+    val Leading = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+
+    /** What the user types: running text, sized like the rest of it. */
+    val Input = TextStyle(
+        fontFamily = Prose,
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp,
+        lineHeight = 18.6.sp,
+        lineHeightStyle = Leading,
+    )
 }
 
-private fun serifStyle(size: TextUnit, color: Color, italic: Boolean, align: TextAlign) = TextStyle(
+/**
+ * Gives a text the height its screen was composed for, whatever the metrics of its font:
+ * [first] for one line and [step] for each further one, with the text in the middle of it.
+ * The screens are fitted to a round display to the pixel, and a font's own ascent and descent
+ * (which the first and the last line always keep) would otherwise move what sits around the text.
+ */
+private fun Modifier.lines(first: TextUnit, step: TextUnit): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val stepPx = ceil(step.toPx()).toInt()
+    val count = max(1, (placeable.height.toFloat() / stepPx).roundToInt())
+    val height = first.toPx().roundToInt() + (count - 1) * stepPx
+    layout(placeable.width, height) { placeable.place(0, (height - placeable.height) / 2) }
+}
+
+/** A heading's first line is a little taller than its leading: that is the air around a headline. */
+private fun Modifier.headingLines(line: TextUnit) = lines(first = line * 1.075f, step = line)
+
+/** A label's first line is a little shorter than its leading, so a single label sits close to its neighbours. */
+private fun Modifier.labelLines(line: TextUnit) = lines(first = line * 0.978f, step = line)
+
+private fun headingStyle(size: TextUnit, line: TextUnit, color: Color, weight: FontWeight, align: TextAlign) = TextStyle(
     color = color,
-    fontFamily = Type.Serif,
-    fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+    fontFamily = Type.Narrow,
+    fontWeight = weight,
     fontSize = size,
-    lineHeight = size * 1.12f,
+    lineHeight = line,
+    lineHeightStyle = Type.Leading,
     textAlign = align,
     // Balanced lines: no word left alone on the last one.
     lineBreak = LineBreak.Heading,
 )
 
-/** A title or a line of prose in the serif face. */
+/** A headline: the one thing a screen says. */
 @Composable
-fun Serif(
+fun Heading(
     text: String,
     modifier: Modifier = Modifier,
-    size: TextUnit = 21.sp,
+    size: TextUnit = 19.sp,
+    line: TextUnit = size * 1.235f,
     color: Color = Ink.Chalk,
-    italic: Boolean = true,
+    weight: FontWeight = FontWeight.SemiBold,
     maxLines: Int = 1,
     align: TextAlign = TextAlign.Start,
 ) {
     BasicText(
         text = text,
-        modifier = modifier,
+        modifier = modifier.headingLines(line),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
-        style = serifStyle(size, color, italic, align),
+        style = headingStyle(size, line, color, weight, align),
     )
 }
 
@@ -126,12 +202,14 @@ fun Title(
     text: String,
     maxWidth: Dp,
     modifier: Modifier = Modifier,
-    size: TextUnit = 21.sp,
+    size: TextUnit = 19.sp,
+    line: TextUnit = size * 1.235f,
     color: Color = Ink.Chalk,
+    weight: FontWeight = FontWeight.SemiBold,
     maxLines: Int = 2,
 ) {
     val measurer = rememberTextMeasurer()
-    val style = serifStyle(size, color, italic = true, align = TextAlign.Center)
+    val style = headingStyle(size, line, color, weight, TextAlign.Center)
     val widthPx = with(LocalDensity.current) { maxWidth.roundToPx() }
     val shown = remember(text, widthPx, style, maxLines) {
         fitWords(text) { candidate ->
@@ -141,7 +219,7 @@ fun Title(
     }
     BasicText(
         text = shown,
-        modifier = modifier.widthIn(max = maxWidth),
+        modifier = modifier.widthIn(max = maxWidth).headingLines(line),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         style = style,
@@ -156,68 +234,133 @@ fun Title(
 fun ProseLines(
     text: String,
     width: Dp,
-    size: TextUnit = 17.sp,
+    size: TextUnit = 15.sp,
+    line: TextUnit = 20.3.sp,
     color: Color = Ink.Chalk2,
-    italic: Boolean = false,
+    weight: FontWeight = FontWeight.Medium,
     maxLines: Int = 60,
 ) {
     val measurer = rememberTextMeasurer()
-    val style = serifStyle(size, color, italic, TextAlign.Center).copy(lineBreak = LineBreak.Paragraph)
+    val style = TextStyle(
+        color = color,
+        fontFamily = Type.Prose,
+        fontWeight = weight,
+        fontSize = size,
+        lineHeight = line,
+        lineHeightStyle = Type.Leading,
+        textAlign = TextAlign.Center,
+        lineBreak = LineBreak.Paragraph,
+    )
     val widthPx = with(LocalDensity.current) { width.roundToPx() }
     val lines = remember(text, widthPx, style, maxLines) {
         val laid = measurer.measure(text, style, constraints = Constraints(maxWidth = widthPx))
         val all = (0 until laid.lineCount).map { text.substring(laid.getLineStart(it), laid.getLineEnd(it, visibleEnd = true)) }
         if (all.size <= maxLines) all else all.take(maxLines - 1) + "…"
     }
-    for (line in lines) {
+    for (item in lines) {
         // An empty line is the gap between two paragraphs: half a line is enough of it.
-        if (line.isBlank()) {
-            Spacer(Modifier.height(with(LocalDensity.current) { (size * 0.5f).toDp() }))
+        if (item.isBlank()) {
+            Spacer(Modifier.height(with(LocalDensity.current) { (line * 0.41f).toDp() }))
         } else {
-            BasicText(text = line, maxLines = 1, softWrap = false, style = style)
+            BasicText(text = item, modifier = Modifier.lines(first = line, step = line), maxLines = 1, softWrap = false, style = style)
         }
     }
 }
 
-/** A technical line in the mono face. */
+/**
+ * A short line that names or qualifies something: a status, a project, a command to tap. Its
+ * leading is tight: labels are one or two short lines between other things.
+ */
 @Composable
-fun Mono(
-    text: AnnotatedString,
+fun Label(
+    text: String,
     modifier: Modifier = Modifier,
-    size: TextUnit = 11.sp,
+    size: TextUnit = 13.sp,
+    line: TextUnit = size * 1.15f,
     color: Color = Ink.Dim,
     maxLines: Int = 1,
     align: TextAlign = TextAlign.Start,
-    bold: Boolean = false,
+    weight: FontWeight = FontWeight.SemiBold,
+    family: FontFamily = Type.Sans,
 ) {
     BasicText(
         text = text,
-        modifier = modifier,
+        modifier = modifier.labelLines(line),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         style = TextStyle(
             color = color,
-            fontFamily = Type.Mono,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            fontFamily = family,
+            fontWeight = weight,
             fontSize = size,
-            lineHeight = size * 1.35f,
-            letterSpacing = 0.02.em,
+            lineHeight = line,
+            lineHeightStyle = Type.Leading,
+            letterSpacing = 0.01.em,
             textAlign = align,
             lineBreak = LineBreak.Heading,
         ),
     )
 }
 
+private val HintLine = 14.85.sp
+
+/**
+ * A sentence that says what to do next, on up to [maxLines] centred lines. Its line is as tall
+ * as a [Label]'s, so the two can stand in for one another.
+ */
 @Composable
-fun Mono(
+fun Hint(
     text: String,
     modifier: Modifier = Modifier,
-    size: TextUnit = 11.sp,
     color: Color = Ink.Dim,
+    maxLines: Int = 3,
+) {
+    BasicText(
+        text = text,
+        modifier = modifier.labelLines(HintLine),
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(
+            color = color,
+            fontFamily = Type.Wide,
+            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+            lineHeight = HintLine,
+            lineHeightStyle = Type.Leading,
+            textAlign = TextAlign.Center,
+            lineBreak = LineBreak.Heading,
+        ),
+    )
+}
+
+/** What a tool will run or touch on the Mac, letter by letter, in the mono face. */
+@Composable
+fun Code(
+    text: AnnotatedString,
+    modifier: Modifier = Modifier,
+    size: TextUnit = 12.sp,
+    line: TextUnit = size * 1.35f,
+    color: Color = Ink.Chalk2,
     maxLines: Int = 1,
     align: TextAlign = TextAlign.Start,
-    bold: Boolean = false,
-) = Mono(AnnotatedString(text), modifier, size, color, maxLines, align, bold)
+) {
+    BasicText(
+        text = text,
+        modifier = modifier.labelLines(line),
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(
+            color = color,
+            fontFamily = Type.Mono,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = size,
+            lineHeight = line,
+            lineHeightStyle = Type.Leading,
+            textAlign = align,
+            lineBreak = LineBreak.Heading,
+        ),
+    )
+}
 
 /** Click without a ripple: the target dims while pressed, which reads better on black. */
 fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
@@ -269,11 +412,11 @@ fun Target(
             .padding(horizontal = if (tight) 3.dp else 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Mono(
+        Label(
             text = text,
-            size = if (tight) 12.sp else 13.sp,
+            size = if (tight) 14.sp else 15.sp,
             color = if (primary) Ink.AmberInk else Ink.Chalk,
-            bold = primary,
+            weight = if (primary) FontWeight.Bold else FontWeight.SemiBold,
             align = TextAlign.Center,
         )
     }

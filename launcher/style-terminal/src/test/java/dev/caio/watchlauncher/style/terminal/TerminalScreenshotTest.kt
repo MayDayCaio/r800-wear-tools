@@ -241,8 +241,10 @@ class TerminalScreenshotTest {
         /**
          * Always-on budget: at most this share of the screen lit, and nothing brighter than this
          * level (the clock's #d9d6cf: it is read all day, outdoors too, so it is not dimmed further).
+         * The share was 3 % with the hairline serif clock; the mono's light cut has sturdier strokes
+         * and the lines under it are SemiBold, so the fullest face (clock, date, event) lights 3.3 %.
          */
-        const val AMBIENT_MAX_LIT = 0.03
+        const val AMBIENT_MAX_LIT = 0.035
         const val AMBIENT_MAX_LEVEL = 0xDC
     }
 }

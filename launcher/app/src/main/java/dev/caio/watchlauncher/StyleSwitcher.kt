@@ -47,7 +47,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -389,23 +388,28 @@ private class SwitcherMetrics(side: Dp, density: Density) {
     // 1.0, so dividing by the font scale would be wrong.
     private val type: (Float) -> TextUnit = { units -> with(density) { (units * unitPx * textScale).toSp() } }
 
-    private val serif = TextStyle(
-        fontFamily = LauncherType.Serif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium,
-        fontFeatureSettings = LauncherType.LINING_FIGURES, textAlign = TextAlign.Center,
-    )
-    private val mono = TextStyle(fontFamily = LauncherType.Mono, textAlign = TextAlign.Center)
+    private fun sans(width: Float, weight: FontWeight) =
+        TextStyle(fontFamily = LauncherType.sans(width), fontWeight = weight, textAlign = TextAlign.Center)
 
-    val name = serif.copy(fontSize = type(38f), color = LauncherColors.Chalk)
+    // Sizes in design units (px on the watch); 1 sp = 1.875 px, so 22.5 is the 12 sp floor and 26 is 14 sp.
+    val name = sans(NAME_WIDTH_AXIS, FontWeight.SemiBold).copy(fontSize = type(34f), color = LauncherColors.Chalk)
     val nameFloor = type(26f)
     val nameStep = type(2f)
-    val about = mono.copy(fontSize = type(14f), color = LauncherColors.ChalkDim)
-    val aboutFloor = type(13f)
+    val about = sans(ABOUT_WIDTH_AXIS, FontWeight.Medium).copy(fontSize = type(ABOUT_SIZE), color = LauncherColors.ChalkDim)
+    val aboutFloor = type(22.5f)
     val aboutStep = type(0.5f)
-    val peek = serif.copy(fontSize = type(21f), color = LauncherColors.ChalkDim)
-    val title = mono.copy(fontSize = type(13f), color = LauncherColors.ChalkDim, letterSpacing = type(3f))
-    val action = mono.copy(fontSize = type(16f), fontWeight = FontWeight.Medium, color = LauncherColors.Amber)
-    val inUse = mono.copy(fontSize = type(14f), fontWeight = FontWeight.Medium, color = LauncherColors.Amber, letterSpacing = type(2f))
+    val peek = sans(PEEK_WIDTH_AXIS, FontWeight.Medium).copy(fontSize = type(24f), color = LauncherColors.ChalkDim)
+    val title = sans(LABEL_WIDTH_AXIS, FontWeight.SemiBold).copy(fontSize = type(24f), color = LauncherColors.ChalkDim, letterSpacing = type(2f))
+    val action = sans(LABEL_WIDTH_AXIS, FontWeight.SemiBold).copy(fontSize = type(26f), color = LauncherColors.Amber)
+    val inUse = sans(LABEL_WIDTH_AXIS, FontWeight.SemiBold).copy(fontSize = type(24f), color = LauncherColors.Amber, letterSpacing = type(1.5f))
 }
+
+// Radio Canada's width axis (75 condensed .. 100 normal) per line.
+private const val NAME_WIDTH_AXIS = 84f
+private const val ABOUT_WIDTH_AXIS = 80f
+private const val PEEK_WIDTH_AXIS = 84f
+private const val LABEL_WIDTH_AXIS = 92f
+private const val ABOUT_SIZE = 26f
 
 private const val PAGE_MILLIS = 180
 private const val PAGE_TRAVEL = 56f
@@ -413,7 +417,7 @@ private const val PAGE_TRAVEL = 56f
 // Design units, top to bottom.
 private const val PEEK_TEXT_INSET = 22f
 private const val PEEK_WIDTH = 200f
-private const val PEEK_HEIGHT = 30f
+private const val PEEK_HEIGHT = 34f
 private const val CARET_EDGE = 12f
 private const val CARET_RISE = 6f
 private const val CARET_HALF = 8f
@@ -421,8 +425,8 @@ private const val EMBLEM_TOP = 72f
 private const val EMBLEM = 72f
 private const val NAME_TOP = 150f
 private const val NAME_HEIGHT = 50f
-private const val ABOUT_TOP = 200f
-private const val ABOUT_HEIGHT = 22f
+private const val ABOUT_TOP = 195f
+private const val ABOUT_HEIGHT = 32f
 private const val TEXT_WIDTH = 292f
 private const val ACTION_TOP = 236f
 private const val ACTION_HEIGHT = 46f

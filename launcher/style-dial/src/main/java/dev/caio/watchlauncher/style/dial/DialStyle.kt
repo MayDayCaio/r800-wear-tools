@@ -52,17 +52,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
@@ -87,7 +82,6 @@ import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
-import dev.caio.watchlauncher.core.R as CoreR
 
 /**
  * "Dial" home style: a combination dial. The bezel turns the ring of apps click by click under a
@@ -291,7 +285,7 @@ internal fun DialFace(
         val measurer = rememberTextMeasurer(cacheSize = 16)
         val painter = remember(u, slots, density) {
             val letterPx = MONOGRAM_SIZE * u
-            DialPainter(u, slots, measurer, Sans.copy(fontSize = with(density) { letterPx.toSp() }), letterPx)
+            DialPainter(u, slots, measurer, Monogram.copy(fontSize = with(density) { letterPx.toSp() }), letterPx)
         }
         val light = remember(state.now, state.daylight) { lightArc(state.now.toLocalTime(), state.daylight) }
         val model = remember(slot, state) { slotModel(slot, state) }
@@ -324,50 +318,59 @@ internal fun DialFace(
                 val text = if (today) stringResource(R.string.style_dial_more, hidden) else stringResource(R.string.style_dial_position, selected + 1, count)
                 // It whispers with the icons around it while the day is the subject.
                 val whisper = Modifier.graphicsLayer { alpha = COUNTER_REST_ALPHA + (1f - COUNTER_REST_ALPHA) * wake() }
-                TextRow(AnnotatedString(text), COUNTER_BASELINE, 64f, 15f, u, Sans, DialColors.TextDim, measurer, cap = 1.15f, modifier = whisper)
+                TextRow(AnnotatedString(text), COUNTER_BASELINE, 64f, COUNTER_SIZE, u, Sans, DialColors.TextDim, measurer, cap = 1.1f, minSize = COUNTER_MIN_SIZE, modifier = whisper)
             }
         }
     }
 }
 
-/**
- * The mockup sets its serif in weight 500 with lining figures. Cormorant's default figures are
- * old-style: "3", "5" and "9" hang below the baseline, into the line under the clock.
+/*
+ * Type of the dial: the launcher's two faces from :core. Radio Canada for everything, narrowed on
+ * its width axis where the circle is tight; Atkinson Hyperlegible Mono for addresses only.
+ * Sizes below are in mock units, which are px on the watch (360 px wide): 22.5 is 12 sp.
+ * Everything under 14 sp (26 px) is set in weight 600 or more.
  */
-@OptIn(ExperimentalTextApi::class)
-private val DialSerif = FontFamily(
-    Font(CoreR.font.cormorant, FontWeight.Light, FontStyle.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(300))),
-    Font(CoreR.font.cormorant, FontWeight.Medium, FontStyle.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(CoreR.font.cormorant_italic, FontWeight.Medium, FontStyle.Italic, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(CoreR.font.cormorant_italic, FontWeight.SemiBold, FontStyle.Italic, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-)
 
-/**
- * The face of every data row: Roboto Condensed Medium, a narrow sans with tabular figures. At the
- * sizes a glance needs on this screen (20 px and up) the mockup's monospace does not fit the
- * circle; this does, and its strokes hold in sunlight. See FONTS.md.
- */
-private val Sans = TextStyle(fontFamily = FontFamily(Font(R.font.style_dial_condensed, FontWeight.Medium)), fontWeight = FontWeight.Medium)
-private val SansSpaced = Sans.copy(letterSpacing = 0.08.em)
+/** Rows of data and short labels: figures and words together, so the weight of the figures. */
+private val Sans = TextStyle(
+    fontFamily = LauncherType.sans(ROW_WIDTH), fontWeight = FontWeight.SemiBold,
+    fontFeatureSettings = LauncherType.TABULAR_FIGURES,
+)
+/** The date: capitals, so a little air between them, at the narrowest width to pay for it. */
+private val SansSpaced = Sans.copy(fontFamily = LauncherType.SansCondensed, letterSpacing = 0.03.em)
+/** The initial of an app without a glyph: small inside its circle, so the heaviest cut. */
+private val Monogram = Sans.copy(fontFamily = LauncherType.sans(88f), fontWeight = FontWeight.Bold)
 /** Addresses only: digits and dots line up. */
-private val Mono = TextStyle(fontFamily = LauncherType.Mono)
-private val Clock = TextStyle(fontFamily = DialSerif, fontWeight = FontWeight.Medium, fontFeatureSettings = "lnum", letterSpacing = (-0.01).em)
-private val ClockAmbient = Clock.copy(fontWeight = FontWeight.Light)
-/** "queda 1 h 08 de luz": the signature line, so not in hairlines. */
-private val LightLine = TextStyle(fontFamily = DialSerif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "lnum")
-private val Name = TextStyle(fontFamily = DialSerif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontFeatureSettings = "lnum")
+private val Mono = TextStyle(
+    fontFamily = LauncherType.Mono, fontWeight = FontWeight.SemiBold,
+    fontFeatureSettings = LauncherType.TABULAR_FIGURES, letterSpacing = (-0.03).em,
+)
+private val Clock = LauncherType.Time.copy(fontFamily = LauncherType.sans(CLOCK_WIDTH))
+private val ClockAmbient = LauncherType.TimeAmbient.copy(fontFamily = LauncherType.sans(CLOCK_WIDTH))
+/** "queda 1 h 08 de luz": the signature line. It was an italic; it keeps its voice through weight and its amber. */
+private val LightLine = Sans.copy(fontFamily = LauncherType.sans(LIGHT_WIDTH_AXIS))
+/** The name of the selected app: the one title of the screen. Its width axis is chosen per name. */
+private val Name = LauncherType.Title.copy(fontFeatureSettings = LauncherType.TABULAR_FIGURES)
+
+/** Width axis of Radio Canada (75..100) for each kind of line. */
+private const val ROW_WIDTH = 80f
+private const val CLOCK_WIDTH = 88f
+private const val LIGHT_WIDTH_AXIS = 80f
+/** A name is set at the first of these widths at which it fits, before it steps down a size. */
+private val NAME_WIDTHS = floatArrayOf(84f, LauncherType.WIDTH_CONDENSED)
 
 /** The short rule under the clock and under a name, in mock units. */
 internal const val RULE_WIDTH = 80f
 
 /** Size of the initial of an app without a glyph, on the ring. */
-private const val MONOGRAM_SIZE = 13f
+private const val MONOGRAM_SIZE = 15f
 
 /**
- * How far the data rows follow the system font scale: all the way to 1.3, as long as the circle
- * has room for them (a row that does not fit comes back down towards its own size).
+ * How far the data rows follow the system font scale, as long as the circle has room for them (a
+ * row that does not fit comes back down towards its floor). The rows are already at reading size
+ * at scale 1, so the scale adds less than it would to small type.
  */
-private const val ROWS_CAP = 1.3f
+private const val ROWS_CAP = 1.15f
 /** The clock and the names are display type already: they give the room to the rows. */
 private const val CLOCK_CAP = 1.1f
 
@@ -375,24 +378,33 @@ private const val CLOCK_CAP = 1.1f
 private fun rowGrowth(fontScale: Float): Float =
     ((DialType.fontMultiplier(fontScale, ROWS_CAP) - 1f) / (ROWS_CAP - 1f)).coerceIn(0f, 1f)
 
-/** Baseline of the counter at 6 o'clock of a long ring: its figures are centred on the ring. */
-private const val COUNTER_BASELINE = DialGeometry.CENTER + DialGeometry.RING_RADIUS + 5.5f
+/** Cap height of Radio Canada, in em: text is centred on a line by half of it. */
+private const val CAP_HEIGHT = 0.69f
+/** The counter at 6 o'clock of a long ring: its figures are centred on the ring. */
+private const val COUNTER_SIZE = 22.5f
+private const val COUNTER_MIN_SIZE = 15f
+private const val COUNTER_BASELINE = DialGeometry.CENTER + DialGeometry.RING_RADIUS + COUNTER_SIZE * CAP_HEIGHT / 2f
 private const val COUNTER_REST_ALPHA = 0.5f
 
 /** The home screen, top to bottom, in mock units (baselines unless said otherwise). */
 private object HomeLayout {
     const val DATE = 100f
-    const val DATE_SIZE = 16f
+    const val DATE_SIZE = 19f
+    const val DATE_MIN_SIZE = 16f
     const val CLOCK = 178f
     const val CLOCK_SIZE = 96f
     const val LIGHT = 208f
     const val LIGHT_SIZE = 24f
+    const val LIGHT_MIN_SIZE = 20f
     const val LIGHT_WIDTH = 190f
     const val RULE = 224f
     const val ROW_1 = 249f
-    const val ROW_1_SIZE = 20f
+    const val ROW_1_SIZE = 23f
     const val ROW_2 = 272f
-    const val ROW_2_SIZE = 18f
+    const val ROW_2_SIZE = 20f
+    /** A row that is too long for its chord comes down to these before it is cut. */
+    const val ROW_1_MIN_SIZE = 20f
+    const val ROW_2_MIN_SIZE = 18f
     /** Ambient keeps one line under the clock. */
     const val AMBIENT_LINE = 212f
 }
@@ -410,10 +422,15 @@ private object SlotLayout {
     const val RULE_TWO = 176f
     const val ROW_1 = 192f
     const val ROW_1_TWO = 203f
-    const val ROW_1_SIZE = 20f
+    const val ROW_1_SIZE = 24f
     const val ROW_2 = 216f
-    const val ROW_2_SIZE = 17f
-    const val ACTION_SIZE = 18f
+    const val ROW_2_SIZE = 22.5f
+    const val ROW_1_MIN_SIZE = 20f
+    const val ROW_2_MIN_SIZE = 18.5f
+    /** The second row is the longest line of a slot: it may run a little past the tap circle, still clear of the ring's icons. */
+    const val ROW_2_RADIUS = 126f
+    const val ACTION_SIZE = 24f
+    const val ACTION_MIN_SIZE = 18f
 }
 
 @Composable
@@ -424,8 +441,12 @@ private fun BoxScope.TodayTexts(model: TodayModel, u: Float, ambient: Boolean, m
     // Text keeps clear of the daylight ring by half the clearance on each side.
     fun room(baseline: Float, size: Float) =
         DialGeometry.centerWidth(baseline, DialGeometry.DAY_RADIUS, size * 1.15f) - DialGeometry.DAY_CLEARANCE
+    // The date and the two rows sit where the circle is narrowest: measured on the letters
+    // themselves and a little closer to the ring, they can be set a size larger.
+    fun tightRoom(baseline: Float, size: Float) =
+        DialGeometry.centerWidth(baseline, DialGeometry.DAY_RADIUS, size) - TIGHT_CLEARANCE
 
-    DateRow(model, u, ambient, measurer, room(HomeLayout.DATE, HomeLayout.DATE_SIZE))
+    DateRow(model, u, ambient, measurer, tightRoom(HomeLayout.DATE, HomeLayout.DATE_SIZE))
 
     // One size for every minute of the day: the clock is fitted to the widest time there is.
     val widest = remember(u, density) { widestTime(measurer, density) }
@@ -440,25 +461,28 @@ private fun BoxScope.TodayTexts(model: TodayModel, u: Float, ambient: Boolean, m
         // The one line that is worth lit pixels: an event that is near, else the light.
         val line = model.ambientLine ?: return
         if (model.ambientIsLight) {
-            TextRow(line.text(), HomeLayout.AMBIENT_LINE, HomeLayout.LIGHT_WIDTH, HomeLayout.LIGHT_SIZE, u, LightLine, lightColor.copy(alpha = AMBIENT_ALPHA), measurer, cap = 1f)
+            TextRow(line.text(), HomeLayout.AMBIENT_LINE, HomeLayout.LIGHT_WIDTH, HomeLayout.LIGHT_SIZE, u, LightLine, lightColor.copy(alpha = AMBIENT_ALPHA), measurer, cap = 1f, minSize = HomeLayout.LIGHT_MIN_SIZE)
         } else {
-            TextRow(line.text(AMBIENT_ALPHA), HomeLayout.AMBIENT_LINE, HomeLayout.LIGHT_WIDTH, HomeLayout.ROW_1_SIZE, u, Sans, DialColors.IconOn, measurer)
+            TextRow(line.text(AMBIENT_ALPHA), HomeLayout.AMBIENT_LINE, HomeLayout.LIGHT_WIDTH, HomeLayout.ROW_1_SIZE, u, Sans, DialColors.IconOn, measurer, minSize = HomeLayout.ROW_1_MIN_SIZE)
         }
         return
     }
 
     model.light?.let {
-        TextRow(it.text(), HomeLayout.LIGHT, HomeLayout.LIGHT_WIDTH, HomeLayout.LIGHT_SIZE, u, LightLine, lightColor, measurer, cap = 1f)
+        TextRow(it.text(), HomeLayout.LIGHT, HomeLayout.LIGHT_WIDTH, HomeLayout.LIGHT_SIZE, u, LightLine, lightColor, measurer, cap = 1f, minSize = HomeLayout.LIGHT_MIN_SIZE)
     }
     model.rows.getOrNull(0)?.let {
         val at = HomeLayout.ROW_1 + 2f * grow
-        TextRow(it.text(), at, room(at, HomeLayout.ROW_1_SIZE), HomeLayout.ROW_1_SIZE, u, it.style(), it.color(LauncherColors.Chalk), measurer, cap = rows)
+        TextRow(it.text(), at, tightRoom(at, HomeLayout.ROW_1_SIZE), HomeLayout.ROW_1_SIZE, u, it.style(), it.color(LauncherColors.Chalk), measurer, cap = rows, minSize = HomeLayout.ROW_1_MIN_SIZE)
     }
     model.rows.getOrNull(1)?.let {
         val at = HomeLayout.ROW_2 + 4f * grow
-        TextRow(it.text(), at, room(at, HomeLayout.ROW_2_SIZE), HomeLayout.ROW_2_SIZE, u, it.style(), it.color(DialColors.IconOn), measurer, cap = rows)
+        TextRow(it.text(), at, tightRoom(at, HomeLayout.ROW_2_SIZE), HomeLayout.ROW_2_SIZE, u, it.style(), it.color(DialColors.IconOn), measurer, cap = rows, minSize = HomeLayout.ROW_2_MIN_SIZE)
     }
 }
+
+/** Clearance of the date and of the last row of the home screen to the daylight ring (both sides together), in mock units. */
+private const val TIGHT_CLEARANCE = 18f
 
 /** Ambient dims what stays on. */
 private const val AMBIENT_ALPHA = 0.75f
@@ -497,7 +521,7 @@ private fun BoxScope.DateRow(model: TodayModel, u: Float, ambient: Boolean, meas
     }
     TextRow(
         text, HomeLayout.DATE, room, HomeLayout.DATE_SIZE, u, SansSpaced, color, measurer,
-        cap = ROWS_CAP, minSize = HomeLayout.DATE_SIZE * 0.85f, fitTo = standIn, inline = inline,
+        cap = ROWS_CAP, minSize = HomeLayout.DATE_MIN_SIZE * 0.85f, fitTo = standIn, inline = inline,
     )
 }
 
@@ -551,7 +575,7 @@ private fun BoxScope.SlotTexts(model: SlotModel, u: Float, measurer: TextMeasure
     val name = model.title.string(resources)
     val alone = model.rows.isEmpty()
 
-    // One line at 52, 44 or 36; else two lines. Never an ellipsis in display type if it can be helped.
+    // One line, narrowed and then stepped down in size; else two lines. Never an ellipsis in display type if it can be helped.
     val fit = remember(name, u, density) { fitName(name, u, measurer, density) }
     val baseline = when {
         fit.lines == 1 -> if (alone) SlotLayout.NAME_ALONE else SlotLayout.NAME
@@ -565,6 +589,7 @@ private fun BoxScope.SlotTexts(model: SlotModel, u: Float, measurer: TextMeasure
             .width(with(density) { (fit.width * u).toDp() })
             .baselineAt(y),
         style = Name.copy(
+            fontFamily = LauncherType.sans(fit.axis),
             color = LauncherColors.Chalk, textAlign = TextAlign.Center,
             fontSize = with(density) { (fit.size * u).toSp() },
             lineHeight = with(density) { (fit.lineHeight * u).toSp() },
@@ -591,42 +616,49 @@ private fun BoxScope.SlotTexts(model: SlotModel, u: Float, measurer: TextMeasure
     }
     model.rows.getOrNull(0)?.let {
         val at = (if (twoLines) SlotLayout.ROW_1_TWO else SlotLayout.ROW_1) + 3f * grow
-        TextRow(it.text(), at, DialGeometry.centerWidth(at, r, SlotLayout.ROW_1_SIZE), SlotLayout.ROW_1_SIZE, u, it.style(), it.color(LauncherColors.Chalk), measurer)
+        TextRow(it.text(), at, DialGeometry.centerWidth(at, r, SlotLayout.ROW_1_SIZE), SlotLayout.ROW_1_SIZE * it.scale(), u, it.style(), it.color(LauncherColors.Chalk), measurer, minSize = SlotLayout.ROW_1_MIN_SIZE)
     }
     // Under a two-line name the second row gives way: the pill does not move.
     model.rows.getOrNull(1)?.takeUnless { twoLines }?.let {
         val at = SlotLayout.ROW_2 + 7f * grow
-        TextRow(it.text(), at, DialGeometry.centerWidth(at, r, SlotLayout.ROW_2_SIZE), SlotLayout.ROW_2_SIZE, u, it.style(), it.color(DialColors.TextDim), measurer)
+        TextRow(it.text(), at, DialGeometry.centerWidth(at, SlotLayout.ROW_2_RADIUS, SlotLayout.ROW_2_SIZE), SlotLayout.ROW_2_SIZE * it.scale(), u, it.style(), it.color(DialColors.TextDim), measurer, minSize = SlotLayout.ROW_2_MIN_SIZE)
     }
-    // The label sits on the pill's middle line: a capital of this face is 0.71 em tall.
+    // The label sits on the pill's middle line, centred on its capital.
     TextRow(
-        AnnotatedString(model.action.string(resources)), DialGeometry.PILL_CENTER_Y + SlotLayout.ACTION_SIZE * 0.355f,
-        DialGeometry.PILL_WIDTH - 24f, SlotLayout.ACTION_SIZE, u, Sans, LauncherColors.Amber, measurer, cap = 1.15f,
+        AnnotatedString(model.action.string(resources)), DialGeometry.PILL_CENTER_Y + SlotLayout.ACTION_SIZE * CAP_HEIGHT / 2f,
+        DialGeometry.PILL_WIDTH - 24f, SlotLayout.ACTION_SIZE, u, Sans, LauncherColors.Amber, measurer,
+        cap = 1.1f, minSize = SlotLayout.ACTION_MIN_SIZE,
     )
 }
 
-/** How the name of the selected slot is set: [size] and [lineHeight] in mock units. */
-private data class NameFit(val size: Float, val lines: Int, val lineHeight: Float, val width: Float)
+/** How the name of the selected slot is set: [size] and [lineHeight] in mock units, [axis] the width axis of the face. */
+private data class NameFit(val size: Float, val lines: Int, val lineHeight: Float, val width: Float, val axis: Float)
 
 private fun fitName(name: String, u: Float, measurer: TextMeasurer, density: Density): NameFit {
-    fun style(size: Float, lineHeight: Float = size * 1.1f) = Name.copy(
+    fun style(size: Float, axis: Float, lineHeight: Float = size * 1.1f) = Name.copy(
+        fontFamily = LauncherType.sans(axis),
         fontSize = with(density) { (size * u).toSp() }, lineHeight = with(density) { (lineHeight * u).toSp() },
         lineBreak = LineBreak.Heading,
     )
     val first = DialType.NAME_SIZES[0]
-    // Italics overhang their advance width: a little slack keeps the last letter off the ring.
-    val natural = measurer.measure(name, style(first), softWrap = false, maxLines = 1).size.width * 1.03f
-    val oneLine = DialType.nameSize(natural, DialType.NAME_WIDTH * u)
-    if (oneLine != null) return NameFit(oneLine, 1, oneLine * 1.1f, DialType.NAME_WIDTH + 16f)
+    // Narrow the face before taking a smaller size: a wide name at the first width that holds it.
+    for (axis in NAME_WIDTHS) {
+        val natural = measurer.measure(name, style(first, axis), softWrap = false, maxLines = 1).size.width.toFloat()
+        val oneLine = DialType.nameSize(natural, DialType.NAME_WIDTH * u)
+        if (oneLine != null && (oneLine == first || axis == NAME_WIDTHS.last())) {
+            return NameFit(oneLine, 1, oneLine * 1.1f, DialType.NAME_WIDTH + 16f, axis)
+        }
+    }
+    val axis = NAME_WIDTHS.last()
     val width = DialType.NAME_WIDTH + 8f
     val twoLines = measurer.measure(
-        name, style(DialType.NAME_TWO_LINES, DialType.NAME_LINE_HEIGHT), maxLines = 2,
+        name, style(DialType.NAME_TWO_LINES, axis, DialType.NAME_LINE_HEIGHT), maxLines = 2,
         constraints = Constraints(maxWidth = (width * u).roundToInt()),
     )
     return if (twoLines.hasVisualOverflow) {
-        NameFit(DialType.NAME_TWO_LINES_MIN, 2, DialType.NAME_TWO_LINES_MIN + 2f, width)
+        NameFit(DialType.NAME_TWO_LINES_MIN, 2, DialType.NAME_TWO_LINES_MIN + 2f, width, axis)
     } else {
-        NameFit(DialType.NAME_TWO_LINES, 2, DialType.NAME_LINE_HEIGHT, width)
+        NameFit(DialType.NAME_TWO_LINES, 2, DialType.NAME_LINE_HEIGHT, width, axis)
     }
 }
 
@@ -638,14 +670,16 @@ private fun Modifier.baselineAt(y: Int): Modifier = layout { measurable, constra
     layout(placeable.width, placeable.height) { placeable.place(0, y - ascent) }
 }
 
-/** A row's text and the font size it ended up with, in px. */
-private data class FittedRow(val text: AnnotatedString, val fontPx: Float)
+/** A row's text, the font size it ended up with, in px, and the style it is set in. */
+private data class FittedRow(val text: AnnotatedString, val fontPx: Float, val style: TextStyle)
 
 /**
  * One centred line of text with its baseline at [baseline] and at most [width] wide, both in mock
  * units. [size] follows the system font scale up to [cap]; a line that does not fit comes down to
  * [minSize] (by default its own size at scale 1: the floor that reads at a glance), and only then
- * is cut, at a word boundary, with an ellipsis. It never wraps.
+ * is cut, at a word boundary, with an ellipsis. It never wraps. A line of the sans that does not
+ * fit at its full size is first tried in the condensed width of the face: narrower letters read
+ * better than smaller ones, and better than a cut.
  *
  * [fitTo] sizes the row for another text than the one shown and then never cuts it: the clock is
  * sized for its widest time, and a row with drawn [inline] content (the battery) for a stand-in.
@@ -662,7 +696,13 @@ private fun BoxScope.TextRow(
     val smallest = min(minSize * u, largest)
     val room = width * u
     val fitted = remember(text, fitTo, style, largest, smallest, room, density) {
-        fitRow(text, fitTo, style, largest, smallest, room, measurer, density)
+        val wide = fitRow(text, fitTo, style, largest, smallest, room, measurer, density)
+        val narrow = style.condensed()
+        if (wide.fontPx >= largest && wide.text == text || narrow == null) {
+            wide
+        } else {
+            fitRow(text, fitTo, narrow, largest, smallest, room, measurer, density)
+        }
     }
     BasicText(
         text = fitted.text,
@@ -670,7 +710,7 @@ private fun BoxScope.TextRow(
             .align(Alignment.TopCenter)
             .width(with(density) { room.toDp() })
             .baselineAt((baseline * u).roundToInt()),
-        style = style.copy(color = color, textAlign = TextAlign.Center, fontSize = with(density) { fitted.fontPx.toSp() }),
+        style = fitted.style.copy(color = color, textAlign = TextAlign.Center, fontSize = with(density) { fitted.fontPx.toSp() }),
         overflow = TextOverflow.Clip,
         softWrap = false,
         maxLines = 1,
@@ -693,7 +733,7 @@ private fun fitRow(
         if (width <= room || fontPx <= smallest) break
         fontPx = DialType.fittingSize(fontPx, smallest, width, room)
     }
-    if (fitTo != null || widthOf(text, fontPx) <= room) return FittedRow(text, fontPx)
+    if (fitTo != null || widthOf(text, fontPx) <= room) return FittedRow(text, fontPx, style)
     // Still too long at its floor: cut it where a word ends.
     val layout = measurer.measure(text, at(fontPx), softWrap = false, maxLines = 1)
     val ellipsis = AnnotatedString("…")
@@ -701,12 +741,20 @@ private fun fitRow(
     while (true) {
         val end = DialType.clipEnd(text.text, fits)
         val clipped = text.subSequence(0, end) + ellipsis
-        if (end <= 1 || widthOf(clipped, fontPx) <= room) return FittedRow(clipped, fontPx)
+        if (end <= 1 || widthOf(clipped, fontPx) <= room) return FittedRow(clipped, fontPx, style)
         fits = min(fits, end) - 1
     }
 }
 
 private fun DialLine.style(): TextStyle = if (mono) Mono else Sans
+
+/** A row of the sans in the narrowest width of the face; null for the clock, the date (already there) and the monospace. */
+private fun TextStyle.condensed(): TextStyle? =
+    if (fontFamily == LauncherType.sans(ROW_WIDTH)) copy(fontFamily = LauncherType.SansCondensed) else null
+
+/** The monospace is wider and looks larger than the sans at the same size: an address is set a step smaller. */
+private fun DialLine.scale(): Float = if (mono) MONO_SCALE else 1f
+private const val MONO_SCALE = 0.93f
 
 private fun DialLine.color(resting: Color): Color = when (tone) {
     DialTone.NORMAL -> resting

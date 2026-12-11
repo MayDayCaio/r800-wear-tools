@@ -12,10 +12,12 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.BatteryManager
 import android.os.SystemClock
+import android.provider.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -43,12 +46,19 @@ class LauncherRepository(context: Context) {
     private val context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val apps = AppSource(this.context)
-    private val calendar = CalendarSource(this.context)
-    private val weather = WeatherSource(this.context)
-    private val tech = TechSource()
-    private val stepPrefs = this.context.getSharedPreferences("steps", Context.MODE_PRIVATE)
-    private val sensorManager = this.context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    // Lazy: creating the repository must cost nothing before the first frame. Each source (and the
+    // preference files behind some of them) is first touched when it is first read.
+    private val apps by lazy { AppSource(this.context) }
+    private val calendar by lazy { CalendarSource(this.context) }
+    private val weather by lazy { WeatherSource(this.context) }
+    private val tech by lazy { TechSource() }
+    private val stepPrefs by lazy { this.context.getSharedPreferences("steps", Context.MODE_PRIVATE) }
+    private val sensorManager by lazy { this.context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager }
+
+    /** Counts restarts of the watch; 0 when the system does not say. Tells a restart from a day that goes on. */
+    private val bootId: Long by lazy {
+        runCatching { Settings.Global.getInt(this.context.contentResolver, Settings.Global.BOOT_COUNT, 0).toLong() }.getOrDefault(0L)
+    }
 
     private val _state = MutableStateFlow(withClock(LauncherState(now = ZonedDateTime.now()), ZonedDateTime.now()))
 
@@ -59,6 +69,8 @@ class LauncherRepository(context: Context) {
     private var ambient = false
     private var activeJob: Job? = null
     private var stepListening = false
+    private var firstFrameOut = false
+    private val stepDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = onBattery(intent)
@@ -118,9 +130,18 @@ class LauncherRepository(context: Context) {
 
     private fun activate() {
         _state.update { withClock(it, ZonedDateTime.now()) }
-        context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let(::onBattery)
-        listenToSteps()
         activeJob = scope.launch {
+            // The very first time, let the first frame out before talking to the system: the
+            // receiver, the sensor and the permission checks are binder calls on the main thread.
+            if (!firstFrameOut) {
+                withTimeoutOrNull(FIRST_FRAME_WAIT_MILLIS) {
+                    awaitFrame() // the frame that composes and draws the home
+                    awaitFrame() // the one after it
+                }
+                firstFrameOut = true
+            }
+            context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let(::onBattery)
+            listenToSteps()
             launch {
                 while (true) {
                     // Sleep to just past the next minute boundary.
@@ -195,36 +216,52 @@ class LauncherRepository(context: Context) {
 
     private fun listenToSteps() {
         if (stepListening || !hasActivityPermission()) return
-        val sensor = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return
-        stepListening = sensorManager.registerListener(stepListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+        val manager = sensorManager ?: return
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return
+        stepListening = manager.registerListener(stepListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
     }
 
+    /** Readings are handled one at a time, in order, off the main thread: they read and write a preference file. */
     private fun onStepCounter(counter: Long) {
+        scope.launch {
+            val steps = withContext(stepDispatcher) { countSteps(counter) }
+            _state.update { it.copy(steps = steps) }
+        }
+    }
+
+    private fun countSteps(counter: Long): Int? {
         val now = ZonedDateTime.now()
         val today = now.toLocalDate()
         val bootMillis = System.currentTimeMillis() - SystemClock.elapsedRealtime()
         val bootedToday = bootMillis >= today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val reading = stepsToday(readStepMemory(), counter, today.toEpochDay(), bootedToday)
+        val reading = stepsToday(readStepMemory(), counter, today.toEpochDay(), bootedToday, bootId)
         val m = reading.memory
+        // The running total is written on every reading, so a restart continues from it.
         stepPrefs.edit()
-            .putLong("day", m.epochDay).putLong("baseline", m.baseline)
-            .putLong("last", m.lastCounter).putBoolean("known", m.known)
+            .putLong("day", m.epochDay).putLong("last", m.lastCounter).putLong("boot", m.bootId)
+            .apply { if (m.total != null) putLong("total", m.total) else remove("total") }
+            .remove("baseline").remove("known")
             .apply()
-        _state.update { it.copy(steps = reading.steps) }
+        return reading.steps
     }
 
     private fun readStepMemory(): StepMemory? {
         if (!stepPrefs.contains("day")) return null
-        return StepMemory(
-            epochDay = stepPrefs.getLong("day", 0),
-            baseline = stepPrefs.getLong("baseline", 0),
-            lastCounter = stepPrefs.getLong("last", 0),
-            known = stepPrefs.getBoolean("known", false),
-        )
+        val last = stepPrefs.getLong("last", 0)
+        val total = when {
+            stepPrefs.contains("total") -> stepPrefs.getLong("total", 0)
+            // Saved by a version that kept a baseline instead of the total.
+            stepPrefs.contains("known") -> legacyStepTotal(stepPrefs.getLong("baseline", 0), last, stepPrefs.getBoolean("known", false))
+            else -> null
+        }
+        return StepMemory(epochDay = stepPrefs.getLong("day", 0), total = total, lastCounter = last, bootId = stepPrefs.getLong("boot", 0))
     }
 
     companion object {
         /** How often the slow sources are re-read while the home stays on screen. */
         const val SLOW_REFRESH_MILLIS = 5 * 60_000L
+
+        /** Longest the sources wait for the first frame before starting anyway. */
+        private const val FIRST_FRAME_WAIT_MILLIS = 3_000L
     }
 }

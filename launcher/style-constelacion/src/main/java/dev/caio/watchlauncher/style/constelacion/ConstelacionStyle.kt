@@ -21,12 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontVariation
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -36,7 +30,6 @@ import dev.caio.watchlauncher.core.LauncherActions
 import dev.caio.watchlauncher.core.LauncherColors
 import dev.caio.watchlauncher.core.LauncherState
 import dev.caio.watchlauncher.core.rotaryDetents
-import dev.caio.watchlauncher.core.R as CoreR
 import kotlinx.coroutines.delay
 import kotlin.math.min
 
@@ -153,27 +146,6 @@ internal object SkyColors {
     val Rim = Color(0xFF3A3F58)
     /** The short rule of the home screen: a step above [Rim], or it is not seen at all. */
     val Rule = Color(0xFF5A6080)
-}
-
-/**
- * The two families at the weights this style sets them in. Both files are variable fonts: Cormorant's
- * default instance is Light (300), JetBrains Mono's is Regular (400).
- */
-@OptIn(ExperimentalTextApi::class)
-internal object SkyType {
-    private fun weight(value: Int) = FontVariation.Settings(FontVariation.weight(value))
-    val Serif = FontFamily(
-        // Light is for the ambient clock only: less lit area on a screen that stays on.
-        Font(CoreR.font.cormorant, FontWeight.Light, FontStyle.Normal, variationSettings = weight(300)),
-        Font(CoreR.font.cormorant, FontWeight.Medium, FontStyle.Normal, variationSettings = weight(500)),
-        Font(CoreR.font.cormorant_italic, FontWeight.Medium, FontStyle.Italic, variationSettings = weight(500)),
-        // The amber lead: hairline italics do not survive sunlight.
-        Font(CoreR.font.cormorant_italic, FontWeight.SemiBold, FontStyle.Italic, variationSettings = weight(600)),
-    )
-    val Mono = FontFamily(
-        Font(CoreR.font.jetbrains_mono, FontWeight.Normal, variationSettings = weight(400)),
-        Font(CoreR.font.jetbrains_mono, FontWeight.Medium, variationSettings = weight(500)),
-    )
 }
 
 /** The colour of a line; in ambient nothing is brighter than a dim grey or a dimmed amber. */

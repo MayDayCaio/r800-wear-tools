@@ -23,16 +23,12 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -40,7 +36,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.Text
 import dev.caio.watchlauncher.core.LauncherColors
-import dev.caio.watchlauncher.core.R as CoreR
+import dev.caio.watchlauncher.core.LauncherType
 import kotlin.math.roundToInt
 
 /** The colours of the mock-up: navy cards on true black, one amber accent. */
@@ -80,33 +76,16 @@ internal object TarjetasColors {
 }
 
 /**
- * Cormorant as this style sets it. The bundled files are variable fonts whose default instance is
- * Light (300): fine for a poster, hairlines of a pixel and a half on a wrist. Figures are drawn at
- * 400, the clock at 500 so it holds in sunlight, and the italic that carries titles at 500.
- */
-@OptIn(ExperimentalTextApi::class)
-internal val TarjetasSerif = FontFamily(
-    Font(CoreR.font.cormorant, FontWeight.Normal, FontStyle.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(CoreR.font.cormorant, FontWeight.Medium, FontStyle.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(CoreR.font.cormorant_italic, FontWeight.Normal, FontStyle.Italic, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-)
-
-/** JetBrains Mono, regular and the semibold of the one figure that answers "when". */
-@OptIn(ExperimentalTextApi::class)
-internal val TarjetasMono = FontFamily(
-    Font(CoreR.font.jetbrains_mono, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(CoreR.font.jetbrains_mono, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-)
-
-/**
- * The type of the style. Every size is a number of design pixels times the (capped) system font
- * scale, applied here in a straight line: the scale reaches all the text, the figures included.
+ * The type of the style: Radio Canada throughout, from the core families ([LauncherType.sans]).
+ * Every size is a number of design pixels times the (capped) system font scale, applied here in a
+ * straight line: the scale reaches all the text, the figures included. One design pixel is one
+ * pixel of the watch, so 22.5 here is 12 sp.
  *
- * Cormorant's own ascent and descent are far taller than its letters (a 60 px line measures 72),
- * and Compose does not shrink a line below that: every serif line is therefore laid out through
- * [lineBox], which gives it the line height of its style with the glyphs centred, as CSS does.
- * Figures are lining ("lnum"): the font's default old-style 1 and 0 read as the letters I and o,
- * and their descenders collide with the line below.
+ * The layout was drawn for a narrow serif and a 13 px mono. Each line keeps the line height it
+ * had, so nothing moves, and takes the largest size its place holds: the width axis (75 to 100)
+ * pays for the size. Text under 22.5 px is SemiBold; nothing but the always-on clock is lighter
+ * than Medium. Lines taller than their box are laid out through [lineBox], glyphs centred.
+ * Figures are tabular and lining everywhere, so a changing digit never shifts a line.
  */
 internal class TarjetasType(val fontScale: Float) {
     /** The tight rows drop their least important item from here on. */
@@ -116,43 +95,82 @@ internal class TarjetasType(val fontScale: Float) {
     private val Int.s get() = (this * fontScale).sp
 
     private val box = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
-    private val base = TextStyle(lineHeightStyle = box, platformStyle = PlatformTextStyle(includeFontPadding = false))
-    private val serif = base.copy(fontFamily = TarjetasSerif, fontFeatureSettings = "lnum")
-    private val italic = serif.copy(fontStyle = FontStyle.Italic)
+    private val base = TextStyle(
+        lineHeightStyle = box, platformStyle = PlatformTextStyle(includeFontPadding = false),
+        fontFeatureSettings = LauncherType.TABULAR_FIGURES,
+        // Glyphs sit where the outlines say, not on whole pixels: at 17 to 20 px with a narrowed
+        // width axis, rounded advances open gaps inside words ("oca so", "17: 48").
+        textMotion = TextMotion.Animated,
+    )
 
-    val mono = base.copy(fontFamily = TarjetasMono, fontSize = 13.s, lineHeight = 17.s, letterSpacing = 0.02.em)
-    val mono14 = mono.copy(fontSize = 14.s, lineHeight = 18.s)
+    private fun sans(width: Float, weight: FontWeight = FontWeight.SemiBold) =
+        base.copy(fontFamily = LauncherType.sans(width), fontWeight = weight)
+
+    /** The words beside a figure and the second lines: "pasos", "ocaso 17:48", "toca para dar permiso". */
+    val note = sans(80f).copy(fontSize = 18.s, lineHeight = 17.s, letterSpacing = 0.01.em)
+    /** The same line a size up, for the second lines that have the room: the line box does not change. */
+    val noteLarge = note.copy(fontSize = 20.s)
+    /** Larger when it fits. */
+    val noteSizes = listOf(noteLarge, note)
+    /** The first line of a card, the peeking lines, the header of the apps, the always-on foot. */
+    val label = sans(84f).copy(fontSize = 20.s, lineHeight = 18.s, letterSpacing = 0.015.em)
+    /**
+     * The first line of an open card. Over the clock of the first card there is no room to spare
+     * at the large font scale, so there it stays at the size it has at scale 1.
+     */
+    val header = if (large) label.copy(fontSize = 18.s) else label
+    /** Key and value of a notices row; with more than four rows they close up and step down. */
+    val row = sans(80f).copy(fontSize = 20.s, lineHeight = 18.s, letterSpacing = 0.01.em)
+    val rowTight = row.copy(fontSize = 17.s)
+    /** The same line at the narrowest width: a value too long for its row narrows before it is cut. */
+    fun narrow(style: TextStyle) = style.copy(fontFamily = LauncherType.SansCondensed, letterSpacing = 0.em)
     /** The time-to-event line of the first card. */
-    val mono15 = mono.copy(fontSize = 15.s, lineHeight = 19.s, letterSpacing = 0.em)
+    val detail = sans(84f).copy(fontSize = 22.s, lineHeight = 19.s)
 
-    val clock = serif.copy(fontSize = 64.s, lineHeight = 58.s, fontWeight = FontWeight.Medium, letterSpacing = (-0.01).em, fontFeatureSettings = "lnum, tnum")
+    val clock = sans(88f).copy(fontSize = 60.s, lineHeight = 58.s, letterSpacing = (-0.01).em)
     /** The same clock in a shorter line box, when the title under it takes two lines. */
     val clockTight = clock.copy(lineHeight = 50.s)
     /** The time on the chip above every open card. */
-    val chip = serif.copy(fontSize = 29.s, lineHeight = 30.s, fontWeight = FontWeight.Medium, fontFeatureSettings = "lnum, tnum")
-    val degrees = serif.copy(fontSize = 58.s, lineHeight = 56.s)
-    val battery = serif.copy(fontSize = 56.s, lineHeight = 52.s)
-    val percent = serif.copy(fontSize = 28.s, lineHeight = 30.s)
-    val steps = serif.copy(fontSize = 34.s, lineHeight = 36.s)
-    val event = italic.copy(fontSize = 23.s, lineHeight = 26.s)
-    val eventSmall = italic.copy(fontSize = 20.s, lineHeight = 22.s)
-    /** A long title steps down a size before it wraps. */
-    val eventSizes = listOf(event, eventSmall)
-    /** The italic of the open cards: the sky, the headline notice, the empty states. */
-    val title = italic.copy(fontSize = 22.s, lineHeight = 24.s)
-    val titleSmall = italic.copy(fontSize = 19.s, lineHeight = 22.s)
+    val chip = sans(88f).copy(fontSize = 30.s, lineHeight = 30.s)
+    val degrees = sans(88f).copy(fontSize = 54.s, lineHeight = 56.s)
+    val battery = sans(88f).copy(fontSize = 52.s, lineHeight = 52.s)
+    val percent = sans(92f).copy(fontSize = 24.s, lineHeight = 30.s)
+    val steps = sans(90f).copy(fontSize = 32.s, lineHeight = 36.s)
+    val event = sans(84f).copy(fontSize = 24.s, lineHeight = 26.s)
+    /** The same size, narrowed: the width axis gives way before the size does. */
+    val eventNarrow = event.copy(fontFamily = LauncherType.SansCondensed)
+    val eventSmall = sans(75f).copy(fontSize = 20.s, lineHeight = 22.s)
+    private val eventSmallest = eventSmall.copy(fontSize = 18.s)
+    /** A long title narrows, then steps down a size, before it wraps. */
+    val eventSizes = listOf(event, eventNarrow, eventSmall)
+    /** On two lines it steps down once more before it is cut. */
+    val eventTwoLines = listOf(eventSmall, eventSmallest)
+    /** Large type has no second line: every size is tried on one. */
+    val eventOneLineOnly = eventSizes + eventSmallest
+    /** The titles of the open cards: the sky, the headline notice, the empty states. */
+    val title = sans(84f).copy(fontSize = 22.s, lineHeight = 24.s)
+    val titleSmall = sans(75f).copy(fontSize = 20.s, lineHeight = 22.s)
     val titleSizes = listOf(title, titleSmall)
-    val weatherRow = serif.copy(fontSize = 24.s, lineHeight = 28.s)
-    val condition = italic.copy(fontSize = 19.s, lineHeight = 28.s)
-    val conditionSmall = italic.copy(fontSize = 17.s, lineHeight = 28.s)
-    val conditionSizes = listOf(condition, conditionSmall)
-    val appName = italic.copy(fontSize = 27.s, lineHeight = 30.s)
-    val appNameSmall = italic.copy(fontSize = 22.s, lineHeight = 26.s)
-    val appNameTwo = italic.copy(fontSize = 20.s, lineHeight = 22.s)
+    val weatherRow = sans(90f).copy(fontSize = 23.s, lineHeight = 28.s)
+    val condition = sans(80f).copy(fontSize = 20.s, lineHeight = 28.s)
+    /** The sky gives way to the sun time beside it: narrower and smaller before it is cut. */
+    val conditionSizes = listOf(
+        condition,
+        sans(75f).copy(fontSize = 18.s, lineHeight = 28.s),
+        sans(75f).copy(fontSize = 17.s, lineHeight = 28.s),
+        sans(75f).copy(fontSize = 16.s, lineHeight = 28.s),
+        sans(75f).copy(fontSize = 15.s, lineHeight = 28.s, letterSpacing = (-0.01).em),
+    )
+    val appName = sans(84f).copy(fontSize = 26.s, lineHeight = 30.s)
+    val appNameSmall = sans(75f).copy(fontSize = 23.s, lineHeight = 26.s)
+    val appNameTwo = listOf(sans(75f).copy(fontSize = 20.s, lineHeight = 22.s))
     val appNameSizes = listOf(appName, appNameSmall)
-    val initial = italic.copy(fontSize = 28.s, lineHeight = 30.s)
-    val ambientClock = serif.copy(fontSize = 84.s, lineHeight = 68.s, letterSpacing = (-0.01).em, fontFeatureSettings = "lnum, tnum")
-    val ambientEvent = italic.copy(fontSize = 22.s, lineHeight = 26.s)
+    val initial = sans(100f).copy(fontSize = 26.s, lineHeight = 30.s)
+    /** Always-on: the one Light in the style, at a size where its strokes are still two pixels. */
+    val ambientClock = sans(88f, FontWeight.Light).copy(fontSize = 78.s, lineHeight = 68.s, letterSpacing = (-0.01).em)
+    val ambientEvent = sans(80f, FontWeight.Medium).copy(fontSize = 23.s, lineHeight = 26.s)
+    /** A long event narrows, then steps down (and up a weight, to hold at that size), before it is cut. */
+    val ambientEventSizes = listOf(ambientEvent, ambientEvent.copy(fontFamily = LauncherType.SansCondensed), sans(75f).copy(fontSize = 19.s, lineHeight = 26.s))
 }
 
 /**
@@ -177,10 +195,11 @@ internal class Fitted(val text: String, val style: TextStyle, val lines: Int)
 
 /**
  * Fits [text] in [width]: the first of the [oneLine] styles that holds it on one line; failing
- * that two lines of [twoLines] when given; and only then an ellipsis, at a word boundary.
+ * that the first of [twoLines] that holds it on two; and only then an ellipsis, at a word
+ * boundary, in the last style tried.
  */
 @Composable
-internal fun rememberFitted(text: String, width: Dp, oneLine: List<TextStyle>, twoLines: TextStyle? = null): Fitted {
+internal fun rememberFitted(text: String, width: Dp, oneLine: List<TextStyle>, twoLines: List<TextStyle> = emptyList()): Fitted {
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val density = LocalDensity.current
     return remember(text, width, oneLine, twoLines, density) {
@@ -190,22 +209,35 @@ internal fun rememberFitted(text: String, width: Dp, oneLine: List<TextStyle>, t
         val single = oneLine.firstOrNull { wide(text, it) <= px }
         when {
             single != null -> Fitted(text, single, 1)
-            twoLines != null -> {
+            twoLines.isNotEmpty() -> {
                 val box = Constraints(maxWidth = px)
-                Fitted(ellipsizeWords(text) { !measurer.measure(it, twoLines, maxLines = 2, constraints = box).hasVisualOverflow }, twoLines, 2)
+                fun holds(candidate: String, style: TextStyle): Boolean =
+                    !measurer.measure(candidate, style, maxLines = 2, constraints = box).hasVisualOverflow
+                val style = twoLines.firstOrNull { holds(text, it) } ?: twoLines.last()
+                Fitted(ellipsizeWords(text) { holds(it, style) }, style, 2)
             }
             else -> oneLine.last().let { last -> Fitted(ellipsizeWords(text) { wide(it, last) <= px }, last, 1) }
         }
     }
 }
 
-/** Height of Cormorant's lining figures over its font size: where the degree ring hangs from. */
-private const val FIGURE_HEIGHT = 0.64f
+/** The first of [styles] that holds [text] on one line of [width]; the last when none does. */
+@Composable
+internal fun rememberWidestFit(text: String, width: Dp, styles: List<TextStyle>): TextStyle {
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val density = LocalDensity.current
+    return remember(text, width, styles, density) {
+        val px = with(density) { width.roundToPx() }
+        styles.firstOrNull { measurer.measure(text, it, softWrap = false, maxLines = 1).size.width <= px } ?: styles.last()
+    }
+}
+
+/** Height of Radio Canada's figures over its font size: where a degree ring or a raised unit hangs from. */
+internal const val FIGURE_HEIGHT = 0.69f
 
 /**
- * A temperature figure with a drawn degree: Cormorant's own sign is a large raised ring that
- * reads as the ordinal "9º". This one is a thin ring of [ring] diameter hung from the top of the
- * figures, the way a degree is written.
+ * A temperature figure with a drawn degree: a thin ring of [ring] diameter hung from the top of
+ * the figures, the way a degree is written, lighter than the font's own sign.
  */
 @Composable
 internal fun Degrees(number: String, style: TextStyle, color: Color, ring: Dp, stroke: Dp, modifier: Modifier = Modifier) {
@@ -229,6 +261,56 @@ internal fun Degrees(number: String, style: TextStyle, color: Color, ring: Dp, s
         }
     }
 }
+
+/**
+ * A sun time with a drawn arrow before it, down for the sunset and up for the sunrise. The arrow
+ * is as tall as the figures and stands on their baseline, in strokes of their weight: the type
+ * has no arrows of its own, and the system's fallback is a hairline.
+ */
+@Composable
+internal fun SunMark(time: String, rising: Boolean, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    Layout(
+        content = {
+            Spacer(
+                Modifier.drawBehind {
+                    val stroke = SUN_ARROW_STROKE.dp.toPx() * style.fontSize.value / SUN_ARROW_SIZE
+                    val half = stroke / 2f
+                    val middle = size.width / 2f
+                    // Drawn pointing down, tip at the bottom; mirrored for the sunrise.
+                    val tip = size.height - half
+                    val wings = tip - (middle - half)
+                    val path = Path().apply {
+                        segment(middle, half, middle, tip)
+                        moveTo(half, wings); lineTo(middle, tip); lineTo(size.width - half, wings)
+                    }
+                    scale(1f, if (rising) -1f else 1f) {
+                        drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+                },
+            )
+            Text(time, Modifier.lineBox(style), style = style, color = color, maxLines = 1, softWrap = false)
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val text = measurables[1].measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val tall = style.fontSize.toPx() * FIGURE_HEIGHT
+        val arrow = measurables[0].measure(Constraints.fixed((tall * SUN_ARROW_ASPECT).roundToInt(), tall.roundToInt()))
+        val gap = (SUN_ARROW_GAP.dp.toPx() * style.fontSize.value / SUN_ARROW_SIZE).roundToInt()
+        val baseline = text[FirstBaseline]
+        val top = if (baseline == AlignmentLine.Unspecified) (text.height - arrow.height) / 2 else baseline - arrow.height
+        val lines: Map<AlignmentLine, Int> = if (baseline == AlignmentLine.Unspecified) emptyMap() else mapOf(FirstBaseline to baseline, LastBaseline to baseline)
+        layout(arrow.width + gap + text.width, text.height, lines) {
+            arrow.place(0, top)
+            text.place(arrow.width + gap, 0)
+        }
+    }
+}
+
+/** The arrow of [SunMark] at the 18 px of the note: 2 px strokes, 4 px before the figures, two thirds as wide as tall. */
+private const val SUN_ARROW_SIZE = 18f
+private const val SUN_ARROW_STROKE = 2f
+private const val SUN_ARROW_GAP = 4f
+private const val SUN_ARROW_ASPECT = 0.66f
 
 /** The module's Spanish words, read once per configuration. */
 @Composable

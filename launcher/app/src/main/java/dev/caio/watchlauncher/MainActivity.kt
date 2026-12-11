@@ -27,6 +27,7 @@ import dev.caio.watchlauncher.core.LauncherActions
 import dev.caio.watchlauncher.core.LauncherColors
 import dev.caio.watchlauncher.core.LauncherRepository
 import dev.caio.watchlauncher.core.LauncherTheme
+import dev.caio.watchlauncher.core.LauncherType
 import dev.caio.watchlauncher.core.launchIntent
 
 /**
@@ -64,6 +65,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Parse the font files while the first composition is being built, not in the middle of it.
+        Thread({ LauncherType.warmUp(applicationContext) }, "font-warm-up").start()
         repository = LauncherRepository(applicationContext)
         prefs = LauncherPrefs(this)
         styleKey.value = prefs.styleKey
