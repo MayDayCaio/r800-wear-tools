@@ -97,30 +97,28 @@ state.night             // true from 23:00 to 07:00 (isNight(time))
 | `NOT_INSTALLED` | claudewatch is not on the watch | "sin sesión"; do not offer anything |
 | `DENIED` | installed, but the read permission is not granted | the empty state |
 | `SILENT` | it answered with no session: nothing running, bridge not configured **or** Mac out of reach | "sin sesión" |
-| `UNREACHABLE` | the companion said the Mac cannot be reached | never produced today, see below |
+| `UNREACHABLE` | the companion said the Mac cannot be reached | the unplugged mascot |
 | `ONLINE` | at least one session | the sessions |
 
 - `MascotMood` (one for all sessions, by priority): `UNREACHABLE` (link) · `NONE` (no session) ·
-  `ASKING` (a permission request still open) · `WAITING` · `WORKING` · `DONE` (the launcher saw a
-  session go from working to idle less than 3 min ago, `CLAUDE_DONE_WINDOW`) · `IDLE`.
+  `ASKING` (a permission request still open) · `WAITING` · `WORKING` · `DONE` (a turn ended less than 3 min ago,
+  `CLAUDE_DONE_WINDOW`) · `IDLE`.
 - In ambient nothing is read: the state is the last one seen before the screen dimmed.
 
-What today's provider gives, and what it does not (claudewatch is not changed by the launcher):
+What claudewatch sends (its README has the full contract):
 
-| Wanted | Today |
-|---|---|
-| title, state of the most urgent session | yes (`title`, `status`) |
-| the other sessions | no: one row at most, so `sessions` has 0 or 1 entries |
-| project, activity, last message | no: always null |
-| pending permission and its seconds left | no: so the mood is `WAITING`, never `ASKING` |
-| Mac unreachable vs. no session vs. not configured | no: all three are "no row" = `SILENT`, mood `NONE`, never `UNREACHABLE` |
-| when a turn ended | no: `DONE` only when the launcher itself saw working -> idle while on screen |
+| Column / extra | Meaning | Used for |
+|---|---|---|
+| `title`, `status` | every non-ended session, most urgent first (8 at most) | the sessions |
+| `pending_seconds` | seconds left on an open permission request, on a `waiting` row | `ASKING` |
+| `idle_seconds` | on an `idle` row, seconds since that turn ended, when the companion knows | `DONE` even if the launcher did not see it end |
+| extra `link` | `online`, `unreachable`, `unconfigured` | `UNREACHABLE` |
 
-The reader already accepts more, by column name, so a later claudewatch only has to send it:
-columns `project`, `activity`, `last_message`, `pending_seconds` (whole seconds left, 1..86400,
-only honoured on a `waiting` row), more than one row (8 are kept), and a cursor extra
-`link` = `online` / `unreachable` (`ClaudeColumns`). Rows without a title or with status `ended`
-are dropped; texts are trimmed to 240 characters.
+It sends no project, activity or message, on purpose: any app on the watch may hold the read
+permission. The reader still accepts `project`, `activity` and `last_message` if a provider sends
+them. Rows without a title or with status `ended` are dropped; texts are cut to 240 characters.
+`DONE` uses the newest of: the moment the launcher saw a session go working -> idle, and
+`now - idle_seconds` of any idle row.
 
 ## Mascot (Tic)
 

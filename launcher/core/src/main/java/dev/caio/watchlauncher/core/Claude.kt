@@ -65,7 +65,7 @@ enum class MascotMood {
 /**
  * One Claude Code session. [title] and [status] are what the first styles draw: [status] is a
  * short Spanish phrase ("trabajando", "te espera"). The rest is null when the provider does not
- * send it; today it sends only the title and the state of the most urgent session.
+ * send it; claudewatch sends no project, activity or message, on purpose (privacy).
  */
 @Immutable
 data class ClaudeSession(
@@ -78,6 +78,8 @@ data class ClaudeSession(
     val lastMessage: String? = null,
     /** When its pending permission request expires; null without a request. */
     val pendingUntil: Instant? = null,
+    /** When an idle session finished its last turn, as the companion saw it; null when unknown. */
+    val finishedAt: Instant? = null,
 ) {
     /** Whole seconds left to answer the pending permission request; null without one or once expired. */
     fun pendingSecondsLeft(now: Instant): Int? {
@@ -135,8 +137,11 @@ data class ClaudeState(
             val busy = found.any { it.state == ClaudeStatus.WORKING || it.state == ClaudeStatus.WAITING }
             val finished = when {
                 found.isEmpty() || busy -> null
-                wasWorking && found.any { it.state == ClaudeStatus.IDLE } -> at
-                else -> finishedAt
+                else -> listOfNotNull(
+                    at.takeIf { wasWorking && found.any { it.state == ClaudeStatus.IDLE } },
+                    finishedAt,
+                    found.mapNotNull { it.finishedAt }.maxOrNull(),
+                ).maxOrNull()
             }
             ClaudeState(link, found, finished)
         }
@@ -161,12 +166,12 @@ sealed interface ClaudeRead {
 
     /**
      * The cursor, column name to text. [link] is the optional `link` extra of the cursor
-     * (`online`, `unreachable`, anything else); today's provider sends none.
+     * (`online`, `unreachable`, `unconfigured`; anything unknown counts as no link).
      */
     data class Rows(val rows: List<Map<String, String?>>, val link: String? = null) : ClaudeRead
 }
 
-/** Columns of the provider. Only the first two exist today; the rest are read when a later version adds them. */
+/** Columns of the provider. claudewatch sends title, status, pending_seconds and idle_seconds; project, activity and last_message are read if a provider ever sends them. */
 object ClaudeColumns {
     const val TITLE = "title"
     const val STATUS = "status"
@@ -175,6 +180,8 @@ object ClaudeColumns {
     const val LAST_MESSAGE = "last_message"
     /** Whole seconds left to answer the pending permission request. */
     const val PENDING_SECONDS = "pending_seconds"
+    /** On an idle row: whole seconds since that session finished its last turn, when known. */
+    const val IDLE_SECONDS = "idle_seconds"
     /** Key of the cursor extra that names the link. */
     const val EXTRA_LINK = "link"
 }
@@ -197,6 +204,8 @@ fun claudeSessions(rows: List<Map<String, String?>>, at: Instant): List<ClaudeSe
             val state = ClaudeStatus.fromWire(row[ClaudeColumns.STATUS])
             val seconds = row[ClaudeColumns.PENDING_SECONDS]?.trim()?.toLongOrNull()?.takeIf { it in 1..86_400 }
             val pending = if (state == ClaudeStatus.WAITING && seconds != null) at.plusSeconds(seconds) else null
+            val idle = row[ClaudeColumns.IDLE_SECONDS]?.trim()?.toLongOrNull()?.takeIf { it in 0..86_400 }
+            val finished = if (state == ClaudeStatus.IDLE && idle != null) at.minusSeconds(idle) else null
             ClaudeSession(
                 title = title,
                 status = Es.claudeStatus(state, asking = pending != null),
@@ -205,6 +214,7 @@ fun claudeSessions(rows: List<Map<String, String?>>, at: Instant): List<ClaudeSe
                 activity = row.text(ClaudeColumns.ACTIVITY),
                 lastMessage = row.text(ClaudeColumns.LAST_MESSAGE),
                 pendingUntil = pending,
+                finishedAt = finished,
             )
         }
         .take(CLAUDE_MAX_SESSIONS)

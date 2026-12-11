@@ -160,6 +160,23 @@ class ClaudeTest {
         assertEquals(CLAUDE_DONE_WINDOW, Duration.ofMinutes(3))
     }
 
+    @Test fun aTurnTheProviderSawEndIsCelebratedEvenIfTheLauncherDidNot() {
+        // The screen was off: the launcher never saw "working", but the companion says when it ended.
+        val done = state(row("a", "idle", "idle_seconds" to "40"))
+        assertEquals(at.minusSeconds(40), done.finishedAt)
+        assertEquals(MascotMood.DONE, done.mood(at))
+        assertEquals(MascotMood.IDLE, done.mood(at.minusSeconds(40).plus(CLAUDE_DONE_WINDOW)))
+        // The newest end among the sessions wins.
+        val two = state(row("a", "idle", "idle_seconds" to "500"), row("b", "idle", "idle_seconds" to "20"))
+        assertEquals(at.minusSeconds(20), two.finishedAt)
+        // Long ago, unknown, nonsense or on a non-idle row: nothing to celebrate.
+        assertEquals(MascotMood.IDLE, state(row("a", "idle", "idle_seconds" to "3600")).mood(at))
+        assertNull(state(row("a", "idle", "idle_seconds" to null)).finishedAt)
+        assertNull(state(row("a", "idle", "idle_seconds" to "-5")).finishedAt)
+        assertNull(state(row("a", "idle", "idle_seconds" to "soon")).finishedAt)
+        assertEquals(MascotMood.WORKING, state(row("a", "working", "idle_seconds" to "10")).mood(at))
+    }
+
     // --- night and the launcher state ---------------------------------------------------------
 
     @Test fun nightIsFromElevenToSeven() {
