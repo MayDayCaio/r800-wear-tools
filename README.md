@@ -53,6 +53,7 @@ Signed APKs (Root, Carta celeste) and `Reloj.app` are on the [Releases](https://
 
 - no fallback to the helper Wi-Fi mode without its config, which left Wi-Fi dead after a slow boot
 - Wi-Fi is toggled every 4 minutes while it is down
+- the network root lock is applied before telnet starts listening, so the shell is never reachable from the network during boot
 - replies to Tailscale peers go back through the tunnel (`ip rule … pref 9990`)
 
 The original script is part of the Depth118 port (MIT).

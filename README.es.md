@@ -53,6 +53,7 @@ Los APK firmados (Root, Carta celeste) y `Reloj.app` están en [Releases](https:
 
 - no pasa al modo wifi del helper sin su configuración, que dejaba la wifi muerta tras un arranque lento
 - reinicia la wifi cada 4 minutos mientras esté caída
+- el bloqueo de root se aplica antes de que telnet empiece a escuchar, así la shell nunca queda accesible desde la red durante el arranque
 - las respuestas a otros equipos de Tailscale vuelven por el túnel (`ip rule … pref 9990`)
 
 El script original es parte del port de Depth118 (MIT).

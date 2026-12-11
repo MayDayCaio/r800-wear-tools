@@ -619,6 +619,21 @@ H
     # lives in the main table (helper mode) or the wlan0 table (Android mode).
     /system/bin/ip rule add from all lookup main pref 9999 2>/dev/null
     /system/bin/ip rule add from all lookup wlan0 pref 9998 2>/dev/null
+    # Network root lock (Root app / Reloj): when the stored choice is "locked", put the
+    # DROP rule and the trusted-IP exceptions in place BEFORE telnetd listens, so the
+    # shell is never reachable from the network between boot and the app's own worker.
+    # Same rules and the same lock file as the apps (/data/misc/reloj).
+    rlock() { [ "$($B cat /data/misc/reloj/locked 2>/dev/null)" = 1 ] || return 0
+        ( /system/bin/flock -x 9 2>/dev/null
+          for t in iptables ip6tables; do
+            /system/bin/$t -w -C INPUT ! -i lo -p tcp --dport 23 -j DROP 2>/dev/null ||
+                /system/bin/$t -w -I INPUT ! -i lo -p tcp --dport 23 -j DROP 2>/dev/null
+          done
+          for ip in $($B cat /data/misc/reloj/trusted 2>/dev/null); do
+            /system/bin/iptables -w -C INPUT -s $ip -p tcp --dport 23 -j ACCEPT 2>/dev/null ||
+                /system/bin/iptables -w -I INPUT -s $ip -p tcp --dport 23 -j ACCEPT 2>/dev/null
+          done ) 9>/data/misc/reloj/.lk; }
+    rlock
     tnet
     # Once paired, the Bluetooth companion proxy outranks Wi-Fi (score 100 vs 60) and
     # ConnectivityService tears Wi-Fi down after a ~20 s linger. KeepWifi files a
@@ -661,6 +676,7 @@ H
         while /system/bin/ip rule del pref 9990 2>/dev/null; do :; done
         /system/bin/ip rule add to 100.64.0.0/10 lookup "$t" pref 9990 2>/dev/null; }
     ( n=0; while :; do
+        rlock
         tnet
         tsr
         if [ $MODE = android ]; then
