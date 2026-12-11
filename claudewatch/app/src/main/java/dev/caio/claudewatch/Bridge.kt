@@ -1,0 +1,189 @@
+package dev.caio.claudewatch
+
+import android.content.Context
+import android.os.SystemClock
+import java.io.File
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** What the app knows about the bridge right now. [receivedAtMs] is elapsedRealtime of [state]. */
+data class BridgeUi(val link: Link, val state: BridgeState?, val receivedAtMs: Long) {
+    /** The Mac's clock now. */
+    fun now(): Long = serverNow(
+        state?.serverTime ?: 0L, receivedAtMs, SystemClock.elapsedRealtime(), System.currentTimeMillis() / 1000L,
+    )
+}
+
+/**
+ * The one connection to the bridge, shared by the activity, the alert service, the tile and the
+ * provider. Whoever needs live state calls [acquire]; a single long-poll loop runs while anyone
+ * holds it, so the watch never polls twice at once.
+ */
+object Bridge {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val pollThread = Executors.newCachedThreadPool { Thread(it, "bridge-poll").apply { isDaemon = true } }
+    private val client = BridgeClient()
+    private val quickClient = BridgeClient(connectTimeoutMs = 2_000, readTimeoutMs = 3_000)
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val _ui = MutableStateFlow(BridgeUi(Link.CONNECTING, null, 0L))
+
+    @Volatile private var store: ConfigStore? = null
+    private var holders = 0
+    private var loop: Job? = null
+
+    val ui: StateFlow<BridgeUi> = _ui.asStateFlow()
+
+    /** True while the app is on screen: alerts are shown there, not as notifications. */
+    val foreground = MutableStateFlow(false)
+
+    private fun store(context: Context): ConfigStore =
+        store ?: synchronized(this) {
+            store ?: ConfigStore(File(context.applicationContext.filesDir, "bridge.json")).also { store = it }
+        }
+
+    @Synchronized
+    fun acquire(context: Context) {
+        val store = store(context)
+        if (holders++ == 0) loop = scope.launch { poll(store) }
+    }
+
+    @Synchronized
+    fun release() {
+        if (holders == 0) return
+        if (--holders == 0) {
+            loop?.cancel()
+            loop = null
+            client.cancelLongPoll()
+        }
+    }
+
+    /** Skips the current back-off wait: the user asked to try again, or just opened the app. */
+    fun retryNow() {
+        wake.trySend(Unit)
+    }
+
+    /** Reads the provisioned file again (the user tapped "Volver a conectar") and retries. */
+    suspend fun reconnect(context: Context) {
+        val store = store(context)
+        withContext(Dispatchers.IO) { store.reload() }
+        retryNow()
+    }
+
+    suspend fun answer(context: Context, pendingId: String, allow: Boolean): Reply<Unit> =
+        post(context) { client.permission(it, pendingId, allow) }
+
+    suspend fun send(context: Context, sessionId: String, text: String): Reply<Unit> =
+        post(context) { client.prompt(it, sessionId, text) }
+
+    private suspend fun post(context: Context, call: (BridgeConfig) -> Reply<Unit>): Reply<Unit> {
+        val store = store(context)
+        val reply = withContext(Dispatchers.IO) {
+            val config = store.current() ?: return@withContext Reply.Unreachable
+            call(config)
+        }
+        // The state is about to change; do not sit out a back-off wait before seeing it.
+        retryNow()
+        return reply
+    }
+
+    /**
+     * State for a caller that cannot wait for the loop (tile, provider). Uses the live state when
+     * the loop has one from the last [FRESH_MS]; otherwise asks the bridge once, with short
+     * timeouts. Blocks; never call it on the main thread.
+     */
+    fun snapshot(context: Context): BridgeUi {
+        val live = _ui.value
+        val age = SystemClock.elapsedRealtime() - live.receivedAtMs
+        if (live.link == Link.ONLINE && live.state != null && age < FRESH_MS) return live
+        val store = store(context)
+        val config = store.current() ?: return BridgeUi(Link.NOT_CONFIGURED, null, 0L)
+        return when (val reply = quickClient.state(config)) {
+            is Reply.Ok -> BridgeUi(Link.ONLINE, reply.value, SystemClock.elapsedRealtime())
+            Reply.Unauthorized -> BridgeUi(Link.UNAUTHORIZED, null, 0L)
+            else -> BridgeUi(Link.UNREACHABLE, null, 0L)
+        }
+    }
+
+    private suspend fun poll(store: ConfigStore) {
+        var failures = 0
+        // After any failure the next request is a plain read: the bridge may have restarted
+        // and its seq with it, and a long poll with the old seq would sit on stale state.
+        var resync = true
+        while (currentCoroutineContext().isActive) {
+            val config = withContext(Dispatchers.IO) { store.current() }
+            if (config == null) {
+                _ui.value = BridgeUi(Link.NOT_CONFIGURED, null, 0L)
+                resync = true
+                pause(backoffMs(++failures, foreground.value))
+                continue
+            }
+            val previous = _ui.value.state
+            val since = previous?.seq
+            val started = SystemClock.elapsedRealtime()
+            val reply = cancellable(onCancel = client::cancelLongPoll) {
+                if (resync || since == null) client.state(config) else client.events(config, since)
+            }
+            val took = SystemClock.elapsedRealtime() - started
+            when (reply) {
+                is Reply.Ok -> {
+                    failures = 0
+                    resync = false
+                    val changed = previous == null || reply.value.seq != previous.seq ||
+                        reply.value.sessions != previous.sessions || _ui.value.link != Link.ONLINE
+                    _ui.value = BridgeUi(Link.ONLINE, reply.value, SystemClock.elapsedRealtime())
+                    delay(nextPollDelayMs(took, changed))
+                }
+                else -> {
+                    resync = true
+                    failures++
+                    // The Mac may have a new address or token: read the provisioned file again,
+                    // but not on every round of a long outage.
+                    if (shouldReloadConfig(failures, reply == Reply.Unauthorized)) {
+                        val reconfigured = withContext(Dispatchers.IO) { store.reload() }
+                        if (reconfigured) continue
+                    }
+                    _ui.value = when (reply) {
+                        Reply.Unauthorized -> BridgeUi(Link.UNAUTHORIZED, null, 0L)
+                        // Keep the last state on screen, marked as stale by the link.
+                        else -> _ui.value.copy(link = Link.UNREACHABLE)
+                    }
+                    pause(backoffMs(failures, foreground.value))
+                }
+            }
+        }
+    }
+
+    /** Waits [ms], or less if [retryNow] is called. */
+    private suspend fun pause(ms: Long) {
+        withTimeoutOrNull(ms) { wake.receive() }
+    }
+
+    /** Runs a blocking call on a poll thread; cancelling the coroutine calls [onCancel] to unblock it. */
+    private suspend fun <T> cancellable(onCancel: () -> Unit, block: () -> T): T =
+        suspendCancellableCoroutine { continuation ->
+            val future = pollThread.submit {
+                val result = runCatching(block)
+                if (continuation.isActive) continuation.resumeWith(result)
+            }
+            continuation.invokeOnCancellation {
+                future.cancel(false)
+                onCancel()
+            }
+        }
+
+    private const val FRESH_MS = 90_000L
+}

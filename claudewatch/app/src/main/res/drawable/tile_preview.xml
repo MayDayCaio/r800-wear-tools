@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp" android:height="200dp" android:viewportWidth="200" android:viewportHeight="200">
+    <!-- What the tile looks like with a session asking for permission. -->
+    <path android:fillColor="#FF000000" android:pathData="M100,100m-100,0a100,100 0,1 1,200 0a100,100 0,1 1,-200 0" />
+    <path android:strokeColor="#FF5D6072" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M82,56H118" />
+    <path android:strokeColor="#FFFFB21E" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M86,76H114" />
+    <path android:strokeColor="#FFF4F1EA" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M48,100H152" />
+    <path android:strokeColor="#FFF4F1EA" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M66,118H134" />
+    <path android:strokeColor="#FFFFB21E" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M70,142H130" />
+</vector>

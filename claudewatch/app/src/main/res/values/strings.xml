@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Claude</string>
+    <string name="tile_label">Claude</string>
+    <string name="tile_description">La sesión de Claude Code que más te necesita</string>
+    <string name="permission_read_state">Ver el estado de Claude</string>
+    <string name="permission_read_state_description">Leer el título y el estado de la sesión de Claude Code más urgente.</string>
+</resources>

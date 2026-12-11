@@ -176,6 +176,13 @@ public struct WatchService: Sendable {
         return .success(list.output.split(whereSeparator: \.isWhitespace).map(String.init))
     }
 
+    /// Gives the watch the bridge's addresses and token. False when the root shell refused or
+    /// did not answer.
+    public func provisionBridge(_ c: WatchConnection, hosts: [String], port: Int, token: String) async -> Bool {
+        guard let cmd = RootShell.bridgeCommand(hosts: hosts, port: port, token: token) else { return false }
+        return await adb.root(c.serial, cmd)?.exitCode == 0
+    }
+
     /// Locks or unlocks network access to the root shell. Returns the new locked state.
     public func setRootLock(_ c: WatchConnection, locked: Bool) async -> Result<Bool, WatchError> {
         guard await adb.root(c.serial, locked ? RootShell.lockCommand : RootShell.unlockCommand) != nil,

@@ -7,7 +7,7 @@ App da barra de menus do macOS para encontrar, conectar e gerenciar o relógio W
 ## Compilar
 
 ```sh
-swift test         # testes de parsers e de comandos root
+swift test         # parsers, comandos root, a ponte do Claude Code e seu servidor HTTP
 ./build-app.sh     # gera build/Reloj.app (assinatura ad hoc, só barra de menus)
 ```
 
@@ -21,5 +21,18 @@ Um ícone de relógio aparece na barra de menus. Permita o acesso à rede local 
 - **Estado**: IP, bateria, armazenamento livre, bloqueio de root pela rede e suas exceções. Uma verificação em segundo plano a cada minuto avisa quando o relógio conecta ou desconecta.
 - **Ações**: ver a tela (scrcpy), shell root no Terminal, captura na Mesa, instalar um APK, bloquear ou abrir o root pela rede, liberar o IP do Tailscale deste Mac mesmo bloqueado e reiniciar.
 - **Abrir al iniciar sesión**: abre o app ao iniciar a sessão (ativado por padrão na primeira vez, para os avisos continuarem após reiniciar o Mac).
+
+## Claude Code
+
+O Reloj também roda um pequeno servidor HTTP, a ponte, para o relógio acompanhar suas sessões do Claude Code: ver o que cada uma está fazendo, permitir ou negar uma permissão e enviar uma mensagem. O contrato está em [`docs/claude-bridge-protocol.md`](../docs/claude-bridge-protocol.md).
+
+- **Ponte**: inicia com o app na porta 47800. Os hooks só são aceitos a partir deste Mac; o relógio precisa de um token, criado na primeira execução em `~/Library/Application Support/Reloj/bridge.json` (modo 0600).
+- **Hooks de Claude Code**: a chave adiciona oito hooks `http` ao `~/.claude/settings.json`, ou remove exatamente esses. Nada é gravado até você acioná-la. Antes, uma cópia do arquivo com data é salva ao lado, e o resto das suas configurações fica como estava. As sessões novas carregam os hooks.
+- **Sessões**: título, projeto e estado de cada sessão aberta. Uma permissão pendente mostra o que foi pedido, com **Permitir** e **Denegar**. Chega uma notificação quando uma sessão fica esperando ou termina um turno.
+- **Permissões**: um pedido espera o relógio por até 60 s, e só se o app do relógio ou seus avisos estiveram atentos à ponte nos últimos 90 s. Caso contrário, ou quando o tempo acaba, quem decide é o diálogo do próprio Claude Code. A ponte nunca permite por conta própria.
+- **Relógio**: depois de conectar, o Reloj grava os endereços deste Mac (Tailscale primeiro, depois a rede local) e o token em `/data/misc/reloj/bridge.json` no relógio pelo shell root, e de novo quando mudam.
+- **Mensagens**: uma mensagem vinda do relógio executa `claude -p --resume <id> -- <texto>` na pasta da sessão, só enquanto a sessão está em repouso.
+
+`RELOJ_E2E=1 swift test --filter ClaudeEndToEnd` passa um `claude -p` real pela ponte em uma porta livre, com hooks de projeto em uma pasta temporária. Usa a sua conta do Claude Code.
 
 A interface está em espanhol.

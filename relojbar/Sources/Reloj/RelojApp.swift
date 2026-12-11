@@ -60,6 +60,8 @@ struct MenuView: View {
                 Button("Reiniciar reloj") { Task { await model.reboot() } }.disabled(model.busy)
             }
             Divider()
+            ClaudeSection(model: model.claude)
+            Divider()
             Toggle("Abrir al iniciar sesión", isOn: Binding(
                 get: { model.openAtLogin },
                 set: { model.setOpenAtLogin($0) }
@@ -74,6 +76,13 @@ struct MenuView: View {
             while !Task.isCancelled {
                 await model.refresh()
                 try? await Task.sleep(for: .seconds(30))
+            }
+        }
+        .task {
+            // The bridge pushes session changes; this keeps the rest (watch presence, hooks) fresh.
+            while !Task.isCancelled {
+                await model.claude.refresh()
+                try? await Task.sleep(for: .seconds(5))
             }
         }
     }

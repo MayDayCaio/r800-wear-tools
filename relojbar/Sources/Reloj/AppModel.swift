@@ -9,6 +9,10 @@ import UserNotifications
 @Observable
 final class AppModel {
     private let service = WatchService()
+    /// Claude Code: the bridge, its sessions and the hooks.
+    let claude = ClaudeModel()
+    /// Addresses, port and token last written to the watch; nil until that worked once.
+    private var provisioned: String?
     private(set) var connection: WatchConnection?
     private(set) var status: WatchStatus?
     private(set) var message: String?
@@ -92,6 +96,19 @@ final class AppModel {
             let ip = await service.ownTailscaleIP()
             if ownIP == nil { ownIP = ip }
         }
+        if s.online, gen == generation, !busy { await provisionBridge(c) }
+    }
+
+    /// Writes the bridge's addresses and token to the watch, so its Claude app needs no typing.
+    /// Runs after a connect and again whenever the token or this Mac's addresses change.
+    private func provisionBridge(_ c: WatchConnection) async {
+        guard let config = claude.config else { return }
+        let local = NetworkScan.localIPv4Addresses()
+        // A Tailscale address learned earlier only counts while this Mac still has it.
+        let hosts = BridgeProvisioning.hosts(tailscale: ownIP.flatMap { local.contains($0) ? $0 : nil }, local: local)
+        let key = "\(hosts.joined(separator: ","))|\(config.port)|\(config.token)"
+        guard !hosts.isEmpty, key != provisioned else { return }
+        if await service.provisionBridge(c, hosts: hosts, port: config.port, token: config.token) { provisioned = key }
     }
 
     func connect() async {
@@ -103,6 +120,7 @@ final class AppModel {
                 if ownIP == nil { ownIP = await service.ownTailscaleIP() }
                 track(online: status?.online == true)
                 message = "Conectado a \(c.ip)."
+                if status?.online == true { await provisionBridge(c) }
             case .failure(let e):
                 connection = nil; status = nil
                 message = e.message

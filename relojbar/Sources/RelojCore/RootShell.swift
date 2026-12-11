@@ -56,6 +56,19 @@ public enum RootShell {
             + "if [ \"$(cat \(dir)/locked 2>/dev/null)\" = 1 ]; then \(applyRules); fi; true")
     }
 
+    /// Writes the bridge's address list and token to `DIR/bridge.json` (root, 0600), where the
+    /// watch app reads it through its local root shell. The file appears whole or not at all.
+    /// nil unless every value is exactly what it should be: they all go into a shell line.
+    public static func bridgeCommand(hosts: [String], port: Int, token: String) -> String? {
+        guard (1...BridgeProvisioning.maxHosts).contains(hosts.count), hosts.allSatisfy(isIPv4),
+              (1...65535).contains(port), BridgeConfig.isToken(token) else { return nil }
+        // Only digits, dots and a-f go between the quotes, so escaping the quotes is all the shell needs.
+        let json = "{\"hosts\":[" + hosts.map { "\"\($0)\"" }.joined(separator: ",") + "],\"port\":\(port),\"token\":\"\(token)\"}"
+        let f = "\(dir)/bridge.json"
+        return guarded("umask 077; printf %s \"\(json.replacingOccurrences(of: "\"", with: "\\\""))\" > \(f).n"
+            + " && chown root:root \(f).n && chmod 600 \(f).n && mv \(f).n \(f)")
+    }
+
     static func isIPv4(_ s: String) -> Bool {
         let parts = s.split(separator: ".", omittingEmptySubsequences: false)
         return parts.count == 4 && parts.allSatisfy { p in

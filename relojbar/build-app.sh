@@ -26,7 +26,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSLocalNetworkUsageDescription</key><string>Reloj necesita la red local para encontrar y conectar con tu reloj por ADB.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Reloj necesita la red local para encontrar tu reloj por ADB y para que el reloj hable con Claude Code.</string>
     <key>NSAppleEventsUsageDescription</key><string>Reloj abre Terminal para el shell root del reloj.</string>
 </dict>
 </plist>

@@ -1,0 +1,93 @@
+import Foundation
+
+// Wire types of docs/claude-bridge-protocol.md (v1). The watch app parses exactly this JSON.
+
+public enum SessionStatus: String, Codable, Sendable {
+    case working, waiting, idle, ended
+}
+
+public struct PendingPermission: Codable, Equatable, Sendable {
+    public let id: String
+    public let tool: String
+    public let summary: String
+    public let createdAt: Int
+    public let expiresAt: Int
+    public init(id: String, tool: String, summary: String, createdAt: Int, expiresAt: Int) {
+        self.id = id; self.tool = tool; self.summary = summary; self.createdAt = createdAt; self.expiresAt = expiresAt
+    }
+}
+
+public struct SessionState: Codable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let title: String
+    public let project: String
+    public let status: SessionStatus
+    public let activity: String?
+    public let lastMessage: String
+    public let updatedAt: Int
+    public let pending: PendingPermission?
+
+    enum CodingKeys: String, CodingKey { case id, title, project, status, activity, lastMessage, updatedAt, pending }
+
+    // `activity` and `pending` are always present, as `null` when empty.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(title, forKey: .title)
+        try c.encode(project, forKey: .project)
+        try c.encode(status, forKey: .status)
+        try c.encode(activity, forKey: .activity)
+        try c.encode(lastMessage, forKey: .lastMessage)
+        try c.encode(updatedAt, forKey: .updatedAt)
+        try c.encode(pending, forKey: .pending)
+    }
+}
+
+public struct BridgeState: Codable, Equatable, Sendable {
+    public let seq: Int
+    public let serverTime: Int
+    public let sessions: [SessionState]
+
+    public func json() -> Data {
+        (try? JSONEncoder().encode(self)) ?? Data("{}".utf8)
+    }
+}
+
+public enum PermissionBehavior: String, Sendable {
+    case allow, deny
+}
+
+/// The fields of a Claude Code hook payload the bridge uses. Everything else is ignored.
+public struct HookEvent: Equatable, Sendable {
+    public var name: String
+    public var sessionID: String
+    public var cwd: String?
+    public var prompt: String?
+    public var toolName: String?
+    public var command: String?
+    public var filePath: String?
+    public var notificationType: String?
+    public var message: String?
+    public var lastAssistantMessage: String?
+    /// Why a `SessionStart` was sent: `startup`, `resume`, `clear` or `compact`.
+    public var source: String?
+
+    /// nil unless the body is a JSON object with string `hook_event_name` and `session_id`.
+    public static func parse(_ data: Data) -> HookEvent? {
+        guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let name = o["hook_event_name"] as? String, !name.isEmpty,
+              let session = o["session_id"] as? String, !session.isEmpty, session.count <= 200 else { return nil }
+        let input = o["tool_input"] as? [String: Any]
+        return HookEvent(
+            name: name, sessionID: session,
+            cwd: o["cwd"] as? String,
+            prompt: o["prompt"] as? String,
+            toolName: o["tool_name"] as? String,
+            command: input?["command"] as? String,
+            filePath: (input?["file_path"] as? String) ?? (input?["notebook_path"] as? String),
+            notificationType: o["notification_type"] as? String,
+            message: o["message"] as? String,
+            lastAssistantMessage: o["last_assistant_message"] as? String,
+            source: o["source"] as? String)
+    }
+}
