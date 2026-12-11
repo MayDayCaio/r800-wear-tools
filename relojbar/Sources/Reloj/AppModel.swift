@@ -68,6 +68,8 @@ final class AppModel {
     private var generation = 0
     /// True while a poll is waiting for the watch; the two poll loops do not overlap.
     private var refreshing = false
+    /// Polls in a row that found the watch offline.
+    private var missedPolls = 0
 
     private func run(_ label: String? = nil, _ work: () async -> Void) async {
         guard !busy else { return }
@@ -81,11 +83,25 @@ final class AppModel {
     func refresh() async {
         guard !busy, !refreshing else { return }
         if connection == nil { connection = service.lastIP.map { WatchConnection(serial: "\($0):\(WatchService.port)", ip: $0) } }
-        guard let c = connection else { status = nil; return }
+        guard var c = connection else { status = nil; return }
         refreshing = true
         defer { refreshing = false }
         let gen = generation
-        let s = await service.statusReconnecting(of: c)
+        let asked = c
+        var s = await service.statusReconnecting(of: c)
+        // The watch's address changes (new DHCP lease, another network): after two missed polls
+        // look for it again, then every fifth miss, instead of asking the old address forever.
+        if s.online { missedPolls = 0 } else {
+            missedPolls += 1
+            if missedPolls == 2 || missedPolls % 5 == 0,
+               gen == generation, !busy, case .success(let found) = await service.discover(),
+               gen == generation, !busy, connection == asked {
+                connection = found
+                c = found
+                s = await service.status(of: found)
+                if s.online { missedPolls = 0 }
+            }
+        }
         // A user action started (or is still running) since this poll began: it wrote newer
         // state, and it may have restarted adb under this poll. Drop the result.
         guard gen == generation, !busy, connection == c else { return }
