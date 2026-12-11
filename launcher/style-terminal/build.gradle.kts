@@ -31,8 +31,8 @@ android {
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
                 // Always write the images: these tests document the style, they do not compare.
                 it.systemProperty("roborazzi.test.record", "true")
-                // Where TerminalScreenshotTest writes its PNGs: launcher/screenshots/terminal/.
-                it.systemProperty("terminal.screenshots.dir", rootProject.file("screenshots/terminal").absolutePath)
+                // Where TerminalScreenshotTest writes its PNGs: launcher/screenshots/style-terminal/.
+                it.systemProperty("terminal.screenshots.dir", rootProject.file("screenshots/style-terminal").absolutePath)
                 it.maxHeapSize = "2g"
             }
         }

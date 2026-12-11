@@ -10,6 +10,7 @@
     <string name="switcher_about_dial">la hora y un anillo de apps</string>
     <string name="switcher_about_terminal">el día en líneas de consola</string>
     <string name="switcher_about_atlas">un cuaderno de cinco hojas</string>
+    <string name="switcher_about_companero">un robot pendiente de Claude</string>
     <string name="switcher_permissions">Permisos</string>
     <string name="switcher_permissions_hint">para el calendario y los pasos</string>
     <string name="switcher_permissions_grant">permitir</string>

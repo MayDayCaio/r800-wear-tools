@@ -2,7 +2,14 @@
 <resources>
     <string name="style_terminal_name">Terminal</string>
 
-    <!-- Home: next event. Three different situations, three different headlines. -->
+    <!-- The commands: one page each, typed after the "$". -->
+    <string name="style_terminal_cmd_today">hoy</string>
+    <string name="style_terminal_cmd_weather">tiempo</string>
+    <string name="style_terminal_cmd_status">estado</string>
+    <string name="style_terminal_cmd_net">red</string>
+    <string name="style_terminal_cmd_claude">claude</string>
+
+    <!-- "$ hoy": next event. Three different situations, three different headlines. -->
     <string name="style_terminal_no_permission">agenda sin permiso</string>
     <string name="style_terminal_grant_hint">toca para permitir</string>
     <string name="style_terminal_calendar_silent">agenda sin respuesta</string>
@@ -16,51 +23,69 @@
     <string name="style_terminal_now">ahora</string>
     <string name="style_terminal_until">hasta %s</string>
     <string name="style_terminal_in_time">en %s</string>
-
-    <!-- Home: status rows -->
-    <string name="style_terminal_label_sky">cielo</string>
-    <string name="style_terminal_label_battery">bat</string>
-    <string name="style_terminal_label_steps">pasos</string>
-    <string name="style_terminal_label_net">red</string>
-    <string name="style_terminal_label_root">root</string>
-    <string name="style_terminal_label_claude">claude</string>
     <string name="style_terminal_no_data">sin datos</string>
-    <string name="style_terminal_no_permission_short">sin permiso</string>
+    <!-- The status line of "$ hoy" with neither weather nor battery: it names what is missing. -->
+    <string name="style_terminal_weather_none">tiempo sin datos</string>
+
+    <!-- "$ tiempo" -->
+    <string name="style_terminal_range">%1$s a %2$s</string>
+    <string name="style_terminal_wind">%d km/h</string>
+    <string name="style_terminal_rain_at">lluvia a las %s</string>
     <string name="style_terminal_sunset">ocaso %s</string>
     <string name="style_terminal_sunrise">alba %s</string>
-    <string name="style_terminal_sunrise_next">alba ~%s</string>
+
+    <!-- "$ estado" -->
+    <string name="style_terminal_label_battery">bat</string>
+    <string name="style_terminal_label_steps">pasos</string>
+    <string name="style_terminal_label_light">luz</string>
     <string name="style_terminal_charging">cargando</string>
+    <!-- Where "cargando" does not fit. -->
+    <string name="style_terminal_charging_short">carga</string>
     <string name="style_terminal_low">baja</string>
-    <string name="style_terminal_wifi">wifi</string>
-    <string name="style_terminal_tailscale">tailscale</string>
+    <string name="style_terminal_no_permission_short">sin permiso</string>
+
+    <!-- "$ red" -->
+    <string name="style_terminal_label_wifi">wifi</string>
+    <string name="style_terminal_label_vpn">vpn</string>
+    <string name="style_terminal_label_root">root</string>
     <string name="style_terminal_no_network">sin red</string>
+    <string name="style_terminal_down">caída</string>
+    <string name="style_terminal_root_locked">cerrado</string>
     <string name="style_terminal_root_open">abierto</string>
     <string name="style_terminal_root_unknown">sin respuesta</string>
-    <!-- "sin cielo, pasos ni red": the rows that did not answer, folded into one line. -->
-    <string name="style_terminal_without">sin</string>
-    <string name="style_terminal_nor">ni</string>
-    <!-- The prefix a session's age comes with ("hace 22 min"); the row drops it. Keep the space. -->
-    <string name="style_terminal_ago_prefix">"hace "</string>
-    <string name="style_terminal_yesterday">ayer</string>
+
+    <!-- "$ claude": "Claude" only names the owner's sessions. -->
+    <string name="style_terminal_label_claude">claude</string>
+    <string name="style_terminal_claude_none">sin sesión</string>
+    <string name="style_terminal_claude_none_hint">abre claude en el mac</string>
+    <string name="style_terminal_claude_denied">sin permiso</string>
+    <string name="style_terminal_claude_denied_hint">para leer claudewatch</string>
+    <!-- The companion app (claudewatch) is not on the watch. -->
+    <string name="style_terminal_claude_missing">no instalado</string>
+    <string name="style_terminal_claude_missing_hint">falta la app claudewatch</string>
+    <string name="style_terminal_claude_unreachable">sin conexión</string>
+    <string name="style_terminal_claude_unreachable_hint">el mac no responde</string>
+    <string name="style_terminal_claude_done">ha terminado</string>
+    <string name="style_terminal_more">+%d más</string>
 
     <!-- Apps -->
-    <string name="style_terminal_up">activo</string>
-    <string name="style_terminal_down">caído</string>
     <string name="style_terminal_styles">estilos</string>
-    <string name="style_terminal_style_name">terminal</string>
-    <string name="style_terminal_styles_line">cambia el aspecto</string>
-    <string name="style_terminal_styles_current">actual: %s</string>
-    <string name="style_terminal_never_opened">sin abrir todavía</string>
-    <string name="style_terminal_opened_once">abierta 1 vez</string>
-    <string name="style_terminal_opened_many">abierta %d veces</string>
-    <string name="style_terminal_tunnel_down">sin IP asignada</string>
-    <string name="style_terminal_back_home">inicio</string>
     <string name="style_terminal_loading_apps">cargando apps…</string>
-    <string name="style_terminal_open">abrir</string>
-    <string name="style_terminal_change">cambiar</string>
-    <string name="style_terminal_matches">%1$d con %2$s</string>
-    <string name="style_terminal_end">fin · %d en total</string>
-    <string name="style_terminal_hint_back">botón atrás: volver</string>
-    <!-- Spoken by a screen reader for the ring of initials: the current initial and its place. -->
-    <string name="style_terminal_ring_description">Inicial %1$s, %2$d de %3$d</string>
+    <string name="style_terminal_apps_one">%d app</string>
+    <string name="style_terminal_apps_many">%d apps</string>
+    <!-- Under the last command: "fin · 31 apps"; just "fin" where that does not fit. -->
+    <string name="style_terminal_end">fin · %s</string>
+    <string name="style_terminal_end_short">fin</string>
+    <!-- Spoken by a screen reader for the position arc: "Página 2 de 6". -->
+    <string name="style_terminal_position_description">Página %1$d de %2$d</string>
+    <!-- Spoken by a screen reader: what a double tap does on each part of the screen. -->
+    <string name="style_terminal_do_grant">pedir permiso</string>
+    <string name="style_terminal_do_refresh">actualizar</string>
+    <string name="style_terminal_do_open">abrir %s</string>
+    <string name="style_terminal_do_open_selected">abrir</string>
+    <string name="style_terminal_do_select">seleccionar</string>
+    <string name="style_terminal_do_apps">ver las apps</string>
+    <string name="style_terminal_do_back">volver a hoy</string>
+    <string name="style_terminal_do_pages">volver a las páginas</string>
+    <string name="style_terminal_apps_description">apps</string>
 </resources>

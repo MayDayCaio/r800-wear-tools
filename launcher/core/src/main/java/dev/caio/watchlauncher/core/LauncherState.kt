@@ -36,8 +36,10 @@ data class LauncherState(
     val weather: Weather? = null,
     /** Always present; each of its fields is nullable on its own. */
     val tech: TechState = TechState(),
-    /** Reserved for the Claude Code session bridge. Always null for now; render it when non-null. */
+    /** The most urgent Claude Code session ([ClaudeState.urgent]); null when there is none. */
     val claude: ClaudeSession? = null,
+    /** Every session the companion app exposes and why; see [mascotMood] and [night]. */
+    val claudeState: ClaudeState = ClaudeState(),
     /** Launchable apps in alphabetical order. See [alphabetical] and [mostUsed]. */
     val apps: List<AppInfo> = emptyList(),
     val permissions: Permissions = Permissions(),
@@ -134,10 +136,6 @@ enum class RootLock {
     /** No DROP rule: anyone on the network can reach the root shell. */
     OPEN,
 }
-
-/** Reserved: last Claude Code session, e.g. title "launcher", status "hace 22 min". */
-@Immutable
-data class ClaudeSession(val title: String, val status: String)
 
 /** Runtime permissions as of the last refresh. Call [LauncherActions.requestPermissions] to ask again. */
 @Immutable

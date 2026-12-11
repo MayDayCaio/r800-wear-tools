@@ -27,8 +27,14 @@ interface LauncherActions {
 The host (`:app`) already gives you: `LauncherTheme`, a black window, back press (does nothing),
 long-press anywhere -> style switcher, no swipe-to-dismiss, and the ambient (always-on) signal in
 `state.ambient`. `Content` is re-keyed per style. You own everything inside: day view, apps view,
-bezel handling. The switcher's line about your style and its emblem live in `app/SwitcherModel.kt`
-(`styleCard`); a new style adds its own there and in `StyleRegistry`.
+bezel handling.
+
+Six styles are registered, in the switcher's order: `tarjetas`, `constelacion`, `dial`, `terminal`,
+`atlas`, `companero`. A new style adds four things in `:app`: its module in `app/build.gradle.kts`,
+its object in `StyleRegistry.styles`, its card in `SwitcherModel.kt` (`styleCard`: a line of 32
+characters at most, string `switcher_about_<key>`, and a `StyleEmblem` of its own) and the drawing
+of that emblem in `StyleSwitcher.kt` (`drawEmblem`). `SwitcherModelTest` fails while a registered
+style has no line or shares an emblem.
 
 ## LauncherState (immutable snapshot)
 
@@ -45,7 +51,8 @@ Rule: `null` = unknown (draw an empty state, never a number); empty list = known
 | `events` | `List<CalendarEvent>?` | null = no permission/provider; empty = free next 24 h. Sorted by start |
 | `weather` | `Weather?` | offline with nothing newer than 3 h |
 | `tech` | `TechState` | `wlanIp: String?`, `tailscaleIp: String?`, `rootLock: RootLock?` (`LOCKED`/`OPEN`) |
-| `claude` | `ClaudeSession?` | always null for now (`title`, `status`); render it when present |
+| `claude` | `ClaudeSession?` | the most urgent Claude Code session; null = none known (see "Claude sessions") |
+| `claudeState` | `ClaudeState` | never null: `link` says why, `sessions` may be empty |
 | `apps` | `List<AppInfo>` | alphabetical; empty until first load |
 | `permissions` | `Permissions` | `calendar`, `activity`, `allGranted` |
 
@@ -58,6 +65,109 @@ Rule: `null` = unknown (draw an empty state, never a number); empty list = known
 - `AppInfo(label, packageName, activityName, launchCount)`, `key` (unique, use as list key).
   `apps.alphabetical()`, `apps.mostUsed()`. Icon: `rememberAppIcon(app, size = 48.dp): ImageBitmap?`
   (null while loading or missing: draw the initial letter instead).
+
+## Claude sessions
+
+The companion app claudewatch exposes the Mac's Claude Code sessions through a read-only provider
+(`content://dev.caio.claudewatch.state/urgent`). `:core` reads it off the main thread while the
+home is visible and not ambient: once when the home shows, again whenever the provider notifies a
+change (it does only while the companion's alerts are on) and every 60 s otherwise
+(`LauncherRepository.CLAUDE_REFRESH_MILLIS`). `:core`'s manifest carries what that needs, merged
+into the app: `<uses-permission android:name="dev.caio.claudewatch.permission.READ_STATE" />` and
+`<queries><provider android:authorities="dev.caio.claudewatch.state" /></queries>`.
+
+```kotlin
+state.claude            // ClaudeSession? = state.claudeState.urgent
+state.claudeState       // ClaudeState(link, sessions, finishedAt)
+state.mascotMood        // MascotMood at state.now
+state.night             // true from 23:00 to 07:00 (isNight(time))
+```
+
+- `ClaudeSession(title, status, project?, state, activity?, lastMessage?, pendingUntil?)`.
+  `status` is a short Spanish phrase ready to draw: "pide permiso", "te espera", "trabajando",
+  "en reposo", "sin datos" (`Es.claudeStatus`). `state` is the enum: `WAITING`, `WORKING`, `IDLE`,
+  `UNKNOWN`. `pendingSecondsLeft(now: Instant): Int?` counts a permission request down; null
+  without one or once expired.
+- `ClaudeState.sessions` is sorted: open permission requests, waiting, working, idle, unknown.
+- `ClaudeState.link`:
+
+| `ClaudeLink` | Means | Draw |
+|---|---|---|
+| `UNKNOWN` | not read yet, or the read failed | nothing, or the empty state |
+| `NOT_INSTALLED` | claudewatch is not on the watch | "sin sesión"; do not offer anything |
+| `DENIED` | installed, but the read permission is not granted | the empty state |
+| `SILENT` | it answered with no session: nothing running, bridge not configured **or** Mac out of reach | "sin sesión" |
+| `UNREACHABLE` | the companion said the Mac cannot be reached | never produced today, see below |
+| `ONLINE` | at least one session | the sessions |
+
+- `MascotMood` (one for all sessions, by priority): `UNREACHABLE` (link) · `NONE` (no session) ·
+  `ASKING` (a permission request still open) · `WAITING` · `WORKING` · `DONE` (the launcher saw a
+  session go from working to idle less than 3 min ago, `CLAUDE_DONE_WINDOW`) · `IDLE`.
+- In ambient nothing is read: the state is the last one seen before the screen dimmed.
+
+What today's provider gives, and what it does not (claudewatch is not changed by the launcher):
+
+| Wanted | Today |
+|---|---|
+| title, state of the most urgent session | yes (`title`, `status`) |
+| the other sessions | no: one row at most, so `sessions` has 0 or 1 entries |
+| project, activity, last message | no: always null |
+| pending permission and its seconds left | no: so the mood is `WAITING`, never `ASKING` |
+| Mac unreachable vs. no session vs. not configured | no: all three are "no row" = `SILENT`, mood `NONE`, never `UNREACHABLE` |
+| when a turn ended | no: `DONE` only when the launcher itself saw working -> idle while on screen |
+
+The reader already accepts more, by column name, so a later claudewatch only has to send it:
+columns `project`, `activity`, `last_message`, `pending_seconds` (whole seconds left, 1..86400,
+only honoured on a `waiting` row), more than one row (8 are kept), and a cursor extra
+`link` = `online` / `unreachable` (`ClaudeColumns`). Rows without a title or with status `ended`
+are dropped; texts are trimmed to 240 characters.
+
+## Mascot (Tic)
+
+An original pixel-art character of this project, drawn in code on a 22 x 22 grid: a round-headed
+little robot with a lamp on its antenna, a dark visor with two lit eyes, ears and mittens. Any
+style may use it and tint it. It is not, and must not be turned into, a likeness of any brand's
+mascot or logo: whatever the tint, keep the antenna, the visor and the eyes on it (they are what
+makes it this character), and do not draw it without them or as a bare coloured block.
+
+```kotlin
+Mascot(
+    mood = state.mascotMood, night = state.night, ambient = state.ambient,
+    palette = MascotPalette(body = LauncherColors.Chalk, accent = LauncherColors.Amber),
+    pixelPx = 4,                         // real pixels per cell: 4 -> 88 px, 3 -> 66 px
+)
+```
+
+- That overload keeps its own clock (6 fps, `MASCOT_FPS`): only the mascot node is redrawn, it
+  stops when the activity is not resumed (screen off, another app) and in ambient.
+- `Mascot(mood, frame = n, ...)` and `Mascot(pose, frame = { n }, ...)` draw a frame you choose
+  (tests, screenshots, a style with its own clock: `rememberMascotFrame(fps, running): State<Int>`).
+- `ambient = true` draws one still contour per pose with dim eyes (`mascotAmbient(pose)`); one
+  mascot at 4 px lights about 1.2 % of the screen. Shift it with the rest of your ambient block.
+- Size: `MASCOT_GRID * pixelPx` px square (22 cells; the character is about 14 x 19 of them, the
+  rest is room for its arms, jumps and props). Use 3 or 4 px a cell: 2 px (44 px) is too small to
+  read the pose on the wrist. Keep `pixelPx` an integer; never scale the node.
+- `MascotPalette(body, accent, shade, eye, ink, light, ambient, ambientEye)`: give `body` and
+  `accent`, the rest derives (shade = body darkened, eyes = accent, light = accent towards white).
+
+| Mood | Pose (`mascotPose(mood, night)`) | What it does | Loop |
+|---|---|---|---|
+| `NONE`; `IDLE`/`DONE` at night | `SLEEPING` | sits, eyes shut, lamp out, breathes, z's drift up | 5.3 s |
+| `IDLE` | `IDLE` | breathes, blinks, looks left and right, reads a book, stretches | 16 s |
+| `WORKING` | `TYPING` | hands alternate on a keyboard (keys and a space bar), lines of text grow, stops to think | 8 s |
+| `WAITING` | `WAVING` | one arm up, waving calmly; two ticks trail the mitten so a still reads as a wave | 4 s |
+| `ASKING` | `ASKING` | waves fast, hops, lamp flashes, "!" beside it | 2 s |
+| `DONE` | `CELEBRATING` | jumps with both arms up among confetti | 2 s |
+| `UNREACHABLE` | `UNPLUGGED` | lamp out, its own loose plug held at the waist with the lead on the floor, "?" above | 6 s |
+
+A pose alone does not say why: next to `ASKING`, `WAITING` and `UNPLUGGED` a style also writes
+the state in words ("pide permiso", "te espera", "sin conexión"). The first second of `SLEEPING`
+(frames 0-7) has no "z" yet: a still picture of it should use frame 12.
+
+Pure and testable: `mascotFrame(pose, frame): MascotFrame` (22 strings of `MascotCell` characters),
+`mascotPeriod(pose)`, `mascotFrameAt(elapsedMillis, fps)`. Pictures of every pose, mood, palette
+and the ambient contours are written to `screenshots/mascot/` by `:core:testDebugUnitTest`
+(`MascotScreenshotTest`; whole animations frame by frame under `screenshots/mascot/sheets/`).
 
 ## Ambient (always-on)
 
@@ -99,10 +209,18 @@ view has ends, pass `haptic = false` and tick yourself only when the step moved 
 
 ## Type
 
-Rule for the current pass: **typeface change only, layouts are frozen.** A style keeps its
-composition, colours, copy and interactions; only the family, weight, width, letter-spacing and
-figure features change. Text that was too small grows where it fits in its own place; where it
-cannot, it gets weight 600 or more and is listed in the report.
+Tarjetas, Constelación, Dial and Atlas keep the layouts their owner approved: in them only the
+typeface changed (family, weight, width, letter-spacing, figures), and text that was too small
+grew where it fitted or got weight 600 or more.
+
+Terminal (remodelled) and Compañero (new) follow the floors for new layouts, which any later
+layout must follow too:
+
+- nothing meant to be read under 12 sp (22.5 px);
+- reading text and data at 14 sp (26 px) or more, small text at weight 500 or more;
+- the one thing that matters now at 18 sp (34 px) or more;
+- touch targets of 64 px or more;
+- fewer, larger things on a view: the rest goes to another view one bezel click away.
 
 Families (variable fonts in `:core`, SIL OFL 1.1, licences in `res/raw/ofl_*.txt`):
 
@@ -180,9 +298,10 @@ Any other user-visible word goes in your module's `strings.xml`, in Spanish (Spa
 ## Tests
 
 `SampleData.full` (every source answered, Friday 11 Dec 2026 16:40 Madrid), `SampleData.empty`
-(nothing answered), `SampleData.now`, `SampleData.apps`. Tests and previews only, never on screen.
+(nothing answered), `SampleData.now`, `SampleData.apps`, `SampleData.claude(mood)` (`full` with the
+bridge in the state that gives that mood). Tests and previews only, never on screen.
 Keep view logic in pure functions of `LauncherState` and test those with JUnit4.
-Every module also renders its screens off-device to `screenshots/<key>/`: see `SCREENSHOTS.md`.
+Every module also renders its screens off-device under `screenshots/`: see `SCREENSHOTS.md`.
 
 ## Example
 

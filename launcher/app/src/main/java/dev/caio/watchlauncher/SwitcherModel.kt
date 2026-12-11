@@ -14,7 +14,7 @@ sealed interface SwitcherEntry {
 }
 
 /** The small drawing that stands for a style in the switcher. */
-enum class StyleEmblem { CARDS, SKY, DIAL, PROMPT, LEAVES, PLAIN, LOCK }
+enum class StyleEmblem { CARDS, SKY, DIAL, PROMPT, LEAVES, COMPANION, PLAIN, LOCK }
 
 /** How the switcher presents a style: one line that says what it is, and its emblem. 0 = no line. */
 data class StyleCard(@param:StringRes val descriptionRes: Int, val emblem: StyleEmblem)
@@ -26,6 +26,7 @@ fun styleCard(key: String): StyleCard = when (key) {
     "dial" -> StyleCard(R.string.switcher_about_dial, StyleEmblem.DIAL)
     "terminal" -> StyleCard(R.string.switcher_about_terminal, StyleEmblem.PROMPT)
     "atlas" -> StyleCard(R.string.switcher_about_atlas, StyleEmblem.LEAVES)
+    "companero" -> StyleCard(R.string.switcher_about_companero, StyleEmblem.COMPANION)
     else -> StyleCard(0, StyleEmblem.PLAIN)
 }
 

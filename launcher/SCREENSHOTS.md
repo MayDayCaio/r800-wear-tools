@@ -16,19 +16,23 @@ the bezel would clip shows as missing.
 | `:style-tarjetas` | `screenshots/tarjetas/` | `TarjetasScreenshotTest.kt` | asserts ambient lights < 8 % of the screen; see `style-tarjetas/SCREENSHOTS.md` |
 | `:style-constelacion` | `screenshots/constelacion/` | `ScreenshotTest.kt`, `ScreenshotData.kt` | see `style-constelacion/SCREENSHOTS.md` |
 | `:style-dial` | `screenshots/dial/` | `DialScreenshotTest.kt` | Roborazzi in record mode |
-| `:style-terminal` | `screenshots/terminal/` | `TerminalScreenshotTest.kt` | asserts the edge margin and the ambient share |
+| `:style-terminal` | `screenshots/style-terminal/` | `TerminalScreenshotTest.kt` | asserts 360 x 360, the edge margin and the ambient share |
 | `:style-atlas` | `screenshots/atlas/` | `AtlasScreenshotTest.kt` | see `style-atlas/SCREENSHOTS.md` |
+| `:style-companero` | `screenshots/style-companero/` | `CompaneroScreenshotTest.kt` | asserts the edge margin and ambient < 8 %; see `style-companero/SCREENSHOTS.md` |
+| `:core` (the mascot) | `screenshots/mascot/` | `core/src/test/.../MascotScreenshotTest.kt` | every pose, mood and ambient contour; whole loops under `sheets/film-<pose>.png` |
 
 Each run deletes and rewrites its module's PNGs. Contact sheets (several scenarios in one image,
-captioned) go to `screenshots/<key>/sheets/`; they are derived and git-ignored.
+captioned) go to the `sheets/` folder beside them; they are derived and git-ignored.
 
 ## What the pictures are, and are not
 
-- They are for eyes: look at them next to `mockups/launcher/reference/<key>.png` after every
-  visual change. A few properties are asserted (see the table), the look itself is not: there is
+- They are for eyes: look at them after every visual change, at full size and at half size
+  (`sips -Z 180`, about what the wrist sees), and next to `mockups/launcher/reference/<key>.png`
+  where a style has a mock-up (`terminal.png` there is the earlier design; Compañero has none). A few properties are asserted (see the table), the look itself is not: there is
   no golden-image comparison, so a test run never fails because a pixel moved.
 - The data is `SampleData` and variations of it: invented, for tests only.
 - App icons are stand-ins (flat coloured discs); real launcher icons only exist on the watch.
+- A still cannot show an animation: the mascot is held at one chosen frame of its loop.
 - Not covered, to be checked on the wrist: motion and its timing, haptics, the bezel's step, real
   touch slop, brightness of dim text and hairlines on the AMOLED panel, ambient mode as the
   system drives it, and start-up time.

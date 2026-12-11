@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="style_companero_name">Compañero</string>
+
+    <!-- Home: the one thing that matters now. Labels, so no full stops. -->
+    <string name="style_companero_asks_permission">pide permiso</string>
+    <string name="style_companero_waits">te espera</string>
+    <string name="style_companero_waits_with">te espera · %1$s</string>
+    <string name="style_companero_unnamed">sesión sin nombre</string>
+    <string name="style_companero_event_at">%1$s · %2$s</string>
+    <string name="style_companero_event_ongoing">ahora, hasta las %1$s</string>
+    <string name="style_companero_event_tomorrow">mañana a las %1$s</string>
+    <string name="style_companero_free">Nada pendiente</string>
+    <string name="style_companero_free_scope">en las próximas 24 h</string>
+    <string name="style_companero_free_working">%1$s: trabajando</string>
+    <string name="style_companero_free_working_some">una sesión trabajando</string>
+    <string name="style_companero_free_done">%1$s ha terminado</string>
+    <string name="style_companero_free_done_some">una sesión ha terminado</string>
+    <string name="style_companero_free_unreachable">el Mac no responde</string>
+    <string name="style_companero_free_denied">claudewatch sin permiso</string>
+    <string name="style_companero_no_access">Sin acceso</string>
+    <string name="style_companero_grant">toca para ver tu agenda</string>
+    <string name="style_companero_no_calendar">Sin agenda</string>
+    <string name="style_companero_calendar_silent">el calendario no responde</string>
+
+    <!-- Always-on screen: one line -->
+    <string name="style_companero_ambient_session">%2$s · %1$s</string>
+    <string name="style_companero_ambient_event">%1$s %2$s</string>
+    <string name="style_companero_ambient_event_now">ahora · %1$s</string>
+    <string name="style_companero_ambient_event_tomorrow">mañana %1$s %2$s</string>
+
+    <!-- Sessions -->
+    <string name="style_companero_sessions">Sesiones</string>
+    <string name="style_companero_status_working">trabajando</string>
+    <string name="style_companero_status_asking_for">pide permiso · %1$s</string>
+    <string name="style_companero_status_working_on">trabajando · %1$s</string>
+    <string name="style_companero_status_done">ha terminado</string>
+    <string name="style_companero_status_idle">en reposo</string>
+    <string name="style_companero_status_unknown">sin datos</string>
+    <string name="style_companero_none">Sin sesiones</string>
+    <string name="style_companero_none_silent">o el Mac no contesta</string>
+    <string name="style_companero_none_online">el Mac está conectado</string>
+    <string name="style_companero_not_installed">Falta claudewatch</string>
+    <string name="style_companero_not_installed_sub">la app no está en el reloj</string>
+    <string name="style_companero_denied">Sin permiso</string>
+    <string name="style_companero_denied_sub">para leer claudewatch</string>
+    <string name="style_companero_unreachable">Mac sin conexión</string>
+    <string name="style_companero_unreachable_sub">reintento cada minuto</string>
+    <string name="style_companero_unknown">Sin datos</string>
+    <string name="style_companero_unknown_sub">aún no hay respuesta</string>
+
+    <!-- Agenda -->
+    <string name="style_companero_agenda">Agenda</string>
+    <string name="style_companero_all_day">todo el día</string>
+    <string name="style_companero_all_day_tomorrow">mañana, todo el día</string>
+    <string name="style_companero_agenda_tomorrow">mañana %1$s</string>
+    <string name="style_companero_agenda_now">ahora</string>
+
+    <!-- The day: weather, battery, steps -->
+    <string name="style_companero_day">Hoy</string>
+    <string name="style_companero_weather_unknown">sin previsión</string>
+    <string name="style_companero_weather_plain">ahora</string>
+    <string name="style_companero_battery">batería</string>
+    <string name="style_companero_battery_charging">cargando</string>
+    <string name="style_companero_battery_unknown">batería sin datos</string>
+    <string name="style_companero_steps">pasos</string>
+    <string name="style_companero_step">paso</string>
+    <string name="style_companero_steps_unknown">pasos sin datos</string>
+    <string name="style_companero_steps_grant">toca para activar</string>
+
+    <!-- Apps -->
+    <string name="style_companero_apps">Apps</string>
+    <string name="style_companero_switcher">Cambiar estilo</string>
+    <string name="style_companero_apps_none">Aún no hay apps</string>
+
+    <!-- Read by screen readers -->
+    <string name="style_companero_open_claude">Abrir claudewatch</string>
+    <string name="style_companero_open_agenda">Abrir agenda</string>
+    <string name="style_companero_grant_action">Dar permiso</string>
+    <string name="style_companero_page_of">%1$d de %2$d</string>
+    <string name="style_companero_mascot">Compañero: %1$s</string>
+    <string name="style_companero_pose_sleeping">dormido</string>
+    <string name="style_companero_pose_idle">a lo suyo</string>
+    <string name="style_companero_pose_typing">trabajando</string>
+    <string name="style_companero_pose_waving">te espera</string>
+    <string name="style_companero_pose_asking">pide permiso</string>
+    <string name="style_companero_pose_celebrating">ha terminado</string>
+    <string name="style_companero_pose_unplugged">sin conexión</string>
+</resources>

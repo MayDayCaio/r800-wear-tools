@@ -65,7 +65,7 @@ class SwitcherInteractionTest {
                 }
             }
         }
-        // The page says where it is: "Dial, 3 de 5".
+        // The page says where it is: "Dial, 3 de 6".
         val switcher = rule.onNodeWithContentDescription(" de ", substring = true)
         switcher.performSemanticsAction(SemanticsActions.RequestFocus)
         return switcher
@@ -111,14 +111,14 @@ class SwitcherInteractionTest {
 
     @Test fun opensOnTheStyleInUseAndSaysSo() {
         val switcher = open("dial")
-        assertEquals("Dial, 3 de 5", switcher.page())
+        assertEquals("Dial, 3 de 6", switcher.page())
         assertEquals("EN USO", switcher.state())
     }
 
     @Test fun oneBezelClickIsOnePageAndTheMiddleUsesIt() {
         val switcher = open("dial")
         switcher.bezel(1)
-        assertEquals("Terminal, 4 de 5", switcher.page())
+        assertEquals("Terminal, 4 de 6", switcher.page())
         assertNull(switcher.state())
         switcher.tap(180f)
         assertEquals(listOf("pick terminal"), events)
@@ -127,27 +127,27 @@ class SwitcherInteractionTest {
     @Test fun theBezelStopsAtBothEnds() {
         val switcher = open("dial")
         switcher.bezel(-6)
-        assertEquals("Pila de tarjetas, 1 de 5", switcher.page())
+        assertEquals("Pila de tarjetas, 1 de 6", switcher.page())
         switcher.bezel(9)
-        assertEquals("Atlas con pestañas, 5 de 5", switcher.page())
+        assertEquals("Compañero, 6 de 6", switcher.page())
     }
 
     @Test fun tappingTheNamesAboveAndBelowChangesPageWithoutPicking() {
         val switcher = open("dial")
         switcher.tap(330f)
-        assertEquals("Terminal, 4 de 5", switcher.page())
+        assertEquals("Terminal, 4 de 6", switcher.page())
         switcher.tap(30f)
         switcher.tap(30f)
-        assertEquals("Constelación, 2 de 5", switcher.page())
+        assertEquals("Constelación, 2 de 6", switcher.page())
         assertEquals(emptyList<String>(), events)
     }
 
     @Test fun draggingUpAndDownChangesPageLikeTheBezel() {
         val switcher = open("dial")
         switcher.drag(1)
-        assertEquals("Terminal, 4 de 5", switcher.page())
+        assertEquals("Terminal, 4 de 6", switcher.page())
         switcher.drag(-2)
-        assertEquals("Constelación, 2 de 5", switcher.page())
+        assertEquals("Constelación, 2 de 6", switcher.page())
         assertEquals(emptyList<String>(), events)
     }
 
@@ -159,14 +159,14 @@ class SwitcherInteractionTest {
 
     @Test fun theLastPageAsksForPermissionsWhileOneIsMissingAndGoesAwayOnceGranted() {
         permissions = Permissions(calendar = true, activity = false)
-        val switcher = open("atlas")
-        assertEquals("Atlas con pestañas, 5 de 6", switcher.page())
+        val switcher = open("companero")
+        assertEquals("Compañero, 6 de 7", switcher.page())
         switcher.bezel(1)
-        assertEquals("Permisos, 6 de 6", switcher.page())
+        assertEquals("Permisos, 7 de 7", switcher.page())
         switcher.tap(180f)
         assertEquals(listOf("permissions"), events)
         permissions = Permissions(calendar = true, activity = true)
         rule.waitForIdle()
-        assertEquals("Atlas con pestañas, 5 de 5", switcher.page())
+        assertEquals("Compañero, 6 de 6", switcher.page())
     }
 }

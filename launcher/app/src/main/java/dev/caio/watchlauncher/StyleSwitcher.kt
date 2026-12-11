@@ -211,7 +211,10 @@ private fun BoxScope.Page(entry: SwitcherEntry, name: String, m: SwitcherMetrics
         SwitcherEntry.Permissions -> StyleCard(R.string.switcher_permissions_hint, StyleEmblem.LOCK)
     }
     Slot(EMBLEM_TOP, EMBLEM, m) {
-        Canvas(Modifier.size(m.d(EMBLEM))) { drawEmblem(card.emblem, if (current) LauncherColors.Amber else LauncherColors.Chalk) }
+        Canvas(Modifier.size(m.d(EMBLEM))) {
+            val ink = if (current) LauncherColors.Amber else LauncherColors.Chalk
+            drawEmblem(card.emblem, ink)
+        }
     }
     Slot(NAME_TOP, NAME_HEIGHT, m) {
         BasicText(
@@ -365,6 +368,15 @@ private fun DrawScope.drawEmblem(emblem: StyleEmblem, ink: Color) {
             listOf(14f, 30f, 46f).forEachIndexed { i, top ->
                 drawLine(if (i == 0) ink else faint, p(58f, top), p(58f, top + 10f), 4f * u, StrokeCap.Round)
             }
+        }
+        StyleEmblem.COMPANION -> {
+            // The face of the launcher's own little robot: head, antenna with its lamp, visor and eyes.
+            drawRoundRect(ink, p(9f, 22f), Size(54f * u, 44f * u), CornerRadius(17f * u), style = line)
+            drawLine(faint, p(36f, 22f), p(36f, 14f), 2f * u, StrokeCap.Round)
+            drawCircle(ink, 4f * u, p(36f, 9f))
+            drawRoundRect(faint, p(18f, 33f), Size(36f * u, 19f * u), CornerRadius(7f * u), style = line)
+            drawLine(ink, p(29f, 40f), p(29f, 45f), 3f * u, StrokeCap.Round)
+            drawLine(ink, p(43f, 40f), p(43f, 45f), 3f * u, StrokeCap.Round)
         }
         StyleEmblem.LOCK -> {
             drawArc(ink, 180f, 180f, false, p(24f, 12f), Size(24f * u, 28f * u), style = line)

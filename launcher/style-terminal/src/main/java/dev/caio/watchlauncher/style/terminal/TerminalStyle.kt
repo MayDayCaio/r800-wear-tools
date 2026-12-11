@@ -2,6 +2,7 @@ package dev.caio.watchlauncher.style.terminal
 
 import android.content.res.Resources
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -9,16 +10,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -46,13 +47,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -74,32 +77,41 @@ import dev.caio.watchlauncher.core.LauncherActions
 import dev.caio.watchlauncher.core.LauncherColors
 import dev.caio.watchlauncher.core.LauncherState
 import dev.caio.watchlauncher.core.LauncherType
-import dev.caio.watchlauncher.core.RoundScreen
+import dev.caio.watchlauncher.core.MASCOT_FPS
+import dev.caio.watchlauncher.core.MASCOT_GRID
+import dev.caio.watchlauncher.core.Mascot
+import dev.caio.watchlauncher.core.MascotPalette
+import dev.caio.watchlauncher.core.MascotPose
+import dev.caio.watchlauncher.core.rememberMascotFrame
 import dev.caio.watchlauncher.core.rotaryDetents
-import kotlinx.coroutines.delay
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * "Terminal" home style: the day as status lines in monospace, the apps as commands.
+ * "Terminal" home style: a shell session on the wrist. The time is the header of the session;
+ * under it every screen is one command and the few lines it prints, in monospace.
  *
- * - Home: date, clock, next event and the status rows that have something to say; the arc over
- *   the clock is today's daylight. The block is laid out for what it holds (TerminalModel.kt).
- * - Turn the bezel (or swipe up, or tap the bottom of the screen) and the apps become a list of
- *   commands, one line per click. Tap the highlighted line to run it; tap another to move to it.
- * - Spin it fast and the prompt takes the initial ("t*") while the list is cut down to that
- *   letter and a trail on the ring shows which way it went; when the bezel stops, the selected
- *   command opens as a card. A tap on a letter of the ring does the same in one go.
- * - Back (the button, the prompt line, or under the card) undoes one level; Home returns to the day.
- * - Ambient: its own face, the clock in the middle and next to nothing else.
+ * - "$ hoy" is the day at a glance: the next event (or why there is none), when, and one status
+ *   line. A prompt waits at the foot with a blinking block cursor, and Tic, the launcher's
+ *   mascot, lives next to it doing whatever the Claude sessions have him doing.
+ * - Turn the bezel (or swipe) and the next command runs: "$ tiempo", "$ estado", "$ red",
+ *   "$ claude", then the apps as a list of commands, one line per click. The arc at 3 o'clock
+ *   says where you are; in the apps it is the scroll bar.
+ * - In the apps the prompt takes the initial of the selected command; a fast spin jumps from
+ *   initial to initial. Tap the highlighted line to run it, another to move to it. The style
+ *   switcher is the last command.
+ * - A tap on a page mends what it is missing (a permission, an answer) or opens its app; a tap on
+ *   the waiting prompt goes straight to the apps. Back and Home return to "$ hoy". Each of those
+ *   bands is a button for a screen reader, with its own action.
+ * - Ambient: its own still face, the clock and next to nothing else, the mascot as a contour.
  *
- * Nothing is drawn in a loop: the screen changes when the state does. The one exception is the
- * cursor that blinks while the app list is still loading.
+ * At rest the only things that move are the cursor and the mascot, both stepped by one 6 fps
+ * clock that stops when the activity is not resumed and in ambient, and both drawn without
+ * recomposing anything. With the system's animations turned off nothing moves at all.
  *
- * Everything is laid out in the mockup's units (a 360 x 360 canvas, one unit per pixel of the
- * watch) and scaled to the real screen. All the decisions live in TerminalModel.kt.
+ * Everything is laid out in units (one per pixel of the 360 x 360 watch) and scaled to the real
+ * screen. All the decisions live in TerminalModel.kt.
  *
  * The app registry refers to this object by name, so keep the name, package and [key].
  */
@@ -116,7 +128,7 @@ object TerminalStyle : HomeStyle {
 /**
  * The palette. On black, outdoors: values are chalk, labels and secondary text never darker
  * than [Dim] (6.9:1). A value that is missing is still text and is set in [Absent] (5.4:1);
- * [Faint] (3.4:1) is for ornaments only (the bar of the next event), never for letters.
+ * [Faint] (3.4:1) is for ornaments only (the rule, the idle marks of the arc), never for letters.
  */
 private object Ink {
     val Text = LauncherColors.Chalk
@@ -127,17 +139,21 @@ private object Ink {
     val Amber = LauncherColors.Amber
     val Ok = Color(0xFF8FD3A8)
     val Warn = LauncherColors.Vermilion
-    val Track = Color(0xFF2A2C3A)
-    val RingLetter = Color(0xFF7D8196)
+    /** The waiting prompt at the foot of a page: there, but not the brightest accent on the screen. */
+    val Prompt = lerp(LauncherColors.Amber, Color.Black, 0.4f)
+    /** The track of the scroll bar: it has to be seen outdoors for the thumb to say how far along the list is. */
+    val Track = Faint
     val Selection = Color(0xFF221A0A)
     val SelectionBorder = Color(0xFF3A2C0C)
     val SelectionText = Color(0xFFFFF4D6)
-    val OnAmber = LauncherColors.AmberDeep
 
     /** Ambient: read all day, so legible; but nothing at full white and the accent turned down. */
     val AmbientClock = Color(0xFFD9D6CF)
     val AmbientAmber = Color(0xFFB07A14)
 }
+
+/** Tic in the terminal's own colours: a chalk shell with the lavender of the secondary text in its shadows, amber lamp and eyes. */
+private val TicPalette = MascotPalette(body = Ink.Text, accent = Ink.Amber, shade = Ink.Dim, ambient = Ink.Absent, ambientEye = Ink.AmbientAmber)
 
 private val Tone.color: Color
     get() = when (this) {
@@ -154,92 +170,48 @@ private val Tone.color: Color
 private val Tone.ambient: Color
     get() = when (this) {
         Tone.AMBER -> Ink.AmbientAmber
-        Tone.WARN -> Ink.Warn.fade(0.8f)
+        Tone.WARN -> Ink.Warn.copy(alpha = 0.8f)
         else -> Ink.Dim
     }
 
-private fun Color.fade(alpha: Float): Color = if (alpha >= 1f) this else copy(alpha = alpha)
-
 /*
- * Type: one family, Atkinson Hyperlegible Mono from :core ([LauncherType.Mono]), in two weights:
- * SemiBold for everything and Bold for the one thing a screen is about. Nothing here is big
- * (the line grid was drawn for 13-unit text), so nothing is set lighter than SemiBold.
+ * Type: one family, Atkinson Hyperlegible Mono from :core ([LauncherType.Mono]), and four sizes.
+ * Everything that is read is [TEXT_SIZE] units (26 px on the watch, 14 sp): commands, output,
+ * the date, the counters. The line a page is about is [FOCAL_SIZE] (28 px, 15 sp), the name of
+ * the selected app [SELECTED_SIZE] (34 px, 18 sp) and the clock [CLOCK_SIZE]. Nothing is smaller
+ * than 26 px and nothing lighter than SemiBold, except on the always-on face (Medium lines, and
+ * the clock in Light, 60 px numerals).
  *
- * Its characters are 0.632 em wide, 5 % wider than the face the grid was drawn for, and every
- * size is one to three units up. [TRACKING] and [ROW_TRACKING] give that width back: each line
- * still holds the characters it held (26 in a status value, 26 in the event title, 22 in a command
- * of the detail card), whether the renderer snaps the advance to the pixel or not.
- *
- * It is a watch, read at a glance: wherever its box has the room, a text is set at 19 to 24
- * units instead (the date, the prompt, the names in the app list, the button of the card, the
- * hint under it, the always-on lines). Those hold fewer characters than the grid was drawn for:
- * a name in the app list has 16 to a line, not 22, and the selected one wraps to its second line.
- * Sizes are whole units: on the watch a unit is a pixel, and the type is not left to be rounded.
+ * The face is 0.632 em wide; [TRACKING] brings a 26 px character to 14.4 px, so a line between
+ * [TEXT_LEFT] and [TEXT_RIGHT] holds 20 characters: an IPv4 address next to its key.
  */
-private const val SIZE_ROW = 15f
-private const val SIZE_SUB = 15f
-private const val SIZE_COMMAND = 16f
-private const val SIZE_TITLE = 17f
-/**
- * Names in the app list, the main reading text of the launcher: as big as the 48-unit rows hold.
- * Two lines of the selected name (2 x [LIST_LINE_MAX]) are exactly its 52-unit box, so neither
- * the size nor the line height follows the font scale past these.
- */
-private const val SIZE_LIST = 22f
-private const val SIZE_LIST_MAX = 22.5f
-private const val LIST_LINE = 25f
-private const val LIST_LINE_MAX = 26f
-private const val SIZE_RING = 16f
-/** The current ring letter: the band between the edge and the list has no room for more. */
-private const val SIZE_RING_ON = 18f
-/** The date, over the clock: glance information, with a free band above it. */
-private const val SIZE_DATE = 20f
-private const val SIZE_DATE_MAX = 22f
-/** How far the date line grows upward to hold [SIZE_DATE]; its bottom edge stays where it was. */
-private const val DATE_RISE = 4f
-/** The prompt and its counter: what the 24-unit prompt line holds. */
-private const val SIZE_PROMPT = 20f
-private const val SIZE_PROMPT_MAX = 22f
-/** The label of the card's button: the one action of the card, in a 172 x 56 box. */
-private const val SIZE_ACTION = 24f
-private const val SIZE_ACTION_MAX = 26f
-/** The line under the card. It does not grow with the font scale: the card under it does, and takes the room. */
-private const val SIZE_HINT = 19f
-/** Always-on: the date and the lines under the clock, read from further away than anything else. */
-private const val SIZE_AMBIENT_DATE = 22f
-private const val SIZE_AMBIENT_LINE = 20f
+private const val CLOCK_SIZE = 62f
 private val Emphasis = FontWeight.Bold
-private val TRACKING = (-0.07).em
-/** Six characters of a status key and a clear gap fit in the 62-unit key column up to this size, whatever the font scale. */
-private const val SIZE_ROW_MAX = 16.1f
-/** The status rows are a unit bigger in the same cells: the 26-character value must still fit in 213 units. */
-private val ROW_TRACKING = (-0.09).em
-/** The two lines of the card are looser: at [ROW_TRACKING] the digits of an address touch there. */
-private val CARD_TRACKING = (-0.04).em
+private val TRACKING = (-0.075).em
 /** How much of its cell the clock's colon gives up on each side: a full mono cell reads as "16 : 40". */
 private const val COLON_TRIM_EM = 0.18f
 
 /**
- * Converts mockup units to the real screen. Text follows the system font scale within the
- * limits of [typeScale] and [displayScale]. The sizes it hands out are final: the content is
- * composed with a font scale of 1 (see [TerminalScreen]), so every text grows by exactly the
- * same factor and the line grid can be sized for it.
+ * Converts units to the real screen. Text follows the system font scale within the limits of
+ * [typeScale]; the clock does not grow. The sizes it hands out are final: the content is composed
+ * with a font scale of 1 (see [TerminalScreen]), so every text grows by exactly the same factor.
  */
 @Immutable
 private class Metrics(sidePx: Int, private val density: Float, fontScale: Float) {
     val unitPx: Float = sidePx / 360f
     val typeScale: Float = typeScale(fontScale)
-    private val displayScale: Float = displayScale(fontScale)
 
     fun px(units: Float): Float = units * unitPx
     fun dp(units: Float): Dp = (units * unitPx / density).dp
     fun sp(units: Float): TextUnit = (units * unitPx * typeScale / density).sp
-    /** As [sp], for text that has a ceiling: it grows with the font scale up to [maxUnits] and stops. */
-    fun sp(units: Float, maxUnits: Float): TextUnit = (min(units * typeScale, maxUnits) * unitPx / density).sp
-    fun displaySp(units: Float): TextUnit = (units * unitPx * displayScale / density).sp
+    fun fixedSp(units: Float): TextUnit = (units * unitPx / density).sp
+    /** The focal line: a step over the rest at the base scale; a bigger type catches up with it. */
+    fun focalSp(): TextUnit = fixedSp(max(FOCAL_SIZE, TEXT_SIZE * typeScale))
+    /** Whole real pixels per cell of the mascot: a pixel grid is never resampled. */
+    fun cell(units: Int): Int = (units * unitPx).roundToInt().coerceAtLeast(1)
 
     override fun equals(other: Any?): Boolean = other is Metrics && other.unitPx == unitPx &&
-        other.density == density && other.typeScale == typeScale && other.displayScale == displayScale
+        other.density == density && other.typeScale == typeScale
 
     override fun hashCode(): Int = 31 * (31 * unitPx.hashCode() + density.hashCode()) + typeScale.hashCode()
 }
@@ -247,55 +219,36 @@ private class Metrics(sidePx: Int, private val density: Float, fontScale: Float)
 /** Text styles, shapes and strokes, built once per screen size. */
 @Immutable
 private class Look(m: Metrics) {
-    /**
-     * Status rows, notes, hints: the face and weight of [LauncherType.DataMono], but not its size.
-     * That role is 14 sp (26 px); the widest status value is 26 characters in 213 px, which holds
-     * 15 px (8 sp) and no more. It is the smallest text of the style and is SemiBold for that reason.
-     */
-    val small = LauncherType.DataMono.copy(fontSize = m.sp(SIZE_ROW, SIZE_ROW_MAX), lineHeight = TextUnit.Unspecified, letterSpacing = ROW_TRACKING)
-    val date = small.copy(fontSize = m.sp(SIZE_DATE, SIZE_DATE_MAX), letterSpacing = 0.02.em)
-    /** The line under the event title: it carries the countdown. */
-    val sub = small.copy(fontSize = m.sp(SIZE_SUB), letterSpacing = TRACKING)
-    /** The prompt and the detail card: their boxes were drawn for this size. */
-    val command = small.copy(fontSize = m.sp(SIZE_COMMAND), lineHeight = m.sp(19f), letterSpacing = TRACKING)
-    val commandOn = command.copy(fontWeight = Emphasis)
-    /** What is typed at the prompt, and the counter at its other end. */
-    val prompt = command.copy(fontSize = m.sp(SIZE_PROMPT, SIZE_PROMPT_MAX), lineHeight = TextUnit.Unspecified)
-    /** The label of the card's button. */
-    val action = commandOn.copy(fontSize = m.sp(SIZE_ACTION, SIZE_ACTION_MAX), lineHeight = TextUnit.Unspecified, letterSpacing = 0.em)
-    /** The two lines of the card. */
-    val cardLine = small.copy(letterSpacing = CARD_TRACKING)
-    val hint = small.copy(fontSize = m.sp(SIZE_HINT, SIZE_HINT), letterSpacing = TRACKING)
-    /** A name in the app list. */
-    val list = command.copy(fontSize = m.sp(SIZE_LIST, SIZE_LIST_MAX), lineHeight = m.sp(LIST_LINE, LIST_LINE_MAX))
-    val listOn = list.copy(fontWeight = Emphasis)
-    val title = small.copy(fontSize = m.sp(SIZE_TITLE), fontWeight = Emphasis, lineHeight = m.sp(20f), letterSpacing = TRACKING)
-    val chevron = small.copy(fontSize = m.sp(18f), letterSpacing = TextUnit.Unspecified)
-    /** The chevron of the selected line of the list, as big as its name. */
-    val chevronList = chevron.copy(fontSize = m.sp(SIZE_LIST, SIZE_LIST_MAX))
-    val ring = small.copy(fontSize = m.sp(SIZE_RING), letterSpacing = TextUnit.Unspecified)
-    val ringOn = ring.copy(fontSize = m.sp(SIZE_RING_ON), fontWeight = Emphasis)
-    /** The [LauncherType.TimeMono] role, at its own size (30 sp on the watch). */
-    val clock = LauncherType.TimeMono.copy(fontSize = m.displaySp(CLOCK_SIZE), lineHeight = TextUnit.Unspecified)
-    val clockBig = clock.copy(fontSize = m.displaySp(CLOCK_SIZE_BIG))
-    /** Ambient: the light cut, bigger. It reads from further away and lights fewer pixels per stroke. */
-    val clockAmbient = clock.copy(fontWeight = FontWeight.Light, fontSize = m.displaySp(CLOCK_SIZE_AMBIENT))
-    val ambientDate = date.copy(fontSize = m.sp(SIZE_AMBIENT_DATE))
-    val ambientLine = sub.copy(fontSize = m.sp(SIZE_AMBIENT_LINE))
-    val corner6 = RoundedCornerShape(m.dp(6f))
-    val corner8 = RoundedCornerShape(m.dp(8f))
-    val stroke1Round = Stroke(m.px(1f), cap = StrokeCap.Round)
-    val stroke15 = Stroke(m.px(1.5f))
+    /** Every line: the [LauncherType.DataMono] role, 14 sp SemiBold. */
+    val row = LauncherType.DataMono.copy(fontSize = m.sp(TEXT_SIZE), lineHeight = TextUnit.Unspecified, letterSpacing = TRACKING)
+    /** The line a page is about, and what is typed at the prompt. */
+    val strong = row.copy(fontWeight = Emphasis)
+    /** The line a page is about. */
+    val focal = strong.copy(fontSize = m.focalSp())
+    /** The same on two lines, one [linePitch] apart. */
+    val wrapped = focal.copy(lineHeight = m.fixedSp(linePitch(m.typeScale)))
+    /** A table that only fits at the base size: see [PageModel.compact]. */
+    val rowBase = row.copy(fontSize = m.fixedSp(TEXT_SIZE))
+    /** The selected app, alone at this size; and on two lines when its name is long. */
+    val selected = strong.copy(fontSize = m.sp(SELECTED_SIZE))
+    val selectedWrapped = strong.copy(lineHeight = m.sp(30f))
+    /** The [LauncherType.TimeMono] role. */
+    val clock = LauncherType.TimeMono.copy(fontSize = m.fixedSp(CLOCK_SIZE), lineHeight = TextUnit.Unspecified)
+    /** Ambient: the light cut. It lights fewer pixels per stroke. */
+    val clockAmbient = clock.copy(fontWeight = FontWeight.Light)
+    /** Ambient lines: the same size a step lighter, so the face lights fewer pixels. */
+    val ambient = row.copy(fontWeight = FontWeight.Medium)
+    val corner = RoundedCornerShape(m.dp(8f))
+    val hairline = m.px(1.5f)
     val stroke2Round = Stroke(m.px(2f), cap = StrokeCap.Round)
-    val stroke3 = Stroke(m.px(3f))
-    val stroke3Round = Stroke(m.px(3f), cap = StrokeCap.Round)
+    val arc = Stroke(m.px(4f), cap = StrokeCap.Round)
 }
 
 private const val ADVANCE_SAMPLE = "00000000000000000000"
 
-/** The measured advance of one character of each monospaced style: what fits is counted, not guessed. */
+/** The measured advance of one character of each size: what fits is counted, not guessed. */
 @Immutable
-private data class Chars(val small: Float, val title: Float, val command: Float, val list: Float, val card: Float)
+private data class Chars(val row: Float, val selected: Float, val focal: Float, val base: Float)
 
 /** Read once per configuration, not on every bezel click. */
 @Composable
@@ -320,73 +273,58 @@ private fun terminalStrings(r: Resources) = TerminalStrings(
     until = r.getString(R.string.style_terminal_until),
     inTime = r.getString(R.string.style_terminal_in_time),
     noData = r.getString(R.string.style_terminal_no_data),
+    weatherNone = r.getString(R.string.style_terminal_weather_none),
     sunset = r.getString(R.string.style_terminal_sunset),
     sunrise = r.getString(R.string.style_terminal_sunrise),
-    sunriseNext = r.getString(R.string.style_terminal_sunrise_next),
     charging = r.getString(R.string.style_terminal_charging),
+    chargingShort = r.getString(R.string.style_terminal_charging_short),
     low = r.getString(R.string.style_terminal_low),
-    wifi = r.getString(R.string.style_terminal_wifi),
-    tailscale = r.getString(R.string.style_terminal_tailscale),
     noNetwork = r.getString(R.string.style_terminal_no_network),
     noPermissionShort = r.getString(R.string.style_terminal_no_permission_short),
+    range = r.getString(R.string.style_terminal_range),
+    wind = r.getString(R.string.style_terminal_wind),
+    rainAt = r.getString(R.string.style_terminal_rain_at),
+    rootLocked = r.getString(R.string.style_terminal_root_locked),
     rootOpen = r.getString(R.string.style_terminal_root_open),
     rootUnknown = r.getString(R.string.style_terminal_root_unknown),
-    labelSky = r.getString(R.string.style_terminal_label_sky),
+    down = r.getString(R.string.style_terminal_down),
     labelBattery = r.getString(R.string.style_terminal_label_battery),
     labelSteps = r.getString(R.string.style_terminal_label_steps),
-    labelNet = r.getString(R.string.style_terminal_label_net),
+    labelLight = r.getString(R.string.style_terminal_label_light),
+    labelWifi = r.getString(R.string.style_terminal_label_wifi),
+    labelVpn = r.getString(R.string.style_terminal_label_vpn),
     labelRoot = r.getString(R.string.style_terminal_label_root),
     labelClaude = r.getString(R.string.style_terminal_label_claude),
-    without = r.getString(R.string.style_terminal_without),
-    nor = r.getString(R.string.style_terminal_nor),
-    agoPrefix = r.getString(R.string.style_terminal_ago_prefix),
-    yesterday = r.getString(R.string.style_terminal_yesterday),
-    up = r.getString(R.string.style_terminal_up),
-    down = r.getString(R.string.style_terminal_down),
+    cmdToday = r.getString(R.string.style_terminal_cmd_today),
+    cmdWeather = r.getString(R.string.style_terminal_cmd_weather),
+    cmdStatus = r.getString(R.string.style_terminal_cmd_status),
+    cmdNet = r.getString(R.string.style_terminal_cmd_net),
+    cmdClaude = r.getString(R.string.style_terminal_cmd_claude),
+    claudeNone = r.getString(R.string.style_terminal_claude_none),
+    claudeNoneHint = r.getString(R.string.style_terminal_claude_none_hint),
+    claudeDenied = r.getString(R.string.style_terminal_claude_denied),
+    claudeDeniedHint = r.getString(R.string.style_terminal_claude_denied_hint),
+    claudeMissing = r.getString(R.string.style_terminal_claude_missing),
+    claudeMissingHint = r.getString(R.string.style_terminal_claude_missing_hint),
+    claudeUnreachable = r.getString(R.string.style_terminal_claude_unreachable),
+    claudeUnreachableHint = r.getString(R.string.style_terminal_claude_unreachable_hint),
+    claudeDone = r.getString(R.string.style_terminal_claude_done),
+    more = r.getString(R.string.style_terminal_more),
     styles = r.getString(R.string.style_terminal_styles),
-    styleName = r.getString(R.string.style_terminal_style_name),
-    stylesLine = r.getString(R.string.style_terminal_styles_line),
-    stylesCurrent = r.getString(R.string.style_terminal_styles_current),
-    neverOpened = r.getString(R.string.style_terminal_never_opened),
-    openedOnce = r.getString(R.string.style_terminal_opened_once),
-    openedMany = r.getString(R.string.style_terminal_opened_many),
-    tunnelDown = r.getString(R.string.style_terminal_tunnel_down),
-    open = r.getString(R.string.style_terminal_open),
-    change = r.getString(R.string.style_terminal_change),
-    matches = r.getString(R.string.style_terminal_matches),
+    appsOne = r.getString(R.string.style_terminal_apps_one),
+    appsMany = r.getString(R.string.style_terminal_apps_many),
     end = r.getString(R.string.style_terminal_end),
+    endShort = r.getString(R.string.style_terminal_end_short),
 )
 
-/** The open card: what it says and where its parts go. */
-@Immutable
-private data class CardModel(
-    val command: Command,
-    val note: Span?,
-    val titleLines: Int,
-    val lines: Pair<String, String>,
-    val action: String,
-    val layout: CardLayout,
-)
-
-private fun cardModel(command: Command, s: TerminalStrings, m: Metrics, chars: Chars): CardModel {
-    val note = noteOf(command, s)
-    val noteWidth = if (note == null) 0f else note.text.length * chars.small + m.px(8f)
-    val titleChars = monoCapacity(m.px(CARD_TEXT_W) - noteWidth, chars.command)
-    val titleLines = lineCount(command.name, titleChars)
-    return CardModel(
-        command, note, titleLines,
-        detailOf(command, s, monoCapacity(m.px(CARD_TEXT_W), chars.card)),
-        actionLabel(command, s),
-        cardLayout(titleLines, m.typeScale),
-    )
-}
-
-/** Only read while the apps are showing, where the home bands do not matter. */
-private val NoHome = HomeZones(statusTop = 170f, appsTop = 268f)
+/** True when the owner has turned the system's animations off ("quitar animaciones"). */
+private fun animationsOff(resolver: android.content.ContentResolver): Boolean =
+    Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /**
- * The whole style. [initialNav] is where it starts: always the day in the app; the screenshot
- * tests use it to render each state of the apps view directly.
+ * The whole style. [initialNav] is where it starts: always "$ hoy" in the app; the screenshot
+ * tests use it to render each screen directly, and [frozenFrame] to stop the cursor and the
+ * mascot on one frame instead of running their clock.
  */
 @Composable
 internal fun TerminalScreen(
@@ -394,16 +332,22 @@ internal fun TerminalScreen(
     actions: LauncherActions,
     modifier: Modifier = Modifier,
     initialNav: Nav = Nav(),
+    frozenFrame: Int? = null,
 ) {
     val strings = rememberStrings()
-    val commands = remember(state.apps, state.tech.tailscaleIp, strings) {
-        buildCommands(state.apps, state.tech, strings)
-    }
+    val commands = remember(state.apps, strings) { buildCommands(state.apps, strings) }
     var rawNav by remember { mutableStateOf(initialNav) }
     // The always-on screen is the day, whatever was open when the wrist went down.
     val nav = remember(rawNav, commands, state.ambient) { if (state.ambient) Nav() else rawNav.reconcile(commands) }
     val spin = remember { SpinDetector() }
     val view = LocalView.current
+    // With the system's animations off nothing moves: the cursor stays solid and Tic holds one frame.
+    val resolver = LocalContext.current.contentResolver
+    var still by remember { mutableStateOf(animationsOff(resolver)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { still = animationsOff(resolver) }
+    // One clock for everything that moves: it stops in ambient and whenever the activity is not resumed.
+    val ticks = if (frozenFrame != null) remember { mutableStateOf(frozenFrame) } else rememberMascotFrame(MASCOT_FPS, running = !state.ambient && !still)
+    val frame = remember(ticks, still, frozenFrame) { { if (still && frozenFrame == null) 0 else ticks.value } }
 
     val currentNav by rememberUpdatedState(nav)
     val currentCommands by rememberUpdatedState(commands)
@@ -417,52 +361,44 @@ internal fun TerminalScreen(
     LaunchedEffect(state.ambient) { if (state.ambient) rawNav = Nav() }
     // So does leaving: after opening an app, or with the screen off, the next look is the day.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { rawNav = Nav() }
-    // A fast spin lists the group; once the bezel rests the command opens. One timer, no animation.
-    LaunchedEffect(nav) {
-        if (nav.spinning) {
-            delay(SETTLE_MILLIS)
-            rawNav = currentNav.settle()
-        }
-    }
-    BackHandler(enabled = nav.screen == Screen.APPS) { rawNav = currentNav.back() }
+    BackHandler(enabled = nav != Nav()) { rawNav = currentNav.back() }
 
     fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+
+    /** Moves by bezel or by drag. A step that moved something ticks; one against either end is felt as a refusal. */
+    fun turn(step: Int, fast: Boolean) {
+        val before = currentNav
+        val after = before.detent(step, fast && before.screen == Screen.APPS, currentCommands)
+        if (after == before) {
+            view.performHapticFeedback(HapticFeedbackConstants.REJECT)
+            return
+        }
+        // A brisk turn through the pages must land on the first app, not jump a group of them.
+        if (after.screen != before.screen) spin.reset()
+        rawNav = after
+        tick()
+    }
 
     fun onHit(hit: Hit) {
         val at = currentNav
         val list = currentCommands
         when (hit) {
-            Hit.None -> return
-            Hit.EnterApps -> rawNav = Nav(Screen.APPS, 0)
-            Hit.Next -> when (nextLine(currentState, currentStrings).action) {
-                NextAction.REQUEST_PERMISSIONS -> currentActions.requestPermissions()
-                NextAction.REFRESH -> currentActions.refresh()
-                NextAction.NONE -> return
-            }
-            // The steps row is the one that can be missing for lack of a permission.
-            Hit.Status -> if (currentState.steps == null && !currentState.permissions.activity) {
-                currentActions.requestPermissions()
-            } else {
-                currentActions.refresh()
+            Hit.EnterApps -> rawNav = Nav.Apps
+            Hit.Body -> when (val action = pageAction(Page.entries[at.position.coerceAtMost(Page.entries.lastIndex)], currentState, currentStrings)) {
+                PageAction.RequestPermissions -> currentActions.requestPermissions()
+                PageAction.Refresh -> currentActions.refresh()
+                is PageAction.Launch -> currentActions.launch(action.app)
             }
             Hit.Prompt -> rawNav = at.back()
-            Hit.Clear -> rawNav = at.clearFilter()
-            Hit.Open -> list.getOrNull(at.selected)?.let { activate(it, currentActions) } ?: return
             is Hit.Row -> {
                 val index = at.selected + hit.offset
                 when {
                     hit.offset == 0 -> list.getOrNull(index)?.let { activate(it, currentActions) } ?: return
-                    index == -1 && at.filter == null -> rawNav = Nav()
-                    // While a spin filters, the lines of other initials are not on screen.
-                    at.spinning && list.getOrNull(index)?.initial != at.filter -> return
+                    // The line over the first command leads back to the pages.
+                    index < 0 -> rawNav = at.detent(-1, fast = false, list)
                     index in list.indices -> rawNav = at.select(index, list)
                     else -> return
                 }
-            }
-            is Hit.Ring -> {
-                val initials = ringInitials(list)
-                if (initials.isEmpty()) return
-                rawNav = at.jumpTo(initials[nearestRingIndex(hit.angle, initials.size)], list)
             }
         }
         tick()
@@ -472,8 +408,8 @@ internal fun TerminalScreen(
         modifier
             .fillMaxSize()
             .background(LauncherColors.Black)
-            .rotaryDetents(enabled = !state.ambient) { step ->
-                rawNav = currentNav.detent(step, spin.isFast(step, SystemClock.uptimeMillis()), currentCommands)
+            .rotaryDetents(enabled = !state.ambient, haptic = false) { step ->
+                turn(step, spin.isFast(step, SystemClock.uptimeMillis()))
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -481,9 +417,7 @@ internal fun TerminalScreen(
         val side = min(constraints.maxWidth, constraints.maxHeight)
         val m = remember(side, system.density, system.fontScale) { Metrics(side, system.density, system.fontScale) }
         val look = remember(m) { Look(m) }
-        // [Metrics] has already applied the font scale, once and evenly, so the content is composed
-        // without one. (Converting to sp and letting the system scale back was tried first: at a
-        // font scale of 1.3 the 16-unit title grew and the 13-unit rows did not.)
+        // [Metrics] has already applied the font scale, once and evenly, so the content is composed without one.
         val flat = remember(system.density) { Density(system.density, 1f) }
         CompositionLocalProvider(LocalDensity provides flat) {
             val measurer = rememberTextMeasurer(cacheSize = 0)
@@ -491,57 +425,34 @@ internal fun TerminalScreen(
                 // A run, not one character: the tracking between characters is part of the advance,
                 // and a single measured character is rounded to a whole pixel.
                 fun advance(style: TextStyle) = measurer.measure(ADVANCE_SAMPLE, style).size.width.toFloat() / ADVANCE_SAMPLE.length
-                Chars(advance(look.small), advance(look.title), advance(look.commandOn), advance(look.list), advance(look.cardLine))
+                Chars(advance(look.strong), advance(look.selected), advance(look.focal), advance(look.rowBase))
             }
-            val condition = state.weather?.condition?.let { stringResource(it.labelRes) }
-            val home = if (nav.screen != Screen.HOME) null else remember(
-                state.now, state.events, state.permissions, state.weather, state.daylight, state.battery,
-                state.steps, state.tech, state.claude, condition, strings, m, chars,
-            ) {
-                homeModel(
-                    state, condition, strings, m.typeScale,
-                    valueChars = monoCapacity(m.px(HOME_RIGHT - STAT_VALUE_X), chars.small),
-                    titleChars = monoCapacity(m.px(HOME_RIGHT - HOME_TEXT_X), chars.title),
-                )
-            }
-            val selected = commands.getOrNull(nav.selected)
-            val card = if (!nav.detail || selected == null) null else remember(selected, strings, m, chars) {
-                cardModel(selected, strings, m, chars)
-            }
-            val currentHome by rememberUpdatedState(home)
-            val currentCard by rememberUpdatedState(card)
             Box(
                 Modifier
                     .size(m.dp(360f))
                     .pointerInput(m) {
                         detectTapGestures(onTap = { p ->
-                            if (currentState.ambient) return@detectTapGestures
-                            val zones = currentHome?.let { homeZones(it.layout) } ?: NoHome
-                            val cardBottom = currentCard?.layout?.bottom ?: 0f
-                            onHit(hitTest(p.x / m.unitPx, p.y / m.unitPx, currentNav, zones, cardBottom))
+                            if (!currentState.ambient) onHit(hitTest(p.y / m.unitPx, currentNav))
                         })
                     }
                     .pointerInput(m) {
-                        // One line per row dragged; dragging up goes down the list, like scrolling.
-                        val rows = DetentAccumulator(m.px(ROW_PITCH), idleResetMillis = Long.MAX_VALUE)
-                        detectVerticalDragGestures(onDragStart = { rows.reset() }) { change, dragAmount ->
-                            val steps = rows.add(-dragAmount, change.uptimeMillis)
+                        // In the apps, one step per line dragged; on the pages, one page per swipe.
+                        // Dragging up goes on, like scrolling.
+                        val rows = DetentAccumulator(m.px(ROW_HEIGHT), idleResetMillis = Long.MAX_VALUE)
+                        val gate = SwipeGate()
+                        detectVerticalDragGestures(onDragStart = { rows.reset(); gate.begin(currentNav.screen) }) { change, dragAmount ->
+                            val steps = gate.take(rows.add(-dragAmount, change.uptimeMillis))
                             if (steps != 0 && !currentState.ambient) {
                                 change.consume()
-                                val before = currentNav
-                                val after = before.detent(steps, fast = false, currentCommands)
-                                if (after != before) {
-                                    rawNav = after
-                                    tick()
-                                }
+                                turn(steps, fast = false)
                             }
                         }
                     },
             ) {
                 when {
-                    home != null && state.ambient -> AmbientScreen(state, home, strings, m, look)
-                    home != null -> HomeScreen(state, home, m, look)
-                    else -> AppsScreen(state, nav, commands, card, strings, m, look, chars)
+                    state.ambient -> AmbientScreen(state, strings, m, look)
+                    nav.screen == Screen.DAY -> DayScreen(state, Page.entries[nav.page], strings, m, look, chars, frame, ::onHit)
+                    else -> AppsScreen(state, nav, commands, strings, m, look, chars, frame, ::onHit)
                 }
             }
         }
@@ -656,142 +567,226 @@ private fun RowScope.Fixed(text: AnnotatedString, style: TextStyle) {
     Text(text = text, color = Ink.Text, overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1, style = style)
 }
 
-/** The block cursor after the prompt. */
+/** The block cursor: solid while [frame] says so, or [hollow] and still on the always-on face. */
 @Composable
-private fun Cursor(m: Metrics, width: Float = 9f, height: Float = 17f, color: Color = Ink.Amber) {
-    Box(Modifier.padding(start = m.dp(2f)).size(m.dp(width), m.dp(height)).background(color))
-}
-
-/** The same cursor, blinking: only while something is on its way, so it never runs for long. */
-@Composable
-private fun BlinkingCursor(m: Metrics) {
-    var on by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(BLINK_MILLIS)
-            on = !on
+private fun Cursor(m: Metrics, frame: () -> Int, modifier: Modifier = Modifier, hollow: Boolean = false, color: Color = Ink.Amber) {
+    Canvas(modifier.size(m.dp(CURSOR_W * m.typeScale), m.dp(CURSOR_H * m.typeScale)).clearAndSetSemantics { }) {
+        when {
+            hollow -> drawRect(Ink.AmbientAmber, style = Stroke(m.px(1.5f)))
+            cursorOn(frame()) -> drawRect(color)
         }
     }
-    Cursor(m, width = 8f, height = 15f, color = if (on) Ink.Amber else Color.Transparent)
 }
 
-private const val BLINK_MILLIS = 530L
-
-// ---------------------------------------------------------------------------------------------
-// 1 · Home
-// ---------------------------------------------------------------------------------------------
-
-/*
- * The clock is the hero: nothing else on the screen is half its size. Its figures are lining and
- * tabular (every digit at full height and of one width), and stand as tall as the ones the
- * layout was drawn around, so the clock fills the same box.
- */
-private const val CLOCK_SIZE = 56.25f
-private const val CLOCK_SIZE_BIG = 70f
-private const val CLOCK_SIZE_AMBIENT = 60f
-
-/** The daylight arc: a little in from the edge, so the raised bezel does not hide it on a tilted wrist. */
-private const val ARC_RADIUS = 169f
-/** Canvas degrees (0 at 3 o'clock): from 10 to 2 o'clock, ending well above the next-event bar. */
-private const val ARC_START = -145f
-private const val ARC_SWEEP = 110f
-/** Left edge of the home text, right of the event bar; and the right limit of every home line. */
-private const val HOME_X = 55f
-private const val HOME_TEXT_X = 69f
-private const val HOME_RIGHT = 330f
-private const val STAT_VALUE_X = 117f
-
 /**
- * Today's daylight over the clock: sunrise at the left end, sunset at the right, the sun on it.
- * Before dawn the sun waits, hollow, at the left end of a faint trace. After sunset there is
- * nothing to show and nothing is drawn.
+ * Tic at ([x], [y]) units. He is drawn by :core, which hides its drawing from a screen reader;
+ * the box around it says what he stands for ([description]).
  */
 @Composable
-private fun DaylightArc(state: LauncherState, m: Metrics, look: Look) {
+private fun Tic(pose: MascotPose, frame: () -> Int, m: Metrics, x: Float, y: Float, description: String, ambient: Boolean = false) {
+    Box(Modifier.absoluteOffset(m.dp(x), m.dp(y)).semantics { contentDescription = description }) {
+        Mascot(pose, { ticFrame(pose, frame()) }, Modifier, TicPalette, m.cell(TIC_CELL), ambient)
+    }
+}
+
+/**
+ * A horizontal band of the screen as a screen reader sees it: a button called [description] whose
+ * action is [action]. Touch does not go through it; the bands of [hitTest] are the same ones.
+ */
+@Composable
+private fun Band(m: Metrics, top: Float, bottom: Float, description: String, action: String, onClick: () -> Unit) {
+    Box(
+        Modifier.at(m, 0f, top, 360f, bottom - top).semantics {
+            role = Role.Button
+            contentDescription = description
+            onClick(action) { onClick(); true }
+        },
+    )
+}
+
+private const val CURSOR_W = 14f
+private const val CURSOR_H = 26f
+
+/** "$ " in the accent: the start of every command line. */
+@Composable
+private fun Dollar(look: Look, color: Color = Ink.Amber) {
+    Text("$ ", color = color, softWrap = false, maxLines = 1, style = look.strong)
+}
+
+/**
+ * What every awake screen shares: the time as the header of the session, the rule under it, and
+ * the position arc at 3 o'clock ([marks], the lit one being [lit]; or [thumb], the scroll bar).
+ */
+@Composable
+private fun BoxScope.Chrome(state: LauncherState, m: Metrics, look: Look, lit: Int, thumb: ArcSpan?) {
     val time = state.now.toLocalTime()
-    val phase = remember(time, state.daylight) { sunPhase(time, state.daylight) }
-    if (phase == null || phase == SunPhase.NIGHT) return
-    val progress = remember(time, state.daylight) { sunProgress(time, state.daylight) ?: 0f }
-    Canvas(Modifier.fillMaxSize()) {
+    val clock = remember(time.hour, time.minute) { Es.time(time) }
+    Clock(clock, look.clock, Ink.Text, Modifier.at(m, 20f, CLOCK_TOP, 320f, CLOCK_BOX))
+    val marks = remember { positionMarks(POSITIONS) }
+    val spoken = stringResource(R.string.style_terminal_position_description, lit + 1, POSITIONS)
+    Canvas(Modifier.fillMaxSize().semantics { contentDescription = spoken }) {
+        // The rule runs exactly as far as the lines under it do.
+        val y = m.px(RULE_Y)
+        drawLine(Ink.Faint, Offset(m.px(TEXT_LEFT), y), Offset(m.px(TEXT_RIGHT), y), look.hairline)
         val r = m.px(ARC_RADIUS)
         val topLeft = Offset(center.x - r, center.y - r)
-        val arc = Size(r * 2f, r * 2f)
-        if (phase == SunPhase.BEFORE_DAWN) {
-            drawArc(Ink.Track, ARC_START, ARC_SWEEP, false, topLeft, arc, style = look.stroke1Round)
-            val sun = RoundScreen.polar(center, r, ARC_START + 90f)
-            drawCircle(LauncherColors.Black, m.px(5f), sun)
-            drawCircle(Ink.Dim, m.px(3.5f), sun, style = look.stroke15)
-            return@Canvas
+        val box = Size(r * 2f, r * 2f)
+        if (thumb != null) {
+            drawArc(Ink.Track, ARC_CENTER - ARC_SPAN / 2f - 90f, ARC_SPAN, false, topLeft, box, style = look.arc)
+            drawArc(Ink.Amber, thumb.start - 90f, thumb.sweep, false, topLeft, box, style = look.arc)
+        } else {
+            marks.forEachIndexed { index, mark ->
+                drawArc(if (index == lit) Ink.Amber else Ink.Faint, mark.start - 90f, mark.sweep, false, topLeft, box, style = look.arc)
+            }
         }
-        val gone = ARC_SWEEP * progress
-        if (gone > 0f) drawArc(Ink.Track, ARC_START, gone, false, topLeft, arc, style = look.stroke2Round)
-        drawArc(Ink.Amber, ARC_START + gone, ARC_SWEEP - gone, false, topLeft, arc, style = look.stroke2Round)
-        drawCircle(Ink.Amber, m.px(4f), RoundScreen.polar(center, r, ARC_START + gone + 90f))
     }
 }
 
+/** "$ command" at the left end of the first line and [aside] at the right. */
 @Composable
-private fun BoxScope.HomeScreen(state: LauncherState, home: HomeModel, m: Metrics, look: Look) {
-    val time = state.now.toLocalTime()
-    val today = state.now.toLocalDate()
-    val date = remember(today) { Es.shortDate(today) }
-    val clock = remember(time.hour, time.minute) { Es.time(time) }
-    val layout = home.layout
+private fun BoxScope.CommandLine(command: String, aside: String, m: Metrics, look: Look, cursor: (@Composable () -> Unit)? = null) {
+    val top = lineTop(0, m.typeScale)
+    val bottom = top + linePitch(m.typeScale)
+    val left = leftEdge(top, bottom, TEXT_LEFT)
+    Row(Modifier.at(m, left, top, rightEdge(top, bottom, TEXT_RIGHT) - left, bottom - top), verticalAlignment = Alignment.CenterVertically) {
+        Dollar(look)
+        Line(command, look.strong, Ink.Text)
+        cursor?.invoke()
+        Spacer(Modifier.weight(1f))
+        Line(aside, look.row, Ink.Dim)
+    }
+}
 
-    DaylightArc(state, m, look)
-    Line(date, look.date, Ink.Dim, Modifier.at(m, HOME_X, layout.dateTop - DATE_RISE, 250f, layout.dateHeight + DATE_RISE), TextAlign.Center)
-    Clock(clock, if (layout.bigClock) look.clockBig else look.clock, Ink.Text, Modifier.at(m, 20f, layout.clockTop, 320f, layout.clockBox))
+// ---------------------------------------------------------------------------------------------
+// 1 · The day: one command per page
+// ---------------------------------------------------------------------------------------------
 
-    // Next event, or its empty state. The bar takes the accent when there is something to do
-    // about it: an event coming, or a permission to grant.
-    val next = home.next
-    val title = remember(next) {
-        buildAnnotatedString {
-            if (next.time != null) withStyle(SpanStyle(color = Ink.Amber)) { append(next.time + " ") }
-            val color = when (next.kind) {
-                NextKind.EVENT -> Ink.Text
-                NextKind.FREE -> Ink.Soft
-                NextKind.NO_PERMISSION, NextKind.SILENT -> Ink.Dim
+@Composable
+private fun BoxScope.DayScreen(
+    state: LauncherState,
+    page: Page,
+    strings: TerminalStrings,
+    m: Metrics,
+    look: Look,
+    chars: Chars,
+    frame: () -> Int,
+    onHit: (Hit) -> Unit,
+) {
+    val scale = m.typeScale
+    val pitch = linePitch(scale)
+    val condition = state.weather?.condition?.let { stringResource(it.labelRes) }
+    val width = m.px(TEXT_RIGHT - TEXT_LEFT)
+    val capacity = monoCapacity(width, chars.row)
+    val focalCapacity = monoCapacity(width, chars.focal)
+    val baseCapacity = monoCapacity(width, chars.base)
+    val model = remember(page, state, condition, strings, capacity, focalCapacity, baseCapacity) {
+        pageModel(page, state, condition, strings, capacity, focalCapacity, baseCapacity)
+    }
+    val pose = ticPose(state)
+    val spoken = remember(state.claude, state.claudeState, state.now, strings) { ticDescription(state, strings) }
+
+    Chrome(state, m, look, lit = page.ordinal, thumb = null)
+    CommandLine(model.command, model.aside, m, look)
+
+    if (page == Page.CLAUDE) {
+        ClaudeOutput(state, pose, spoken, strings, m, look, chars, frame)
+    } else {
+        val plain = if (model.compact) look.rowBase else look.row
+        var slot = 1
+        for (line in model.lines) {
+            val top = lineTop(slot, scale)
+            val height = pitch * line.rows
+            val left = leftEdge(top, top + height, TEXT_LEFT)
+            val right = rightEdge(top, top + height, TEXT_RIGHT)
+            val style = if (line.focal) look.focal else if (line.strong) look.strong else plain
+            when {
+                line.rows > 1 -> Block(annotate(listOfNotNull(line.value.flex)), look.wrapped, line.rows, Modifier.at(m, left, top, right - left, height))
+                line.label.isNotEmpty() -> {
+                    val key = model.labelChars * (if (model.compact) chars.base else chars.row) / m.unitPx
+                    Line(line.label, plain, Ink.Dim, Modifier.at(m, left, top, key, height))
+                    Fit(line.value, style, Modifier.at(m, left + key, top, right - left - key, height))
+                }
+                else -> Fit(line.value, style, Modifier.at(m, left, top, right - left, height))
             }
-            withStyle(SpanStyle(color = color)) { append(next.title) }
+            slot += line.rows
         }
-    }
-    val bar = if (next.kind == NextKind.EVENT || next.kind == NextKind.NO_PERMISSION) Ink.Amber else Ink.Faint
-    val eventRight = rightEdge(layout.eventTop, layout.eventBottom, HOME_RIGHT)
-    Box(Modifier.at(m, HOME_X, layout.eventTop, 2f, layout.eventBottom - layout.eventTop).background(bar))
-    Block(title, look.title, home.titleLines, Modifier.at(m, HOME_TEXT_X, layout.titleTop, eventRight - HOME_TEXT_X, layout.titleHeight))
-    Fit(next.sub, look.sub, Modifier.at(m, HOME_TEXT_X, layout.subTop, eventRight - HOME_TEXT_X, layout.subHeight))
-
-    // Status rows: label and value, each line as wide as the round screen allows at its height.
-    home.rows.forEachIndexed { index, row ->
-        val y = layout.statusTop + layout.rowHeight * index
-        val right = rightEdge(y, y + layout.rowHeight, HOME_RIGHT)
-        if (row.kind == RowKind.MISSING) {
-            Fit(row.value, look.small, Modifier.at(m, HOME_X, y, right - HOME_X, layout.rowHeight))
-        } else {
-            Line(row.label, look.small, Ink.Dim, Modifier.at(m, HOME_X, y, STAT_VALUE_X - HOME_X, layout.rowHeight))
-            Fit(row.value, look.small, Modifier.at(m, STAT_VALUE_X, y, right - STAT_VALUE_X, layout.rowHeight))
-        }
+        Tic(pose, frame, m, TIC_LEFT, TIC_TOP, spoken)
     }
 
-    // The signature: a prompt waiting on the status column. No instructions; the owner knows the bezel.
-    val promptTop = layout.promptTop
-    if (promptTop != null) {
-        Row(Modifier.at(m, HOME_X, promptTop, 60f, layout.rowHeight), verticalAlignment = Alignment.CenterVertically) {
-            Line("$", look.small, Ink.Amber)
-            Cursor(m, width = 8f, height = 15f)
-        }
+    // The prompt, waiting: the one thing that blinks. While Tic asks, his "!" stands where the
+    // cursor would be and the two would read as one typed "█!": the cursor gives way.
+    val asking = pose == MascotPose.ASKING && page != Page.CLAUDE
+    Row(Modifier.at(m, if (page == Page.CLAUDE) PROMPT_LEFT_ALONE else PROMPT_LEFT, PROMPT_TOP, 60f, 30f), verticalAlignment = Alignment.CenterVertically) {
+        Dollar(look, Ink.Prompt)
+        if (!asking) Cursor(m, frame, color = Ink.Prompt)
     }
+
+    // The two bands a finger has ([hitTest]), as buttons for a screen reader.
+    val action = remember(page, state, strings) { pageAction(page, state, strings) }
+    val does = when (action) {
+        PageAction.RequestPermissions -> stringResource(R.string.style_terminal_do_grant)
+        PageAction.Refresh -> stringResource(R.string.style_terminal_do_refresh)
+        is PageAction.Launch -> stringResource(R.string.style_terminal_do_open, action.app.label)
+    }
+    val split = promptTop(page.ordinal)
+    Band(m, 0f, split, model.command, does) { onHit(Hit.Body) }
+    Band(m, split, 360f, stringResource(R.string.style_terminal_apps_description), stringResource(R.string.style_terminal_do_apps)) { onHit(Hit.EnterApps) }
 }
 
 /**
- * Always-on, the face the watch wears most of the day: its own composition, not the home screen
- * with rows removed. The clock in the middle, the date over it, and under it the next event
- * (only if there is one) and the battery (only if it is low or charging). No arc, no bar, no
- * fills; the whole face moves a couple of pixels every minute.
+ * "$ claude": Tic moves up next to what the most urgent session says. Every state keeps the same
+ * grid: the status on the first line beside him, then two lines for the title of the session or,
+ * without one, for what that means; and one line under him.
  */
 @Composable
-private fun BoxScope.AmbientScreen(state: LauncherState, home: HomeModel, strings: TerminalStrings, m: Metrics, look: Look) {
+private fun BoxScope.ClaudeOutput(
+    state: LauncherState,
+    pose: MascotPose,
+    spoken: String,
+    strings: TerminalStrings,
+    m: Metrics,
+    look: Look,
+    chars: Chars,
+    frame: () -> Int,
+) {
+    val capacity = monoCapacity(m.px(TEXT_RIGHT - TEXT_LEFT), chars.row)
+    val model = remember(state.claude, state.claudeState, state.now, strings, capacity) { claudePage(state, strings, capacity) }
+    val scale = m.typeScale
+    val pitch = linePitch(scale)
+    val side = MASCOT_GRID * TIC_CELL.toFloat()
+    val top = lineTop(1, scale)
+    Tic(pose, frame, m, TIC_SIDE_LEFT, top, spoken)
+
+    val x = CLAUDE_TEXT_LEFT
+    val right = rightEdge(top, top + side, TEXT_RIGHT)
+    // The status is the focal line when it fits at that size; a longer one keeps the reading size.
+    val status = if (model.status.text.length <= monoCapacity(m.px(right - x), chars.focal)) look.focal else look.strong
+    Line(model.status.text, status, model.status.tone.color, Modifier.at(m, x, top + 2f, right - x, pitch))
+    val titleLine = pitch - 3f
+    val detail = model.detail
+    if (detail != null) {
+        Text(
+            detail.text,
+            Modifier.at(m, x, top + 2f + pitch, right - x, side - pitch).wrapContentHeight(Alignment.Top, unbounded = true),
+            color = detail.tone.color, overflow = TextOverflow.Ellipsis, maxLines = 2, style = look.row.copy(lineHeight = m.fixedSp(titleLine)),
+        )
+    }
+    val extra = model.extra ?: return
+    // Under him, or under the second line of the title when a bigger type pushes it further down.
+    val extraTop = max(top + side + CLAUDE_EXTRA_GAP, if (detail == null) 0f else top + 2f + pitch + 2f * titleLine + 2f)
+    val left = leftEdge(extraTop, extraTop + pitch, TEXT_LEFT)
+    Fit(extra, look.row, Modifier.at(m, left, extraTop, rightEdge(extraTop, extraTop + pitch, TEXT_RIGHT) - left, pitch))
+}
+
+/**
+ * Always-on, the face the watch wears most of the day: its own still composition. The clock in
+ * the middle, the date over it, under it the next event (only if there is one), a Claude session
+ * that needs the owner and the battery (only if it is low or charging): see [ambientLines]. At
+ * the foot, the prompt with a hollow cursor and Tic as a contour. No fills; the whole face moves
+ * a couple of pixels every minute.
+ */
+@Composable
+private fun BoxScope.AmbientScreen(state: LauncherState, strings: TerminalStrings, m: Metrics, look: Look) {
     val time = state.now.toLocalTime()
     val today = state.now.toLocalDate()
     val date = remember(today) { Es.shortDate(today) }
@@ -800,135 +795,115 @@ private fun BoxScope.AmbientScreen(state: LauncherState, home: HomeModel, string
     val dx = shift.first.toFloat()
     val dy = shift.second.toFloat()
 
-    Line(date, look.ambientDate, Ink.Dim, Modifier.at(m, 55f + dx, 82f + dy, 250f, 24f), TextAlign.Center)
-    Clock(clock, look.clockAmbient, Ink.AmbientClock, Modifier.at(m, 20f + dx, 112f + dy, 320f, 70f))
+    Line(date, look.ambient, Ink.Dim, Modifier.at(m, 55f + dx, AMBIENT_DATE_TOP + dy, 250f, AMBIENT_LINE), TextAlign.Center)
+    Clock(clock, look.clockAmbient, Ink.AmbientClock, Modifier.at(m, 20f + dx, AMBIENT_CLOCK_TOP + dy, 320f, CLOCK_BOX))
 
-    // Under the clock, one line each and only when there is something to say: the event, then
-    // the battery. With no event the battery takes its place, so the face never has a hole.
-    var slot = AMBIENT_FIRST_LINE
-    val next = home.next
-    if (next.live) {
-        val line = remember(next) {
-            FitLine(lead = listOfNotNull(next.time?.let { Span("$it ", Tone.AMBER) }), flex = Span(next.title, Tone.DIM))
-        }
-        // 300 units, centred as before: the 26 characters the line held at the smaller size.
-        Fit(line, look.ambientLine, Modifier.at(m, 30f + dx, slot + dy, 300f, AMBIENT_LINE), centred = true, color = { it.ambient })
-        slot += AMBIENT_LINE + 10f
+    // Under the clock, only what there is to say.
+    val lines = remember(state.events, state.now, state.permissions, state.battery, state.claude, state.claudeState, strings) { ambientLines(state, strings) }
+    lines.forEachIndexed { index, line ->
+        Fit(line, look.ambient, Modifier.at(m, 30f + dx, AMBIENT_FIRST_LINE + index * AMBIENT_LINE + dy, 300f, AMBIENT_LINE), centred = true, color = { it.ambient })
     }
-    val battery = remember(state.battery, strings) { ambientBattery(state, strings) }
-    if (battery != null) {
-        val line = remember(battery, strings) { FitLine(lead = listOf(Span(strings.labelBattery + " ", Tone.DIM)) + battery) }
-        Fit(line, look.ambientLine, Modifier.at(m, 55f + dx, slot + dy, 250f, AMBIENT_LINE), centred = true, color = { it.ambient })
+
+    val pose = ticPose(state)
+    Row(Modifier.at(m, PROMPT_LEFT + dx, PROMPT_TOP + dy, 60f, 30f), verticalAlignment = Alignment.CenterVertically) {
+        Text("$ ", color = Ink.AmbientAmber, softWrap = false, maxLines = 1, style = look.ambient)
+        // As on the lit screen: his "!" takes the cursor's place.
+        if (pose != MascotPose.ASKING) Cursor(m, { 0 }, hollow = true)
     }
+    val spoken = remember(state.claude, state.claudeState, state.now, strings) { ticDescription(state, strings) }
+    Tic(pose, { 0 }, m, TIC_LEFT + dx, TIC_TOP + dy, spoken, ambient = true)
 }
 
-private const val AMBIENT_FIRST_LINE = 194f
-private const val AMBIENT_LINE = 24f
+private const val AMBIENT_DATE_TOP = 50f
+private const val AMBIENT_CLOCK_TOP = 80f
+private const val AMBIENT_FIRST_LINE = 148f
+private const val AMBIENT_LINE = 31f
 
 // ---------------------------------------------------------------------------------------------
-// 2 · Apps as commands, 3 · filter and detail
+// 2 · Apps as commands
 // ---------------------------------------------------------------------------------------------
-
-private const val LIST_X = 65f
-private const val LIST_W = 230f
-/** Where the names start, in the list and in everything aligned with it. */
-private const val LIST_TEXT_X = LIST_X + 22f
-
-/*
- * The prompt line sits inside the circle the ring letters are drawn on: low and narrow enough
- * that no letter comes within 24 units of it, however many initials there are.
- */
-private const val PROMPT_LEFT = 95f
-private const val PROMPT_RIGHT = 265f
-private const val PROMPT_TOP = 50f
-private const val PROMPT_HEIGHT = 24f
-/** The amber mark and the trail run just inside the edge; the letters sit inside them. */
-private const val RING_RADIUS = 173f
-private const val RING_LETTER_RADIUS = 163f
-/** The trail is drawn in pieces of about this many degrees, each a little stronger than the last. */
-private const val TRAIL_PIECE = 3f
-private const val TRAIL_ALPHA = 0.45f
-
-private const val CARD_TEXT_X = CARD_X + CARD_PAD + 12f
-private const val CARD_TEXT_W = CARD_W - 2f * CARD_PAD - 12f
 
 @Composable
 private fun BoxScope.AppsScreen(
     state: LauncherState,
     nav: Nav,
     commands: List<Command>,
-    card: CardModel?,
     strings: TerminalStrings,
     m: Metrics,
     look: Look,
     chars: Chars,
+    frame: () -> Int,
+    onHit: (Hit) -> Unit,
 ) {
     val selected = commands.getOrNull(nav.selected) ?: return
     val loading = state.apps.isEmpty()
-    val initials = remember(commands) { ringInitials(commands) }
-    val ringIndex = initials.indexOf(selected.initial).coerceAtLeast(0)
-    // The trail belongs to the turn: it is there while the bezel spins and gone once it rests.
-    val trail = remember(nav.spinning, nav.trailFrom, nav.trailClockwise, ringIndex, initials) {
-        val from = if (nav.spinning) nav.trailFrom?.let { initials.indexOf(it) } ?: -1 else -1
-        if (from < 0) null else trailArc(from, ringIndex, initials.size, nav.trailClockwise)
-    }
-    Ring(initials, ringIndex, trail, m, look)
+    Chrome(state, m, look, lit = nav.position, thumb = remember(nav.selected, commands.size) { scrollThumb(nav.selected, commands.size) })
 
-    // The prompt: what is "typed", and on the right what that leaves.
-    val typed = remember(selected.initial, nav.filter) { " " + promptText(nav, selected.initial) }
-    val counter = remember(nav, commands, loading, strings) { counter(nav, commands, loading, strings) }
-    Row(
-        Modifier.at(m, PROMPT_LEFT, PROMPT_TOP, PROMPT_RIGHT - PROMPT_LEFT, PROMPT_HEIGHT),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Line("$", look.prompt, Ink.Amber)
-        Line(typed, look.prompt, Ink.Text)
-        Cursor(m)
-        Spacer(Modifier.weight(1f))
-        if (counter != null) Line(counter.text, look.prompt, counter.tone.color)
-    }
+    // The prompt: the initial of the selected command, as if typed, and how many apps there are.
+    CommandLine(selected.initial.toString(), appsAside(commands, loading, strings), m, look) { Cursor(m, frame, Modifier.absoluteOffset(x = m.dp(3f))) }
 
-    if (card != null) {
-        Detail(card, m, look)
-        return
-    }
-    // The list: every command, or while a fast spin is filtering only those of its initial.
-    val group = remember(nav.filter, commands) { nav.filter?.let { groupRange(commands, it) } }
-    for (offset in -(VISIBLE_ROWS / 2)..VISIBLE_ROWS / 2) {
+    val select = stringResource(R.string.style_terminal_do_select)
+    Band(m, 0f, rowTop(0) - MIN_TOUCH, strings.cmdToday, stringResource(R.string.style_terminal_do_back)) { onHit(Hit.Prompt) }
+
+    val bigChars = monoCapacity(m.px(TEXT_RIGHT - LIST_TEXT_X - 8f), chars.selected)
+    for (offset in -1..1) {
         val index = nav.selected + offset
-        val on = offset == 0
-        val height = if (on) SELECTED_ROW_HEIGHT else ROW_HEIGHT
-        val y = LIST_CENTER + ROW_PITCH * offset - height / 2f
-        val aside = Modifier.at(m, LIST_TEXT_X, y, LIST_W - 32f, height)
+        val top = rowTop(offset)
+        val height = if (offset == 0) SELECTED_ROW_HEIGHT else ROW_HEIGHT
+        val right = rightEdge(top, top + height, TEXT_RIGHT)
+        val place = Modifier.at(m, LIST_TEXT_X, top, right - LIST_TEXT_X, height)
+        // The band of each line a finger can hit, as a button; the name drawn under it is then not read twice.
+        val bandTop = if (offset < 0) top + height - MIN_TOUCH else top
+        val bandBottom = if (offset > 0) 360f else top + height
         when {
-            index in commands.indices && (group == null || index in group) -> {
-                val command = commands[index]
-                CommandRow(
-                    command, remember(command, strings) { noteOf(command, strings) }, m, look,
-                    Modifier.at(m, LIST_X, y, LIST_W, height),
-                    padStart = 22f, padEnd = 10f, chevronX = 7f,
-                    selected = on, boxed = on, nameLines = if (on) 2 else 1, alpha = rowAlpha(offset),
-                    nameStyle = if (on) look.listOn else look.list, chevronStyle = look.chevronList,
+            offset == 0 -> Band(m, bandTop, bandBottom, selected.name, stringResource(R.string.style_terminal_do_open_selected)) { onHit(Hit.Row(0)) }
+            index in commands.indices -> Band(m, bandTop, bandBottom, commands[index].name, select) { onHit(Hit.Row(offset)) }
+            index == -1 -> Band(m, bandTop, bandBottom, strings.cmdClaude, stringResource(R.string.style_terminal_do_pages)) { onHit(Hit.Row(offset)) }
+        }
+        when {
+            offset == 0 -> {
+                Box(
+                    Modifier.at(m, LIST_BOX_X, top, TEXT_RIGHT - LIST_BOX_X, height)
+                        .background(Ink.Selection, look.corner).border(m.dp(1f), Ink.SelectionBorder, look.corner),
+                )
+                Chevron(m, look, Modifier.at(m, LIST_BOX_X + 11f, top + (height - CHEVRON_H) / 2f, CHEVRON_W, CHEVRON_H))
+                val rows = nameRows(selected.name, bigChars)
+                Text(
+                    selected.name,
+                    Modifier.at(m, LIST_TEXT_X, top, TEXT_RIGHT - LIST_TEXT_X - 8f, height).clearAndSetSemantics { }
+                        .wrapContentHeight(Alignment.CenterVertically, unbounded = true),
+                    color = Ink.SelectionText, overflow = TextOverflow.Ellipsis, softWrap = rows > 1, maxLines = rows,
+                    style = if (rows > 1) look.selectedWrapped else look.selected,
                 )
             }
-            group != null -> Unit
-            // One line above the first command leads back to the day.
-            index == -1 -> Row(aside, verticalAlignment = Alignment.CenterVertically) {
-                UpArrow(m, look, chars.list)
-                Line(stringResource(R.string.style_terminal_back_home), look.list, Ink.Dim)
+            index in commands.indices -> Line(commands[index].name, look.row, Ink.Soft, place.clearAndSetSemantics { })
+            // The line over the first command leads back to the pages.
+            index == -1 -> Row(place.clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
+                UpArrow(m, look, chars.row)
+                Line(strings.cmdClaude, look.row, Ink.Dim)
             }
             // The app list has not arrived yet: say so instead of showing a lonely command.
-            loading -> if (offset == 1) {
-                Row(aside, verticalAlignment = Alignment.CenterVertically) {
-                    Line(stringResource(R.string.style_terminal_loading_apps), look.small, Ink.Dim)
-                    BlinkingCursor(m)
-                }
-            }
-            // And one under the last says that this is all of them.
-            index == commands.size -> Line("— " + strings.end.format(commands.size), look.small, Ink.Dim, aside)
+            loading -> Line(stringResource(R.string.style_terminal_loading_apps), look.row, Ink.Dim, place)
+            // And the one under the last says that this is all of them.
+            else -> Line(endLine(commands, strings, monoCapacity(m.px(right - LIST_TEXT_X), chars.row)), look.row, Ink.Dim, place)
         }
     }
 }
+
+/** "›" drawn: the mark of the selected command, the same at every type size. */
+@Composable
+private fun Chevron(m: Metrics, look: Look, modifier: Modifier) {
+    Canvas(modifier) {
+        val w = m.px(3.5f)
+        val inset = w / 2f
+        val tip = Offset(size.width - inset, size.height / 2f)
+        drawLine(Ink.Amber, Offset(inset, inset), tip, w, StrokeCap.Round)
+        drawLine(Ink.Amber, Offset(inset, size.height - inset), tip, w, StrokeCap.Round)
+    }
+}
+
+private const val CHEVRON_W = 10f
+private const val CHEVRON_H = 20f
 
 /**
  * "↑ " drawn, two character cells wide: the face has no arrows, and a glyph borrowed from
@@ -951,140 +926,3 @@ private fun UpArrow(m: Metrics, look: Look, cellPx: Float) {
 /** As tall as a capital of the list names; the head is this share of the height, to each side and down. */
 private const val ARROW_HEIGHT = 16f
 private const val ARROW_HEAD = 0.36f
-
-/**
- * The ring: one letter per initial, the current one in amber with a mark behind it, and while
- * the bezel spins fast a trail that fades towards where the spin started.
- */
-@Composable
-private fun Ring(initials: List<Char>, selected: Int, trail: ArcSpan?, m: Metrics, look: Look) {
-    val measurer = rememberTextMeasurer(cacheSize = 0)
-    // Measured once per list: the draw block below only places them.
-    val letters = remember(initials, look) { initials.map { measurer.measure(it.toString(), look.ring) } }
-    val current = remember(initials, selected, look) {
-        initials.getOrNull(selected)?.let { measurer.measure(it.toString(), look.ringOn) }
-    }
-    val count = initials.size
-    val half = ringHalfSweep(count)
-    val angle = ringAngle(selected, count)
-    // The letters are drawn, not composed: this is all a screen reader gets of them.
-    val spoken = initials.getOrNull(selected)?.let { stringResource(R.string.style_terminal_ring_description, it.toString(), selected + 1, count) }
-    Canvas(Modifier.fillMaxSize().semantics { if (spoken != null) contentDescription = spoken }) {
-        val r = m.px(RING_RADIUS)
-        val topLeft = Offset(center.x - r, center.y - r)
-        val arc = Size(r * 2f, r * 2f)
-        if (trail != null) {
-            val pieces = max(1, (abs(trail.sweep) / TRAIL_PIECE).roundToInt())
-            val piece = trail.sweep / pieces
-            for (i in 0 until pieces) {
-                drawArc(
-                    Ink.Amber.copy(alpha = TRAIL_ALPHA * (i + 1) / pieces),
-                    trail.start - 90f + piece * i, piece, false, topLeft, arc, style = look.stroke3,
-                )
-            }
-        }
-        drawArc(Ink.Amber, angle - half - 90f, half * 2f, false, topLeft, arc, style = look.stroke3Round)
-        val letterRadius = m.px(RING_LETTER_RADIUS)
-        for (i in 0 until count) {
-            val on = i == selected && current != null
-            val layout = if (on) current!! else letters[i]
-            val p = RoundScreen.polar(center, letterRadius, ringAngle(i, count))
-            drawText(
-                layout,
-                color = if (on) Ink.Amber else Ink.RingLetter.fade(ringLetterAlpha(ringDistance(i, selected, count))),
-                topLeft = Offset(p.x - layout.size.width / 2f, p.y - layout.size.height / 2f),
-            )
-        }
-    }
-}
-
-/** One command line: "› name            note". Selected, a long name may take [nameLines] lines. */
-@Composable
-private fun CommandRow(
-    command: Command,
-    note: Span?,
-    m: Metrics,
-    look: Look,
-    modifier: Modifier,
-    padStart: Float,
-    padEnd: Float,
-    chevronX: Float,
-    selected: Boolean,
-    boxed: Boolean,
-    nameLines: Int,
-    alpha: Float,
-    nameStyle: TextStyle = if (selected) look.commandOn else look.command,
-    chevronStyle: TextStyle = look.chevron,
-) {
-    val box = if (boxed) {
-        modifier.background(Ink.Selection, look.corner8).border(m.dp(1f), Ink.SelectionBorder, look.corner8)
-    } else {
-        modifier
-    }
-    Box(box) {
-        if (selected) {
-            Line("›", chevronStyle, Ink.Amber, Modifier.align(Alignment.CenterStart).absoluteOffset(x = m.dp(chevronX)))
-        }
-        Row(
-            Modifier.fillMaxSize().padding(start = m.dp(padStart), end = m.dp(padEnd)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = command.name,
-                // Unbounded, as [Block]: two 25-unit lines are 50 of the 52 units of the selected
-                // box, but the font's own ascent and descent on the outer lines add to that, and
-                // a text that does not fit its height loses its second line to the ellipsis.
-                modifier = Modifier.weight(1f).wrapContentHeight(Alignment.CenterVertically, unbounded = true),
-                color = (if (selected) Ink.SelectionText else Ink.Soft).fade(alpha),
-                overflow = TextOverflow.Ellipsis,
-                softWrap = nameLines > 1,
-                maxLines = nameLines,
-                style = nameStyle,
-            )
-            if (note != null) {
-                Line(
-                    note.text, look.small,
-                    // Selected, the datum takes the accent; unless it says that something is wrong.
-                    // It is the smallest text of the row and does not recede with the name: a
-                    // warning two lines away must read as well as one next to the selection.
-                    if (selected && note.tone != Tone.WARN) Ink.Amber else note.tone.color,
-                    Modifier.padding(start = m.dp(8f)),
-                )
-            }
-        }
-    }
-}
-
-/**
- * The selected command as a card: its whole name, what is known about it, and one button as
- * wide as the card. The card is a single target; going back is the back button's job, and the
- * line under the card says so (and does it, if tapped).
- */
-@Composable
-private fun BoxScope.Detail(card: CardModel, m: Metrics, look: Look) {
-    val layout = card.layout
-    Box(
-        Modifier.at(m, CARD_X, CARD_TOP, CARD_W, layout.bottom - CARD_TOP)
-            .background(Ink.Selection, look.corner8)
-            .border(m.dp(1f), Ink.SelectionBorder, look.corner8),
-    )
-    CommandRow(
-        card.command, card.note, m, look,
-        Modifier.at(m, CARD_X + CARD_PAD, CARD_TOP + 2f, CARD_W - 2f * CARD_PAD, layout.titleHeight),
-        padStart = 12f, padEnd = 0f, chevronX = -3f,
-        selected = true, boxed = false, nameLines = card.titleLines, alpha = 1f,
-    )
-    // A tunnel without an address is the news of this card, not a footnote.
-    Line(card.lines.first, look.cardLine, Ink.Soft, Modifier.at(m, CARD_TEXT_X, layout.linesTop, CARD_TEXT_W, layout.lineHeight))
-    Line(card.lines.second, look.cardLine, Ink.Dim, Modifier.at(m, CARD_TEXT_X, layout.linesTop + layout.lineHeight, CARD_TEXT_W, layout.lineHeight))
-    Box(
-        Modifier.at(m, CARD_X + CARD_PAD, layout.buttonTop, CARD_W - 2f * CARD_PAD, CARD_BUTTON).background(Ink.Amber, look.corner6),
-        contentAlignment = Alignment.Center,
-    ) {
-        Line(card.action, look.action, Ink.OnAmber)
-    }
-    Line(
-        stringResource(R.string.style_terminal_hint_back), look.hint, Ink.Dim,
-        Modifier.at(m, 60f, layout.bottom + 8f, 240f, 18f), TextAlign.Center,
-    )
-}

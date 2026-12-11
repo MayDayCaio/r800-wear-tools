@@ -84,6 +84,18 @@ object Es {
         return if (rounded < 0) "−${-rounded}°" else "$rounded°"
     }
 
+    /**
+     * A Claude session's state in two words at most: "pide permiso" while a permission request
+     * is open ([asking]), "te espera", "trabajando", "en reposo", and "sin datos" for a state
+     * this version does not know.
+     */
+    fun claudeStatus(status: ClaudeStatus, asking: Boolean = false): String = when (status) {
+        ClaudeStatus.WAITING -> if (asking) "pide permiso" else "te espera"
+        ClaudeStatus.WORKING -> "trabajando"
+        ClaudeStatus.IDLE -> "en reposo"
+        ClaudeStatus.UNKNOWN -> "sin datos"
+    }
+
     /** "62 %" (Spanish puts a space before the sign). */
     fun percent(value: Int): String = "$value %"
 

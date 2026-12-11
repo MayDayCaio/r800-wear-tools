@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -36,7 +38,9 @@ import java.time.ZonedDateTime
  * - the time moves on each minute boundary;
  * - battery and steps arrive by system callbacks;
  * - apps, calendar, network, root lock and weather are read when the home shows and then every
- *   [SLOW_REFRESH_MILLIS] (weather additionally keeps its own 30 minute budget).
+ *   [SLOW_REFRESH_MILLIS] (weather additionally keeps its own 30 minute budget);
+ * - the Claude sessions are read from the companion app when the home shows, whenever its
+ *   provider says they changed, and every [CLAUDE_REFRESH_MILLIS] in case it did not say.
  * While stopped or ambient nothing runs: no timers, no receivers, no sensor listener.
  *
  * Create one per process with the application context and drive it from the activity lifecycle.
@@ -52,6 +56,9 @@ class LauncherRepository(context: Context) {
     private val calendar by lazy { CalendarSource(this.context) }
     private val weather by lazy { WeatherSource(this.context) }
     private val tech by lazy { TechSource() }
+    private val claude by lazy { ClaudeSource(this.context) }
+    /** Conflated: any number of change notices while a read is running ask for one more read. */
+    private val claudeChanged = Channel<Unit>(Channel.CONFLATED)
     private val stepPrefs by lazy { this.context.getSharedPreferences("steps", Context.MODE_PRIVATE) }
     private val sensorManager by lazy { this.context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager }
 
@@ -155,6 +162,7 @@ class LauncherRepository(context: Context) {
                     delay(SLOW_REFRESH_MILLIS)
                 }
             }
+            launch { followClaude() }
         }
     }
 
@@ -162,6 +170,7 @@ class LauncherRepository(context: Context) {
         activeJob?.cancel()
         activeJob = null
         runCatching { context.unregisterReceiver(batteryReceiver) }
+        claude.stopObserving()
         if (stepListening) {
             sensorManager?.unregisterListener(stepListener)
             stepListening = false
@@ -193,6 +202,21 @@ class LauncherRepository(context: Context) {
         _state.update { it.copy(weather = weather.cachedOffMain(nowMillis)) }
         val fresh = withContext(Dispatchers.IO) { weather.refresh(nowMillis) }
         _state.update { it.copy(weather = fresh) }
+    }
+
+    /**
+     * One reader, so queries never overlap: read, then wait for the provider's change notice or
+     * for the fallback period, whichever comes first. The observer is retried on every round
+     * because the companion may be installed (or its permission granted) later.
+     */
+    private suspend fun followClaude() {
+        while (true) {
+            if (!claude.observing) claude.observe { claudeChanged.trySend(Unit) }
+            val read = withContext(Dispatchers.IO) { claude.read() }
+            val at = Instant.now()
+            _state.update { it.withClaude(read, at) }
+            withTimeoutOrNull(CLAUDE_REFRESH_MILLIS) { claudeChanged.receive() }
+        }
     }
 
     private suspend fun WeatherSource.cachedOffMain(now: Long): Weather? = withContext(Dispatchers.IO) { cached(now) }
@@ -260,6 +284,9 @@ class LauncherRepository(context: Context) {
     companion object {
         /** How often the slow sources are re-read while the home stays on screen. */
         const val SLOW_REFRESH_MILLIS = 5 * 60_000L
+
+        /** How often the Claude sessions are re-read when the companion's provider sends no change notice. */
+        const val CLAUDE_REFRESH_MILLIS = 60_000L
 
         /** Longest the sources wait for the first frame before starting anyway. */
         private const val FIRST_FRAME_WAIT_MILLIS = 3_000L

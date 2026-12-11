@@ -158,8 +158,8 @@ class SwitcherScreenshotTest {
         // Browsing away from the style in use.
         shot("browse-first", currentKey = "dial", focus = "tarjetas")
         shot("browse-middle", currentKey = "tarjetas", focus = "dial")
-        shot("browse-last", currentKey = "tarjetas", focus = "atlas")
-        shot("browse-last-with-permissions-below", currentKey = "tarjetas", focus = "atlas", permissions = Permissions())
+        shot("browse-last", currentKey = "tarjetas", focus = "companero")
+        shot("browse-last-with-permissions-below", currentKey = "tarjetas", focus = "companero", permissions = Permissions())
         shot("permissions-page", currentKey = "tarjetas", focus = "permissions", permissions = Permissions(calendar = true, activity = false))
         // A bezel click part-way: leaving a page, the midpoint, arriving.
         shot("turn-a-leaving", currentKey = "tarjetas", frozenPosition = 1.25f)
