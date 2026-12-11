@@ -18,6 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -28,6 +32,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -135,13 +140,33 @@ fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit): Modifier = compo
 
 private val TargetShape = RoundedCornerShape(8.dp)
 
-/** A touch target at least 48 dp tall. [primary] is the amber one; a screen has at most one. */
+/**
+ * Fades what scrolls into the top and bottom [height] of the viewport to black. Those are the
+ * narrow ends of a round screen: a line passing through them would be cut by the rim, so it
+ * dims away before it gets there. It also tells that there is more to scroll to.
+ */
+fun Modifier.edgeFade(height: Dp): Modifier = drawWithContent {
+    drawContent()
+    val h = height.toPx()
+    drawRect(Brush.verticalGradient(listOf(Ink.Black, Color.Transparent), 0f, h), size = Size(size.width, h))
+    drawRect(
+        Brush.verticalGradient(listOf(Color.Transparent, Ink.Black), size.height - h, size.height),
+        topLeft = Offset(0f, size.height - h),
+        size = Size(size.width, h),
+    )
+}
+
+/**
+ * A touch target at least 48 dp tall (90 px on the watch). [primary] is the amber one; a screen
+ * has at most one. [tight] is for two targets side by side, where the label needs the width.
+ */
 @Composable
 fun Target(
     text: String,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
     enabled: Boolean = true,
+    tight: Boolean = false,
     onClick: () -> Unit,
 ) {
     Box(
@@ -151,12 +176,12 @@ fun Target(
             .clip(TargetShape)
             .then(if (primary) Modifier.background(Ink.Amber) else Modifier.border(1.dp, Ink.Rule, TargetShape))
             .tap(enabled, onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = if (tight) 3.dp else 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Mono(
             text = text,
-            size = 13.sp,
+            size = if (tight) 12.sp else 13.sp,
             color = if (primary) Ink.AmberInk else Ink.Chalk,
             bold = primary,
             align = TextAlign.Center,

@@ -171,4 +171,25 @@ class ModelParsingTest {
         assertEquals("s1", prompt.getString("sessionId"))
         assertEquals("di \"hola\"\ny sigue", prompt.getString("text"))
     }
+
+    private fun pendingOf(fields: String): Pending? =
+        parseState("""{"seq":1,"sessions":[{"id":"s","status":"waiting","pending":{"id":"0123456789ab",$fields}}]}""")
+            .sessions.single().pending
+
+    @Test
+    fun `pending complete is read as sent`() {
+        assertEquals(
+            Pending("0123456789ab", "Edit", "~/src/Main.kt", 5, 65, complete = true),
+            pendingOf(""""tool":"Edit","summary":"~/src/Main.kt","createdAt":5,"expiresAt":65,"complete":true"""),
+        )
+        assertEquals(false, pendingOf(""""tool":"Bash","summary":"npm test…","complete":false""")!!.complete)
+    }
+
+    @Test
+    fun `a missing or odd complete field means not complete`() {
+        assertEquals(false, pendingOf(""""tool":"Bash","summary":"npm test"""")!!.complete)
+        assertEquals(false, pendingOf(""""tool":"Bash","summary":"npm test","complete":null""")!!.complete)
+        assertEquals(false, pendingOf(""""tool":"Bash","summary":"npm test","complete":"true"""")!!.complete)
+        assertEquals(false, pendingOf(""""tool":"Bash","summary":"npm test","complete":1""")!!.complete)
+    }
 }

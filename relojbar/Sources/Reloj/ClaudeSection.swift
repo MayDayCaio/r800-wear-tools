@@ -62,10 +62,18 @@ private struct SessionRow: View {
                     .font(.caption.monospaced()).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 13)
                 HStack(spacing: 8) {
-                    Button("Permitir") { Task { await model.answer(p, allow: true) } }
+                    // Same rule as the watch: allow only what this line shows whole.
+                    if p.canAllowFromSummary {
+                        Button("Permitir") { Task { await model.answer(p, allow: true) } }
+                    }
                     Button("Denegar") { Task { await model.answer(p, allow: false) } }
                 }
                 .buttonStyle(.bordered).controlSize(.small).padding(.leading, 13)
+                if !p.canAllowFromSummary {
+                    Text("Aquí no se ve entero. Para permitirlo, revísalo en Claude Code.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 13)
+                }
             }
         }
         .accessibilityElement(children: .contain)

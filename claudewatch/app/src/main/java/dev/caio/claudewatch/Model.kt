@@ -16,13 +16,18 @@ enum class Status(val wire: String) {
     }
 }
 
-/** A permission request the bridge is holding. Times are Unix seconds on the Mac's clock. */
+/**
+ * A permission request the bridge is holding. Times are Unix seconds on the Mac's clock.
+ * [complete] is the bridge's word that [summary] is the whole command or path, with nothing
+ * cut; when the field does not come, it is not.
+ */
 data class Pending(
     val id: String,
     val tool: String,
     val summary: String,
     val createdAt: Long,
     val expiresAt: Long,
+    val complete: Boolean = false,
 )
 
 data class Session(
@@ -38,7 +43,7 @@ data class Session(
 
 data class BridgeState(val seq: Long, val serverTime: Long, val sessions: List<Session>)
 
-/** Where the bridge is and how to authenticate; provisioned by Reloj on the Mac. */
+/** Where the bridge is and the hex key that signs requests to it; provisioned by Reloj on the Mac. */
 data class BridgeConfig(val hosts: List<String>, val port: Int, val token: String)
 
 class BridgeParseException(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -87,6 +92,8 @@ private fun parsePending(o: JSONObject): Pending? {
         summary = o.text("summary"),
         createdAt = o.optLong("createdAt", 0L),
         expiresAt = o.optLong("expiresAt", 0L),
+        // Only a JSON true counts: allowing depends on it.
+        complete = o.opt("complete") == true,
     )
 }
 

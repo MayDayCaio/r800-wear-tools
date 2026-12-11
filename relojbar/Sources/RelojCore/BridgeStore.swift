@@ -41,6 +41,7 @@ public struct BridgeStore {
         let id: String
         let tool: String
         let summary: String
+        let complete: Bool
         let createdAt: Date
         let expiresAt: Date
     }
@@ -62,15 +63,27 @@ public struct BridgeStore {
 
     private let now: @Sendable () -> Date
     private let limits: Limits
+    private let home: String
+    private let newID: @Sendable () -> String
     private var sessions: [String: Session] = [:]
     private var lastAPIActivity: Date?
-    private var nextPending = 1
     private var order = 0
     public private(set) var seq = 0
 
-    public init(limits: Limits = Limits(), now: @escaping @Sendable () -> Date = { Date() }) {
+    /// `home` is the folder written as `~` in summaries. `newID` makes permission ids; the
+    /// default is random, so an answer can never land on a request from an earlier bridge run.
+    public init(limits: Limits = Limits(), now: @escaping @Sendable () -> Date = { Date() },
+                home: String = NSHomeDirectory(), newID: @escaping @Sendable () -> String = BridgeStore.randomID) {
         self.limits = limits
         self.now = now
+        self.home = home
+        self.newID = newID
+    }
+
+    /// 12 random lowercase hex characters, from the system's secure generator.
+    public static func randomID() -> String {
+        var g = SystemRandomNumberGenerator()
+        return BridgeSignature.hex((0..<6).map { _ in UInt8.random(in: .min ... .max, using: &g) })
     }
 
     // MARK: watch presence
@@ -128,14 +141,16 @@ public struct BridgeStore {
                 return HookResult(outcome: .respond)
             }
             let released = release(e.sessionID)
-            let id = "p\(nextPending)"
-            nextPending += 1
+            var id = newID()
+            while session(ofPending: id) != nil { id = newID() }
             let t = now()
             let tool = e.toolName ?? "?"
             let expires = t.addingTimeInterval(limits.permissionTimeout)
+            // Held even when the summary is cut: the watch can still deny it.
+            let summary = Self.summary(for: e, home: home)
             update(e) { s in
                 s.status = .waiting
-                s.pending = Pending(id: id, tool: Self.clip(tool, 60), summary: Self.summary(for: e),
+                s.pending = Pending(id: id, tool: Self.clip(tool, 60), summary: summary.text, complete: summary.complete,
                                     createdAt: t, expiresAt: expires)
             }
             return HookResult(outcome: .hold(id: id), released: released)
@@ -179,13 +194,11 @@ public struct BridgeStore {
     // MARK: permissions
 
     /// The hook response body for the answer, or nil when the request is unknown or expired.
+    /// A late answer changes nothing: the caller sweeps with `expirePermissions()` and releases
+    /// the hooks it returns.
     public mutating func answerPermission(id: String, behavior: PermissionBehavior,
                                           denyMessage: String = BridgeStore.watchDenyMessage) -> Data? {
-        guard let sid = session(ofPending: id), let p = sessions[sid]?.pending else { return nil }
-        guard now() < p.expiresAt else {
-            _ = expirePermissions()
-            return nil
-        }
+        guard let sid = session(ofPending: id), let p = sessions[sid]?.pending, now() < p.expiresAt else { return nil }
         touch(sid) { $0.pending = nil; $0.status = .working }
         switch behavior {
         case .allow:
@@ -258,7 +271,8 @@ public struct BridgeStore {
                 activity: s.activity, lastMessage: s.lastMessage, updatedAt: Self.seconds(s.updatedAt),
                 pending: s.pending.map {
                     PendingPermission(id: $0.id, tool: $0.tool, summary: $0.summary,
-                                      createdAt: Self.seconds($0.createdAt), expiresAt: Self.seconds($0.expiresAt))
+                                      createdAt: Self.seconds($0.createdAt), expiresAt: Self.seconds($0.expiresAt),
+                                      complete: $0.complete)
                 })
         })
     }
@@ -340,15 +354,65 @@ public struct BridgeStore {
         return clip(name.isEmpty ? tool : name, 40)
     }
 
-    static func summary(for e: HookEvent) -> String {
-        let tool = e.toolName ?? "?"
-        var text = ""
-        switch tool {
-        case "Bash": text = oneLine(e.command ?? "")
-        case "Write", "Edit", "MultiEdit", "NotebookEdit": text = e.filePath.map { project(of: $0) } ?? ""
-        default: break
+    static let summaryLimit = 120
+
+    /// At most `max` characters, keeping the end; a cut text starts with an ellipsis.
+    static func clipLeft(_ s: String, _ max: Int) -> String {
+        s.count <= max ? s : "…" + String(s.suffix(max - 1))
+    }
+
+    /// `text` as one line that can be shown as it is. `exact` is false when showing it changed
+    /// it: line breaks, tabs and other odd spacing become one space, and characters that draw
+    /// nothing or reorder the text around them (controls, zero-width, bidi marks) are dropped.
+    static func shown(_ text: String) -> (text: String, exact: Bool) {
+        func hidden(_ u: Unicode.Scalar) -> Bool {
+            switch u.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator, .surrogate, .privateUse, .unassigned: true
+            default: false
+            }
         }
-        return clip(text.isEmpty ? oneLine(tool) : text, 120)
+        let plain = text.unicodeScalars.allSatisfy { $0 == " " || !($0.properties.isWhitespace || hidden($0)) }
+        if plain { return (text, true) }
+        var visible = String.UnicodeScalarView()
+        for u in text.unicodeScalars where !hidden(u) || u.properties.isWhitespace {
+            visible.append(u.properties.isWhitespace ? " " : u)
+        }
+        return (oneLine(String(visible)), false)
+    }
+
+    /// `path` with the home folder written as `~`. `exact` is false for a path that already
+    /// starts with `~`: on screen it could not be told from one under the home folder.
+    static func tilde(_ path: String, home: String) -> (text: String, exact: Bool) {
+        var h = home
+        while h.count > 1, h.hasSuffix("/") { h.removeLast() }
+        if h.count > 1 {
+            if path == h { return ("~", true) }
+            if path.hasPrefix(h + "/") { return ("~" + path.dropFirst(h.count), true) }
+        }
+        return (path, !path.hasPrefix("~"))
+    }
+
+    /// One line for a small screen, and whether it shows everything that is being asked.
+    /// Bash: the command, cut at the right. File tools: the path with `~` for the home folder,
+    /// cut at the left, since the end of a path is what identifies it. Others: the tool name.
+    static func summary(for e: HookEvent, home: String = NSHomeDirectory()) -> (text: String, complete: Bool) {
+        let tool = e.toolName ?? "?"
+        switch tool {
+        case "Bash":
+            let s = shown((e.command ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+            guard !s.text.isEmpty else { break }
+            return (clip(s.text, summaryLimit), s.exact && s.text.count <= summaryLimit)
+        case "Write", "Edit", "MultiEdit", "NotebookEdit":
+            guard let path = e.filePath, !path.isEmpty else { break }
+            let t = tilde(path, home: home)
+            let s = shown(t.text)
+            guard !s.text.isEmpty else { break }
+            return (clipLeft(s.text, summaryLimit), t.exact && s.exact && s.text.count <= summaryLimit)
+        default:
+            break
+        }
+        let name = oneLine(tool)
+        return (clip(name.isEmpty ? "?" : name, summaryLimit), false)
     }
 
     static func isPlainID(_ s: String) -> Bool {

@@ -12,7 +12,7 @@ public enum RootShell {
     // in a root-only folder, so both apps and the watch's boot worker share it.
     // Port 23 is dropped on every interface but loopback (Wi-Fi and the Tailscale tun),
     // except from the IPv4 addresses in DIR/trusted. One line each: they are typed into telnet.
-    // No single quotes: adbShellArgument wraps the line in them. lockCommand and unlockCommand
+    // No single quotes: adbShellScript wraps the line in them. lockCommand and unlockCommand
     // must stay the same text as the watch app's LOCK and UNLOCK; the tests of both apps pin it.
     public static let dir = "/data/misc/reloj"
     static let rule = "INPUT ! -i lo -p tcp --dport 23 -j DROP"
@@ -56,6 +56,7 @@ public enum RootShell {
             + "if [ \"$(cat \(dir)/locked 2>/dev/null)\" = 1 ]; then \(applyRules); fi; true")
     }
 
+    /// Carries the token: send it with `adbShellInput`, never as an argument.
     /// Writes the bridge's address list and token to `DIR/bridge.json` (root, 0600), where the
     /// watch app reads it through its local root shell. The file appears whole or not at all.
     /// nil unless every value is exactly what it should be: they all go into a shell line.
@@ -81,15 +82,31 @@ public enum RootShell {
         "echo __B\"\"EGIN__; \(command); echo __E\"\"ND__$?"
     }
 
-    /// Single argument for `adb shell` that pipes the payload into telnetd.
+    /// Where the watch's unprivileged shell may make a fifo.
+    static let fifoDir = "/data/local/tmp"
+
+    /// One line for the watch's unprivileged shell that pipes the payload into telnetd.
     /// telnetd drops the session if nc sees EOF on stdin before the shell answers, so stdin
     /// stays open through a fifo until nc exits (telnetd closes after `exit`).
-    public static func adbShellArgument(for command: String) -> String {
+    static func adbShellScript(for command: String, fifoDir: String = fifoDir) -> String {
         let quoted = payload(for: command).replacingOccurrences(of: "'", with: "'\\''")
-        return "f=/data/local/tmp/.reloj.$$; rm -f $f; mkfifo $f; "
+        return "f=\(fifoDir)/.reloj.$$; rm -f $f; mkfifo $f; "
             + "toybox nc -w 12 127.0.0.1 23 < $f & p=$!; "
             + "{ printf '%s\\nexit\\n' '\(quoted)'; while kill -0 $p 2>/dev/null; do sleep 0.2; done; } > $f; "
             + "rm -f $f"
+    }
+
+    /// Single argument for `adb shell`. Arguments show in `ps` on this Mac, so a command that
+    /// carries a secret goes through `adbShellInput` instead.
+    public static func adbShellArgument(for command: String) -> String {
+        adbShellScript(for: command)
+    }
+
+    /// The same script as standard input for `adb shell` run with no command: the watch's shell
+    /// reads it line by line, and nothing of it is on a command line of this Mac. The closing
+    /// `exit` ends the shell even if the end of input does not reach the watch.
+    public static func adbShellInput(for command: String) -> Data {
+        Data((adbShellScript(for: command) + "\nexit\n").utf8)
     }
 
     public static func parse(_ data: Data) -> RootResult? {

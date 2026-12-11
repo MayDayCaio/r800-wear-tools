@@ -36,7 +36,10 @@ public struct AdbClient: Sendable {
         return AdbClient(path: found ?? "adb")
     }
 
-    public static func runProcess(_ executable: String, _ args: [String], timeout: TimeInterval) async -> ProcessResult {
+    /// Runs a process to its end or to `timeout`. `stdin`, when given, is written to its
+    /// standard input, which is then closed; otherwise the process reads from `/dev/null`.
+    public static func runProcess(_ executable: String, _ args: [String], stdin: Data? = nil,
+                                  timeout: TimeInterval) async -> ProcessResult {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let p = Process()
@@ -50,10 +53,20 @@ public struct AdbClient: Sendable {
                 let out = Pipe(), err = Pipe()
                 p.standardOutput = out
                 p.standardError = err
-                p.standardInput = FileHandle.nullDevice
+                let input = stdin.map { _ in Pipe() }
+                p.standardInput = input ?? FileHandle.nullDevice
                 do { try p.run() } catch {
                     cont.resume(returning: ProcessResult(stdout: Data(), stderr: Data("\(error)".utf8), status: -1, timedOut: false))
                     return
+                }
+                if let input, let stdin {
+                    let writer = input.fileHandleForWriting
+                    // A process that exits without reading must cost an error here, not a SIGPIPE.
+                    _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+                    DispatchQueue.global().async {
+                        try? writer.write(contentsOf: stdin)
+                        try? writer.close()
+                    }
                 }
                 let timedOut = DataBox()
                 let box = ProcBox(p)
@@ -75,8 +88,8 @@ public struct AdbClient: Sendable {
         }
     }
 
-    public func run(_ args: [String], timeout: TimeInterval = 15) async -> ProcessResult {
-        await Self.runProcess(path, args, timeout: timeout)
+    public func run(_ args: [String], stdin: Data? = nil, timeout: TimeInterval = 15) async -> ProcessResult {
+        await Self.runProcess(path, args, stdin: stdin, timeout: timeout)
     }
 
     public func shell(_ serial: String, _ command: String, timeout: TimeInterval = 15) async -> ProcessResult {
@@ -84,8 +97,13 @@ public struct AdbClient: Sendable {
     }
 
     /// Runs a command as root through the watch's local telnetd. Nil if no markers came back.
-    public func root(_ serial: String, _ command: String, timeout: TimeInterval = 20) async -> RootResult? {
-        let r = await run(["-s", serial, "shell", RootShell.adbShellArgument(for: command)], timeout: timeout)
+    /// A `secret` command never appears in adb's arguments, where any user of this Mac could
+    /// read it with `ps`: `adb shell` is started with no command and reads the script from its
+    /// standard input.
+    public func root(_ serial: String, _ command: String, secret: Bool = false, timeout: TimeInterval = 20) async -> RootResult? {
+        let r = secret
+            ? await run(["-s", serial, "shell"], stdin: RootShell.adbShellInput(for: command), timeout: timeout)
+            : await run(["-s", serial, "shell", RootShell.adbShellArgument(for: command)], timeout: timeout)
         return RootShell.parse(r.stdout)
     }
 }

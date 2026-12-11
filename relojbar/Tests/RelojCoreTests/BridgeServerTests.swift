@@ -40,11 +40,15 @@ struct TestBridge: Sendable {
     let port: UInt16
     let runner = RecordingRunner()
     let session: URLSession
+    /// The bridge's clock, when the test moves it by hand. The client signs with the same one.
+    let clock: TestClock?
 
-    init(permissionTimeout: TimeInterval = 60, requestTimeout: TimeInterval = 15) async throws {
+    init(permissionTimeout: TimeInterval = 60, requestTimeout: TimeInterval = 15, clock: TestClock? = nil) async throws {
         var o = BridgeServer.Options(port: 0, token: Self.token)
         o.limits.permissionTimeout = permissionTimeout
         o.requestTimeout = requestTimeout
+        if let clock { o.now = { clock.now } }
+        self.clock = clock
         server = BridgeServer(options: o, runner: runner)
         port = try await server.start()
         let c = URLSessionConfiguration.ephemeral
@@ -61,13 +65,29 @@ struct TestBridge: Sendable {
         var state: BridgeState? { try? JSONDecoder().decode(BridgeState.self, from: body) }
     }
 
+    static func newNonce() -> String {
+        (0..<16).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max)) }.joined()
+    }
+
+    /// The three headers of a signed request (protocol v2). `time` defaults to the bridge's clock.
+    func signature(_ method: String, _ target: String, body: Data? = nil, token: String = TestBridge.token,
+                   time: Int? = nil, nonce: String = TestBridge.newNonce()) -> [String: String] {
+        let t = String(time ?? Int((clock?.now ?? Date()).timeIntervalSince1970))
+        let sig = BridgeSignature.sign(token: token, method: method, target: target, time: t, nonce: nonce, body: body ?? Data())
+        return ["X-Reloj-Time": t, "X-Reloj-Nonce": nonce, "X-Reloj-Sig": sig ?? String(repeating: "0", count: 64)]
+    }
+
+    /// One request. Signed with `token` unless it is nil; `headers` are set last, so they can
+    /// replace or (with an empty value) spoil a signature header.
     func send(_ method: String, _ path: String, token: String? = TestBridge.token, body: Data? = nil,
               headers: [String: String] = [:], port: UInt16? = nil) async throws -> Reply {
         var r = URLRequest(url: URL(string: "http://127.0.0.1:\(port ?? self.port)\(path)")!)
         r.httpMethod = method
         r.httpBody = body
         if body != nil { r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-        if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let token {
+            for (k, v) in signature(method, path, body: body, token: token) { r.setValue(v, forHTTPHeaderField: k) }
+        }
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         let (data, response) = try await session.data(for: r)
         let http = response as! HTTPURLResponse
@@ -184,7 +204,7 @@ struct TestBridge: Sendable {
 
     // MARK: auth
 
-    @Test func theApiNeedsTheToken() async throws {
+    @Test func theApiNeedsASignedRequest() async throws {
         let b = try await TestBridge()
         defer { b.server.stop() }
         for path in ["/api/state", "/api/events?since=0&wait=1", "/api/nothing"] {
@@ -200,11 +220,134 @@ struct TestBridge: Sendable {
         #expect(try await b.send("GET", "/api/state").status == 200)
     }
 
-    // Requests without the token do not make the bridge think a watch is there.
+    // The token itself no longer opens anything: it never travels.
+    @Test func aBearerTokenIsNotAccepted() async throws {
+        let b = try await TestBridge()
+        defer { b.server.stop() }
+        let r = try await b.send("GET", "/api/state", token: nil, headers: ["Authorization": "Bearer \(TestBridge.token)"])
+        #expect(r.status == 401)
+        #expect(r.body.isEmpty)
+    }
+
+    @Test func aRefusalCarriesTheServerTime() async throws {
+        let clock = TestClock()
+        let b = try await TestBridge(clock: clock)
+        defer { b.server.stop() }
+        let none = try await b.send("GET", "/api/state", token: nil)
+        #expect(none.status == 401)
+        #expect(none.headers["X-Reloj-Server-Time"] == "1797000000")
+        #expect(none.headers["Connection"]?.lowercased() == "close")
+        clock.advance(7)
+        let wrong = try await b.send("GET", "/api/state", token: String(repeating: "cd", count: 32))
+        #expect(wrong.status == 401)
+        #expect(wrong.headers["X-Reloj-Server-Time"] == "1797000007")
+        // Only refusals carry it.
+        #expect(try await b.send("GET", "/api/state").headers["X-Reloj-Server-Time"] == nil)
+        #expect(try await b.send("GET", "/nothing", token: nil).headers["X-Reloj-Server-Time"] == nil)
+    }
+
+    // A client whose clock is off learns the bridge's time from the refusal and retries once.
+    @Test func aClientWithAWrongClockCanCorrectItselfFromTheRefusal() async throws {
+        let clock = TestClock()
+        let b = try await TestBridge(clock: clock)
+        defer { b.server.stop() }
+        for skew in [-91, 91, 5000] {
+            let mine = 1_797_000_000 + skew
+            let first = try await b.send("GET", "/api/state", token: nil, headers: b.signature("GET", "/api/state", time: mine))
+            #expect(first.status == 401, "\(skew)")
+            #expect(first.body.isEmpty)
+            let server = try #require(first.headers["X-Reloj-Server-Time"].flatMap { Int($0) })
+            let offset = server - mine
+            let retry = try await b.send("GET", "/api/state", token: nil,
+                                         headers: b.signature("GET", "/api/state", time: mine + offset))
+            #expect(retry.status == 200, "\(skew)")
+        }
+        for skew in [-90, 90] {
+            let r = try await b.send("GET", "/api/state", token: nil,
+                                     headers: b.signature("GET", "/api/state", time: 1_797_000_000 + skew))
+            #expect(r.status == 200, "\(skew)")
+        }
+    }
+
+    @Test func aReplayedRequestIsRefused() async throws {
+        let clock = TestClock()
+        let b = try await TestBridge(clock: clock)
+        defer { b.server.stop() }
+        let headers = b.signature("GET", "/api/state")
+        #expect(try await b.send("GET", "/api/state", token: nil, headers: headers).status == 200)
+        let replay = try await b.send("GET", "/api/state", token: nil, headers: headers)
+        #expect(replay.status == 401)
+        #expect(replay.headers["X-Reloj-Server-Time"] == "1797000000")
+        clock.advance(60)
+        #expect(try await b.send("GET", "/api/state", token: nil, headers: headers).status == 401)
+        // The same nonce, freshly signed, is still a replay inside 200 s.
+        let nonce = try #require(headers["X-Reloj-Nonce"])
+        #expect(try await b.send("GET", "/api/state", token: nil,
+                                 headers: b.signature("GET", "/api/state", nonce: nonce)).status == 401)
+        clock.advance(141)
+        #expect(try await b.send("GET", "/api/state", token: nil,
+                                 headers: b.signature("GET", "/api/state", nonce: nonce)).status == 200)
+    }
+
+    // The signature covers the target as sent and the body: neither can be swapped.
+    @Test func aSignatureIsOnlyGoodForItsOwnRequest() async throws {
+        let b = try await TestBridge()
+        defer { b.server.stop() }
+        _ = try await b.hook("SessionStart")
+        let forState = b.signature("GET", "/api/state")
+        #expect(try await b.send("GET", "/api/events?wait=0", token: nil, headers: forState).status == 401)
+        #expect(try await b.send("POST", "/api/state", token: nil, headers: forState).status == 401)
+        let deny = Data(#"{"id":"aaaaaaaaaaaa","behavior":"deny"}"#.utf8), allow = Data(#"{"id":"aaaaaaaaaaaa","behavior":"allow"}"#.utf8)
+        let forDeny = b.signature("POST", "/api/permission", body: deny)
+        #expect(try await b.send("POST", "/api/permission", token: nil, body: allow, headers: forDeny).status == 401)
+        // Signed for exactly this query, it goes through.
+        let query = "/api/events?since=0&wait=20"
+        #expect(try await b.send("GET", query, token: nil, headers: b.signature("GET", query)).status == 200)
+        #expect(try await b.send("GET", "/api/events?wait=20&since=0", token: nil, headers: b.signature("GET", query)).status == 401)
+    }
+
+    @Test func malformedSignatureHeadersAreRefused() async throws {
+        let b = try await TestBridge()
+        defer { b.server.stop() }
+        let good = b.signature("GET", "/api/state")
+        for (name, value) in [("X-Reloj-Time", "now"), ("X-Reloj-Time", "-5"), ("X-Reloj-Nonce", "abc"),
+                              ("X-Reloj-Nonce", good["X-Reloj-Nonce"]!.uppercased()), ("X-Reloj-Sig", "abc"),
+                              ("X-Reloj-Sig", good["X-Reloj-Sig"]!.uppercased())] {
+            var h = b.signature("GET", "/api/state")
+            h[name] = value
+            let r = try await b.send("GET", "/api/state", token: nil, headers: h)
+            #expect(r.status == 401, "\(name): \(value)")
+            #expect(r.headers["X-Reloj-Server-Time"] != nil)
+        }
+        for missing in ["X-Reloj-Time", "X-Reloj-Nonce", "X-Reloj-Sig"] {
+            var h = b.signature("GET", "/api/state")
+            h[missing] = nil
+            #expect(try await b.send("GET", "/api/state", token: nil, headers: h).status == 401, "\(missing)")
+        }
+    }
+
+    // What a watch really sends, byte for byte, with the lowercase header names OkHttp-style clients use.
+    @Test func aRawSignedRequestIsServed() async throws {
+        let b = try await TestBridge()
+        defer { b.server.stop() }
+        let time = String(Int(Date().timeIntervalSince1970)), nonce = TestBridge.newNonce()
+        let sig = try #require(BridgeSignature.sign(token: TestBridge.token, method: "GET", target: "/api/events?wait=0",
+                                                    time: time, nonce: nonce))
+        let answer = try await b.raw([Data(("GET /api/events?wait=0 HTTP/1.1\r\nhost: 127.0.0.1\r\nx-reloj-time: \(time)\r\n"
+            + "x-reloj-nonce: \(nonce)\r\nx-reloj-sig: \(sig)\r\n\r\n").utf8)])
+        #expect(answer.hasPrefix("HTTP/1.1 200 OK\r\n"))
+        #expect(answer.contains(#""seq":0"#))
+        let none = try await b.raw([Data("GET /api/state HTTP/1.1\r\n\r\n".utf8)])
+        #expect(none.hasPrefix("HTTP/1.1 401 Unauthorized\r\nX-Reloj-Server-Time: "))
+        #expect(none.hasSuffix("\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))
+    }
+
+    // Requests that are not signed do not make the bridge think a watch is there.
     @Test func unauthorisedRequestsDoNotCountAsAWatch() async throws {
         let b = try await TestBridge()
         defer { b.server.stop() }
-        _ = try await b.send("GET", "/api/state", token: "wrong")
+        _ = try await b.send("GET", "/api/events?wait=0", token: String(repeating: "cd", count: 32))
+        _ = try await b.send("GET", "/api/events?wait=0", token: nil)
         let r = try await b.permissionHook()
         #expect(r.status == 200)
         #expect(r.body.isEmpty)
@@ -241,6 +384,16 @@ struct TestBridge: Sendable {
         #expect(try await b.send("GET", "/hooks", token: nil).status == 404)
         #expect(try await b.send("GET", "/api/nothing").status == 404)
         #expect(try await b.send("POST", "/api/state", body: Data("{}".utf8)).status == 405)
+        #expect(try await b.send("POST", "/api/events?wait=0").status == 405)
+        #expect(try await b.send("GET", "/api/permission").status == 405)
+        #expect(try await b.send("GET", "/api/prompt").status == 405)
+    }
+
+    @Test func chunkedBodiesAreABadRequest() async throws {
+        let b = try await TestBridge()
+        defer { b.server.stop() }
+        let answer = try await b.raw([Data("POST /hook HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n".utf8)])
+        #expect(answer.hasPrefix("HTTP/1.1 400 Bad Request\r\n"))
     }
 
     // MARK: permissions
@@ -266,7 +419,10 @@ struct TestBridge: Sendable {
         #expect(waiting.sessions[0].status == .waiting)
         #expect(p.tool == "Bash")
         #expect(p.summary == "npm test")
+        #expect(p.complete)
         #expect(p.expiresAt - p.createdAt == 60)
+        #expect(p.id.count == 12)
+        #expect(p.id.allSatisfy { "0123456789abcdef".contains($0) })
 
         let answer = try await b.send("POST", "/api/permission", body: Data(#"{"id":"\#(p.id)","behavior":"\#(behavior)"}"#.utf8))
         #expect(answer.status == 200)
@@ -304,6 +460,91 @@ struct TestBridge: Sendable {
         #expect(took >= 0.9 && took < 5)
         #expect(try await b.state().sessions[0].pending == nil)
         #expect(try await b.send("POST", "/api/permission", body: Data(#"{"id":"\#(id)","behavior":"allow"}"#.utf8)).status == 404)
+    }
+
+    // The answer arrives when the time is up but before the bridge's own sweep: it is refused,
+    // nothing is allowed, and the hook is not left hanging.
+    @Test func aLateAnswerIsNotFoundAndTheHeldHookIsReleasedEmpty() async throws {
+        for behavior in ["allow", "deny"] {
+            let clock = TestClock()
+            let b = try await TestBridge(clock: clock)
+            defer { b.server.stop() }
+            try await b.listen()
+            let start = Date()
+            async let held = b.permissionHook()
+            let waiting = try await b.waitFor("a pending request") { $0.sessions.first?.pending != nil }
+            let id = try #require(waiting.sessions[0].pending?.id)
+            // Only the bridge's clock moves: its own timer is still a minute away.
+            clock.advance(60)
+            let late = try await b.send("POST", "/api/permission", body: Data(#"{"id":"\#(id)","behavior":"\#(behavior)"}"#.utf8))
+            #expect(late.status == 404, "\(behavior)")
+            let hook = try await held
+            #expect(hook.status == 200)
+            #expect(hook.body.isEmpty, "\(behavior)")
+            #expect(Date().timeIntervalSince(start) < 10)
+            let after = try await b.state()
+            #expect(after.sessions[0].pending == nil)
+            // The dialog on the Mac is still open: the bridge decided nothing.
+            #expect(after.sessions[0].status == .waiting)
+            #expect(try await b.send("POST", "/api/permission", body: Data(#"{"id":"\#(id)","behavior":"allow"}"#.utf8)).status == 404)
+        }
+    }
+
+    // A request the summary cannot show whole is still held, so the watch can deny it.
+    @Test func aRequestThatDoesNotFitIsHeldAndCanBeDenied() async throws {
+        let b = try await TestBridge()
+        defer { b.server.stop() }
+        try await b.listen()
+        let command = "rm -rf " + String(repeating: "x", count: 300)
+        async let held = b.permissionHook(command)
+        let waiting = try await b.waitFor("a pending request") { $0.sessions.first?.pending != nil }
+        let p = try #require(waiting.sessions[0].pending)
+        #expect(p.summary == String(command.prefix(119)) + "…")
+        #expect(p.complete == false)
+        #expect(p.canAllowFromSummary == false)
+        #expect(waiting.sessions[0].status == .waiting)
+        #expect(try await b.send("POST", "/api/permission", body: Data(#"{"id":"\#(p.id)","behavior":"deny"}"#.utf8)).status == 200)
+        #expect(try await held.text == TestBridge.deny)
+    }
+
+    @Test func aFilePermissionShowsItsPathFromTheHomeFolder() async throws {
+        let b = try await TestBridge()
+        defer { b.server.stop() }
+        try await b.listen()
+        let path = NSHomeDirectory() + "/code/sinsin/Sources/App/Login.swift"
+        async let held = b.hook("PermissionRequest", ["tool_name": "Edit", "tool_input": ["file_path": path]])
+        let waiting = try await b.waitFor("a pending request") { $0.sessions.first?.pending != nil }
+        let p = try #require(waiting.sessions[0].pending)
+        #expect(p.tool == "Edit")
+        #expect(p.summary == "~/code/sinsin/Sources/App/Login.swift")
+        #expect(p.complete)
+        // `complete` is a JSON boolean on the wire.
+        let raw = try JSONSerialization.jsonObject(with: try await b.send("GET", "/api/state").body) as? [String: Any]
+        let pending = ((raw?["sessions"] as? [[String: Any]])?.first?["pending"] as? [String: Any])
+        #expect(pending?["complete"] as? NSNumber === kCFBooleanTrue)
+        _ = try await b.send("POST", "/api/permission", body: Data(#"{"id":"\#(p.id)","behavior":"allow"}"#.utf8))
+        #expect(try await held.text == TestBridge.allow)
+    }
+
+    // An id from an earlier run of the bridge finds nothing in this one.
+    @Test func idsDoNotRepeatAcrossBridges() async throws {
+        var ids: [String] = []
+        for _ in 0..<2 {
+            let b = try await TestBridge()
+            defer { b.server.stop() }
+            try await b.listen()
+            let held = Task { try await b.permissionHook() }
+            let waiting = try await b.waitFor("a pending request") { $0.sessions.first?.pending != nil }
+            let id = try #require(waiting.sessions[0].pending?.id)
+            for old in ids + ["p1"] {
+                #expect(try await b.send("POST", "/api/permission", body: Data(#"{"id":"\#(old)","behavior":"allow"}"#.utf8)).status == 404)
+            }
+            #expect(try await b.state().sessions[0].pending?.id == id)
+            ids.append(id)
+            #expect(try await b.send("POST", "/api/permission", body: Data(#"{"id":"\#(id)","behavior":"deny"}"#.utf8)).status == 200)
+            #expect(try await held.value.text == TestBridge.deny)
+        }
+        #expect(ids[0] != ids[1])
     }
 
     @Test func aHookThatHangsUpCancelsItsRequest() async throws {

@@ -11,10 +11,20 @@ final class TestClock: @unchecked Sendable {
     func advance(_ s: TimeInterval) { lock.lock(); t += s; lock.unlock() }
 }
 
+/// Permission ids the tests can name: p1, p2, …
+final class TestIDs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0
+    func next() -> String { lock.lock(); defer { lock.unlock() }; n += 1; return "p\(n)" }
+}
+
 @Suite struct BridgeStoreTests {
     let clock = TestClock()
 
-    private func store() -> BridgeStore { BridgeStore(now: { [clock] in clock.now }) }
+    private func store() -> BridgeStore {
+        let ids = TestIDs()
+        return BridgeStore(now: { [clock] in clock.now }, home: "/Users/me", newID: { ids.next() })
+    }
 
     private func event(_ name: String, _ session: String = "s1", _ extra: [String: Any] = [:]) -> HookEvent {
         var o: [String: Any] = ["hook_event_name": name, "session_id": session, "cwd": "/Users/me/code/sinsin"]
@@ -312,23 +322,141 @@ final class TestClock: @unchecked Sendable {
         let x = s.state().sessions[0]
         #expect(x.status == .waiting)
         #expect(x.pending == PendingPermission(id: "p1", tool: "Bash", summary: "npm test",
-                                               createdAt: 1_797_000_010, expiresAt: 1_797_000_070))
+                                               createdAt: 1_797_000_010, expiresAt: 1_797_000_070, complete: true))
         #expect(s.nextExpiry == Date(timeIntervalSince1970: 1_797_000_070))
     }
 
-    @Test func summaries() {
-        var s = store()
-        func summary(_ tool: String, _ input: [String: Any]) -> String? {
-            s.noteAPIActivity()
-            _ = s.handle(event("PermissionRequest", "s1", ["tool_name": tool, "tool_input": input]))
-            return s.state().sessions[0].pending?.summary
+    // Ids are random, so an answer meant for a request of an earlier bridge run finds nothing.
+    @Test func permissionIdsAreTwelveRandomHexCharacters() {
+        var s = BridgeStore(now: { [clock] in clock.now })
+        s.noteAPIActivity()
+        var seen = Set<String>()
+        for i in 0..<50 {
+            guard case .hold(let id) = s.handle(bash("ls", "s\(i)")).outcome else { Issue.record("not held"); return }
+            #expect(id.count == 12)
+            #expect(id.allSatisfy { "0123456789abcdef".contains($0) })
+            #expect(s.state().sessions.contains { $0.pending?.id == id })
+            seen.insert(id)
         }
-        #expect(summary("Bash", ["command": "echo a\n  echo b"]) == "echo a echo b")
-        #expect(summary("Bash", ["command": String(repeating: "x", count: 500)])?.count == 120)
-        #expect(summary("Write", ["file_path": "/Users/me/x/Notes.md"]) == "Notes.md")
-        #expect(summary("Edit", ["file_path": "/Users/me/x/main.swift"]) == "main.swift")
-        #expect(summary("WebFetch", ["url": "https://example.com"]) == "WebFetch")
-        #expect(summary("Bash", [:]) == "Bash")
+        #expect(seen.count == 50)
+        #expect(s.answerPermission(id: "p1", behavior: .allow) == nil)
+    }
+
+    // The generator may repeat itself; two open requests never share an id.
+    @Test func anIdStillInUseIsNotGivenAgain() {
+        let ids = ["aaaaaaaaaaaa", "aaaaaaaaaaaa", "bbbbbbbbbbbb"]
+        let i = TestIDs()
+        var s = BridgeStore(now: { [clock] in clock.now }, newID: { ids[Int(i.next().dropFirst())! - 1] })
+        s.noteAPIActivity()
+        #expect(s.handle(bash("one", "s1")).outcome == .hold(id: "aaaaaaaaaaaa"))
+        #expect(s.handle(bash("two", "s2")).outcome == .hold(id: "bbbbbbbbbbbb"))
+    }
+
+    private func pending(_ tool: String, _ input: [String: Any]) -> PendingPermission? {
+        var s = store()
+        s.noteAPIActivity()
+        #expect(s.handle(event("PermissionRequest", "s1", ["tool_name": tool, "tool_input": input])).outcome == .hold(id: "p1"))
+        let x = s.state().sessions[0]
+        #expect(x.status == .waiting)
+        return x.pending
+    }
+
+    @Test func aBashSummaryIsTheCommandCutAtTheRight() {
+        let short = pending("Bash", ["command": "npm test"])
+        #expect(short?.summary == "npm test")
+        #expect(short?.complete == true)
+
+        let exact = String(repeating: "x", count: 120)
+        #expect(pending("Bash", ["command": exact])?.summary == exact)
+        #expect(pending("Bash", ["command": exact])?.complete == true)
+
+        let long = pending("Bash", ["command": "rm " + String(repeating: "x", count: 500)])
+        #expect(long?.summary == "rm " + String(repeating: "x", count: 116) + "…")
+        #expect(long?.summary.count == 120)
+        #expect(long?.complete == false)
+    }
+
+    // What the screen shows must be what runs: a command the summary had to reshape is not complete.
+    @Test func aBashCommandThatCannotBeShownAsItIsIsNotComplete() {
+        let lines = pending("Bash", ["command": "echo a\n  rm -rf b"])
+        #expect(lines?.summary == "echo a rm -rf b")
+        #expect(lines?.complete == false)
+        #expect(pending("Bash", ["command": "echo a\tb"])?.complete == false)
+        // Zero-width and bidi characters draw nothing or reorder what is drawn.
+        let hidden = pending("Bash", ["command": "echo a\u{200B}b \u{202E}dcba"])
+        #expect(hidden?.summary == "echo ab dcba")
+        #expect(hidden?.complete == false)
+        // Blank space around the command is not part of it; spaces inside are kept.
+        let padded = pending("Bash", ["command": "  git commit -m \"a  b\"\n"])
+        #expect(padded?.summary == "git commit -m \"a  b\"")
+        #expect(padded?.complete == true)
+        // No command at all: only the tool name, and nothing to review.
+        #expect(pending("Bash", [:])?.summary == "Bash")
+        #expect(pending("Bash", [:])?.complete == false)
+        #expect(pending("Bash", ["command": " \n"])?.complete == false)
+    }
+
+    @Test func aFileSummaryIsThePathWithTheHomeFolderAsATilde() {
+        for tool in ["Write", "Edit", "MultiEdit"] {
+            let p = pending(tool, ["file_path": "/Users/me/code/sinsin/Notes.md"])
+            #expect(p?.tool == tool)
+            #expect(p?.summary == "~/code/sinsin/Notes.md", "\(tool)")
+            #expect(p?.complete == true, "\(tool)")
+        }
+        let notebook = pending("NotebookEdit", ["notebook_path": "/Users/me/nb/a b.ipynb"])
+        #expect(notebook?.summary == "~/nb/a b.ipynb")
+        #expect(notebook?.complete == true)
+        #expect(pending("Write", ["file_path": "/Users/me"])?.summary == "~")
+        // Only the home folder itself becomes `~`, not a folder whose name starts like it.
+        #expect(pending("Write", ["file_path": "/Users/melon/x"])?.summary == "/Users/melon/x")
+        #expect(pending("Write", ["file_path": "/etc/hosts"])?.summary == "/etc/hosts")
+        #expect(pending("Write", ["file_path": "/etc/hosts"])?.complete == true)
+    }
+
+    @Test func aLongPathIsCutAtTheLeft() {
+        let tail = "/" + String(repeating: "d", count: 150) + "/main.swift"
+        let p = pending("Edit", ["file_path": "/Users/me" + tail])
+        #expect(p?.summary == "…" + String(("~" + tail).suffix(119)))
+        #expect(p?.summary.count == 120)
+        #expect(p?.summary.hasSuffix("/main.swift") == true)
+        #expect(p?.complete == false)
+        // 120 characters once the home folder is `~`: it fits whole.
+        let fits = "/Users/me/" + String(repeating: "e", count: 118)
+        #expect(pending("Edit", ["file_path": fits])?.summary == "~/" + String(repeating: "e", count: 118))
+        #expect(pending("Edit", ["file_path": fits])?.complete == true)
+    }
+
+    @Test func aPathThatCannotBeShownAsItIsIsNotComplete() {
+        #expect(pending("Write", ["file_path": "/tmp/a\nb"])?.summary == "/tmp/a b")
+        #expect(pending("Write", ["file_path": "/tmp/a\nb"])?.complete == false)
+        #expect(pending("Write", ["file_path": "/tmp/a\u{202E}b"])?.complete == false)
+        // A relative path that starts with `~` would read as one under the home folder.
+        #expect(pending("Write", ["file_path": "~/x"])?.summary == "~/x")
+        #expect(pending("Write", ["file_path": "~/x"])?.complete == false)
+        #expect(pending("Write", [:])?.summary == "Write")
+        #expect(pending("Write", [:])?.complete == false)
+    }
+
+    // Held all the same: the watch can still deny what it cannot show whole.
+    @Test func otherToolsShowTheirNameAndAreNeverComplete() {
+        let p = pending("WebFetch", ["url": "https://example.com"])
+        #expect(p?.summary == "WebFetch")
+        #expect(p?.complete == false)
+        let mcp = pending("mcp__" + String(repeating: "x", count: 200), [:])
+        #expect(mcp?.summary.count == 120)
+        #expect(mcp?.summary.hasSuffix("…") == true)
+        #expect(mcp?.tool.count == 60)
+    }
+
+    @Test func onlyAWholeSummaryOfAReviewableToolCanBeAllowedFromIt() {
+        func p(_ tool: String, _ complete: Bool) -> PendingPermission {
+            PendingPermission(id: "x", tool: tool, summary: "s", createdAt: 0, expiresAt: 1, complete: complete)
+        }
+        for tool in ["Bash", "Write", "Edit", "MultiEdit", "NotebookEdit"] {
+            #expect(p(tool, true).canAllowFromSummary)
+            #expect(!p(tool, false).canAllowFromSummary)
+        }
+        #expect(!p("WebFetch", true).canAllowFromSummary)
     }
 
     @Test func allowAnswersWithTheExactJSONAndResumesWork() {
@@ -389,13 +517,20 @@ final class TestClock: @unchecked Sendable {
         #expect(s.answerPermission(id: "p1", behavior: .allow) == nil)
     }
 
+    // A late answer finds nothing and changes nothing; the sweep that follows names the request,
+    // so its held hook is released.
     @Test func anExpiredRequestCannotBeAnsweredEvenBeforeTheSweep() {
         var s = store()
         s.noteAPIActivity()
         _ = s.handle(bash("npm test"))
-        clock.advance(61)
+        clock.advance(60)
+        let seq = s.seq
         #expect(s.answerPermission(id: "p1", behavior: .allow) == nil)
+        #expect(s.answerPermission(id: "p1", behavior: .deny) == nil)
+        #expect(s.seq == seq)
+        #expect(s.expirePermissions() == ["p1"])
         #expect(s.state().sessions[0].pending == nil)
+        #expect(s.state().sessions[0].status == .waiting)
     }
 
     @Test func aClosedHookConnectionCancelsThePending() {
@@ -496,7 +631,8 @@ final class TestClock: @unchecked Sendable {
         #expect(a["status"] as? String == "working")
         #expect(b["status"] as? String == "waiting")
         let p = b["pending"] as! [String: Any]
-        #expect(Set(p.keys) == ["id", "tool", "summary", "createdAt", "expiresAt"])
+        #expect(Set(p.keys) == ["id", "tool", "summary", "createdAt", "expiresAt", "complete"])
+        #expect(p["complete"] as? NSNumber === kCFBooleanTrue)
         #expect(p["expiresAt"] as? Int == 1_797_000_060)
     }
 

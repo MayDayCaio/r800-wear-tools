@@ -3,6 +3,8 @@ import Network
 
 struct HTTPRequest: Equatable, Sendable {
     var method: String
+    /// The request target exactly as sent: path plus `?query`. It is what a client signs.
+    var target: String
     var path: String
     var query: [String: String]
     /// Names in lower case.
@@ -100,17 +102,25 @@ struct HTTPRequestParser {
                 query[k] = kv.count > 1 ? (String(kv[1]).removingPercentEncoding ?? "") : ""
             }
         }
-        return .success((HTTPRequest(method: parts[0], path: path, query: query, headers: headers, body: Data()), length))
+        return .success((HTTPRequest(method: parts[0], target: target, path: path, query: query, headers: headers, body: Data()), length))
     }
 }
 
 struct HTTPResponse: Equatable, Sendable {
     var status: Int
     var json: Data = Data()
+    /// Extra response headers, sent in name order.
+    var headers: [String: String] = [:]
 
-    init(status: Int, json: Data = Data()) {
+    init(status: Int, json: Data = Data(), headers: [String: String] = [:]) {
         self.status = status
         self.json = json
+        self.headers = headers
+    }
+
+    /// `401` with the bridge's clock, so a client whose clock is off can correct itself once.
+    static func unauthorized(serverTime: Int) -> HTTPResponse {
+        HTTPResponse(status: 401, headers: ["X-Reloj-Server-Time": String(serverTime)])
     }
 
     static let ok = HTTPResponse(status: 200)
@@ -125,35 +135,8 @@ struct HTTPResponse: Equatable, Sendable {
     func serialized() -> Data {
         var head = "HTTP/1.1 \(status) \(Self.reasons[status] ?? "Status")\r\n"
         if !json.isEmpty { head += "Content-Type: application/json; charset=utf-8\r\n" }
+        for (name, value) in headers.sorted(by: { $0.key < $1.key }) { head += "\(name): \(value)\r\n" }
         head += "Content-Length: \(json.count)\r\nConnection: close\r\n\r\n"
         return Data(head.utf8) + json
-    }
-}
-
-enum BridgeAuth {
-    /// Whether `Authorization: Bearer <token>` carries the token. The comparison takes the same
-    /// time wherever the first difference is.
-    static func matches(header: String?, token: String) -> Bool {
-        guard let header, !token.isEmpty else { return false }
-        let parts = header.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
-        guard parts.count == 2, parts[0].lowercased() == "bearer" else { return false }
-        let given = Array(parts[1].trimmingCharacters(in: .whitespaces).utf8), wanted = Array(token.utf8)
-        var diff = UInt8(given.count == wanted.count ? 0 : 1)
-        for i in 0..<wanted.count {
-            diff |= wanted[i] ^ (i < given.count ? given[i] : 0xFF)
-        }
-        return diff == 0
-    }
-
-    /// True only for peers on this Mac: 127.0.0.0/8, ::1 and the IPv4-mapped form of the former.
-    static func isLoopback(_ endpoint: NWEndpoint?) -> Bool {
-        guard case .hostPort(let host, _)? = endpoint else { return false }
-        switch host {
-        case .ipv4(let a): return a.rawValue.first == 127
-        case .ipv6(let a):
-            if let mapped = a.asIPv4 { return a.isIPv4Mapped && mapped.rawValue.first == 127 }
-            return a.isLoopback
-        default: return false
-        }
     }
 }

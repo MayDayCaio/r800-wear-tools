@@ -26,6 +26,36 @@ import Testing
         #expect(a.hasSuffix("rm -f $f"))
     }
 
+    // A command with a secret is fed to `adb shell` on its standard input: the same script,
+    // one line, then `exit` so the watch's shell ends even if the end of input is not passed on.
+    @Test func adbShellInputIsTheSameScriptAsOneLineThenExit() {
+        let input = String(decoding: RootShell.adbShellInput(for: "echo 'hi'"), as: UTF8.self)
+        #expect(input == RootShell.adbShellArgument(for: "echo 'hi'") + "\nexit\n")
+        #expect(input.components(separatedBy: "\n").count == 3)
+        #expect(RootShell.adbShellArgument(for: "id").hasPrefix("f=/data/local/tmp/.reloj.$$; "))
+    }
+
+    // The script really works when a shell reads it from standard input: a stand-in for the
+    // watch's `toybox nc` plays telnetd (a shell that runs what it is sent), with the fifo in a
+    // temporary folder. Nothing of the command is on the shell's command line.
+    @Test func theScriptRunsWhenAShellReadsItFromStandardInput() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("reloj-fifo-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let toybox = dir.appendingPathComponent("toybox")
+        try "#!/bin/sh\n[ \"$1\" = nc ] || exit 64\nexec /bin/sh\n".write(to: toybox, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: toybox.path)
+
+        let secret = "secreto-\(UUID().uuidString)"
+        let script = RootShell.adbShellScript(for: "printf %s \"\(secret)\"; false", fifoDir: dir.path) + "\nexit\n"
+        let r = await AdbClient.runProcess("/usr/bin/env", ["PATH=\(dir.path):/usr/bin:/bin", "/bin/sh"],
+                                           stdin: Data(script.utf8), timeout: 20)
+        #expect(!r.timedOut)
+        #expect(RootShell.parse(r.stdout) == RootResult(output: secret, exitCode: 1))
+        // The fifo is gone afterwards.
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["toybox"])
+    }
+
     @Test func parseIgnoresEchoedInputAndIac() {
         var raw = Data([0xFF, 0xFD, 0x01, 0xFF, 0xFB, 0x03])
         let text = "# echo __B\"\"EGIN__; id; echo __E\"\"ND__$?\r\n__BEGIN__\r\nuid=0(root)\r\n__END__0\r\n# exit\r\n"

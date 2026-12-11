@@ -177,10 +177,10 @@ public struct WatchService: Sendable {
     }
 
     /// Gives the watch the bridge's addresses and token. False when the root shell refused or
-    /// did not answer.
+    /// did not answer. The token goes through adb's standard input, never its arguments.
     public func provisionBridge(_ c: WatchConnection, hosts: [String], port: Int, token: String) async -> Bool {
         guard let cmd = RootShell.bridgeCommand(hosts: hosts, port: port, token: token) else { return false }
-        return await adb.root(c.serial, cmd)?.exitCode == 0
+        return await adb.root(c.serial, cmd, secret: true)?.exitCode == 0
     }
 
     /// Locks or unlocks network access to the root shell. Returns the new locked state.

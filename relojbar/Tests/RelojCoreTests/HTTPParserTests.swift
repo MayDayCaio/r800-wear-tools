@@ -11,12 +11,14 @@ import Testing
     }
 
     @Test func parsesAGetWithQuery() {
-        let r = feed(["GET /api/events?since=42&wait=5&x=a%20b HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer abc\r\n\r\n"])
+        let r = feed(["GET /api/events?since=42&wait=5&x=a%20b HTTP/1.1\r\nHost: x\r\nX-Reloj-Nonce: abc\r\n\r\n"])
         guard case .complete(let q) = r else { Issue.record("\(r)"); return }
         #expect(q.method == "GET")
+        // The target is kept as it was sent: it is what the client signed.
+        #expect(q.target == "/api/events?since=42&wait=5&x=a%20b")
         #expect(q.path == "/api/events")
         #expect(q.query == ["since": "42", "wait": "5", "x": "a b"])
-        #expect(q.headers["authorization"] == "Bearer abc")
+        #expect(q.headers["x-reloj-nonce"] == "abc")
         #expect(q.body.isEmpty)
     }
 
@@ -105,15 +107,8 @@ import Testing
         #expect(json == "HTTP/1.1 202 Accepted\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}")
     }
 
-    @Test func tokensAreComparedInConstantTimeShape() {
-        #expect(BridgeAuth.matches(header: "Bearer abc", token: "abc"))
-        #expect(BridgeAuth.matches(header: "bearer abc", token: "abc"))
-        #expect(!BridgeAuth.matches(header: "Bearer abd", token: "abc"))
-        #expect(!BridgeAuth.matches(header: "Bearer ab", token: "abc"))
-        #expect(!BridgeAuth.matches(header: "Bearer abcd", token: "abc"))
-        #expect(!BridgeAuth.matches(header: "abc", token: "abc"))
-        #expect(!BridgeAuth.matches(header: "Basic abc", token: "abc"))
-        #expect(!BridgeAuth.matches(header: nil, token: "abc"))
-        #expect(!BridgeAuth.matches(header: "Bearer ", token: ""))
+    @Test func anUnauthorizedResponseCarriesTheServerTime() {
+        let r = String(decoding: HTTPResponse.unauthorized(serverTime: 1_797_000_000).serialized(), as: UTF8.self)
+        #expect(r == "HTTP/1.1 401 Unauthorized\r\nX-Reloj-Server-Time: 1797000000\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
     }
 }

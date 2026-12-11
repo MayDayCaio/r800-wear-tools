@@ -8,13 +8,14 @@ public struct BridgeSnapshot: Equatable, Sendable {
 }
 
 /// The bridge of docs/claude-bridge-protocol.md: Claude Code hooks in on `/hook` (this Mac only),
-/// the watch on `/api/*` (bearer token). One request per connection.
+/// the watch on `/api/*` (signed requests, protocol v2). One request per connection.
 ///
 /// Everything mutable lives on `queue`; the public methods hop onto it.
 public final class BridgeServer: @unchecked Sendable {
     public struct Options: Sendable {
         /// 0 picks a free port (tests).
         public var port: UInt16
+        /// 64 hex characters. It keys the request signatures and never travels.
         public var token: String
         public var limits = BridgeStore.Limits()
         /// A client that has not sent its whole request by then is dropped.
@@ -49,6 +50,7 @@ public final class BridgeServer: @unchecked Sendable {
     private let options: Options
     private let runner: PromptRunner
     private var store: BridgeStore
+    private var auth: BridgeAuthenticator
     private var listener: NWListener?
     private var starting: CheckedContinuation<UInt16, Error>?
     private var connections: [ObjectIdentifier: Connection] = [:]
@@ -63,6 +65,7 @@ public final class BridgeServer: @unchecked Sendable {
         self.options = options
         self.runner = runner
         self.store = BridgeStore(limits: options.limits, now: options.now)
+        self.auth = BridgeAuthenticator(token: options.token)
     }
 
     // MARK: public
@@ -254,8 +257,9 @@ public final class BridgeServer: @unchecked Sendable {
             return
         }
         guard r.path.hasPrefix("/api/") else { return respond(c, HTTPResponse(status: 404)) }
-        guard BridgeAuth.matches(header: r.headers["authorization"], token: options.token) else {
-            return respond(c, HTTPResponse(status: 401))
+        let now = options.now()
+        guard auth.accepts(r, now: now) else {
+            return respond(c, .unauthorized(serverTime: BridgeAuth.seconds(now)))
         }
         switch (r.method, r.path) {
         case ("GET", "/api/state"):
@@ -325,9 +329,14 @@ public final class BridgeServer: @unchecked Sendable {
     }
 
     private func answer(id: String, behavior: PermissionBehavior, denyMessage: String) -> Bool {
-        let body = store.answerPermission(id: id, behavior: behavior, denyMessage: denyMessage)
         defer { changed() }
-        guard let body, let hook = held[id] else { return false }
+        guard let body = store.answerPermission(id: id, behavior: behavior, denyMessage: denyMessage) else {
+            // Unknown, or too late. A late answer changes nothing, and it must not leave the hook
+            // of an expired request held: whatever is due gets its empty answer now.
+            release(store.expirePermissions())
+            return false
+        }
+        guard let hook = held[id] else { return false }
         respond(hook, HTTPResponse(status: 200, json: body))
         return true
     }

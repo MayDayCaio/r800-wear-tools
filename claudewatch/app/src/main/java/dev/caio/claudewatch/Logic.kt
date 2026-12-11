@@ -60,20 +60,21 @@ object Texts {
     const val DENY = "Denegar"
     const val ALLOWED = "Permitido"
     const val DENIED = "Denegado"
-    const val ALLOW_ON_MAC = "Para permitir, míralo en el Mac"
+    const val ALLOW_ON_MAC = "Permitir:\nen el Mac"
     const val EXPIRED = "Caducó: decide en el Mac"
     const val SOLVED_ELSEWHERE = "Resuelto en el Mac"
     const val SEND_FAILED = "No se envió. Prueba otra vez."
     const val SENDING = "Enviando…"
     const val SENT = "Enviado"
     const val BUSY = "La sesión está ocupada"
+    const val CLAUDE_UNAVAILABLE = "Claude no está disponible en el Mac"
     const val GONE = "La sesión ya no existe"
     const val CONNECTING = "Conectando…"
     const val NOT_CONFIGURED = "Sin conectar"
     const val NOT_CONFIGURED_HINT = "Abre Reloj en el Mac y pulsa Conectar"
     const val UNAUTHORIZED = "Clave caducada"
     const val UNREACHABLE = "No llego al Mac"
-    const val UNREACHABLE_HINT = "Mira que esté encendido y en la misma wifi o en Tailscale"
+    const val UNREACHABLE_HINT = "¿Está encendido? Revisa Tailscale o la wifi"
     const val NO_SESSIONS = "Nada en marcha"
     const val NO_SESSIONS_HINT = "Abre Claude Code en el Mac"
     const val RETRY = "Reintentar"
@@ -94,8 +95,8 @@ object Texts {
     const val ALERTS = "Avisos"
     const val ALERTS_ON = "activados"
     const val ALERTS_OFF = "desactivados"
-    const val ALERTS_NOTE = "Mantiene una conexión abierta con el Mac. Gasta algo más de batería."
-    const val RECONNECT = "Volver a conectar"
+    const val ALERTS_NOTE = "Conexión abierta con el Mac: gasta algo más de batería."
+    const val RECONNECT = "Reconectar"
     const val SERVICE_TITLE = "Avisos de Claude activos"
     const val FINISHED = "Ha terminado"
     const val WAITS_FOR_YOU = "Te espera"
@@ -143,23 +144,41 @@ fun needsUser(session: Session): Boolean = session.status == Status.WAITING
 fun countdownText(remainingSeconds: Long): String =
     if (remainingSeconds <= 0L) "caducó" else "$remainingSeconds s"
 
-/** Longest `summary` the bridge sends; one this long may have lost its tail. */
-const val SUMMARY_LIMIT = 120
-
-/** Tools whose `summary` is what they act on (the command, the file) and not only their name. */
-private val DESCRIBED_TOOLS = setOf("Bash", "Write", "Edit")
+/** Tools whose `summary` is what they act on: the command, or the path of the file. */
+private val DESCRIBED_TOOLS = setOf("Bash", "Write", "Edit", "MultiEdit", "NotebookEdit")
 
 /**
  * Whether "Permitir" may be offered on the watch. Allowing cannot be taken back, so it needs
- * the whole request in sight: a summary that says what the tool will do and that was not cut
- * on the way. Anything else can only be denied here, or decided on the Mac.
+ * the whole request in sight: a tool whose summary says what it will do, and the bridge's word
+ * ([Pending.complete]) that the summary was not cut. Anything else can only be denied here, or
+ * decided on the Mac.
  */
-fun canAllowFromWatch(pending: Pending): Boolean {
-    val summary = pending.summary.trim()
-    return pending.tool in DESCRIBED_TOOLS &&
-        summary.isNotEmpty() &&
-        pending.summary.length < SUMMARY_LIMIT &&
-        !summary.endsWith("…") && !summary.endsWith("...")
+fun canAllowFromWatch(pending: Pending): Boolean =
+    pending.complete && pending.tool in DESCRIBED_TOOLS && pending.summary.isNotBlank()
+
+/** What to do with "Permitir" / "Denegar" tapped on a notification. */
+enum class ActionCheck {
+    /** The request is the one the session holds now: answer it. */
+    SEND,
+
+    /** The session holds something else, or the action is not on offer: do nothing at all. */
+    IGNORE,
+
+    /** Nothing is held any more: tell the user the Mac decides. */
+    EXPIRED,
+}
+
+/**
+ * A notification can outlive its request. Its action counts only while [sessionId] still holds
+ * [pendingId]; and "Permitir" only while the watch may allow that request.
+ */
+fun checkAction(state: BridgeState, sessionId: String, pendingId: String, allow: Boolean, now: Long): ActionCheck {
+    val held = state.sessions.firstOrNull { it.id == sessionId }?.livePending(now) ?: return ActionCheck.EXPIRED
+    return when {
+        held.id != pendingId -> ActionCheck.IGNORE
+        allow && !canAllowFromWatch(held) -> ActionCheck.IGNORE
+        else -> ActionCheck.SEND
+    }
 }
 
 /** One line of at most [max] characters: whitespace collapsed, cut with an ellipsis. */
@@ -183,7 +202,8 @@ fun permissionResultText(reply: Reply<Unit>, allow: Boolean): String = when (rep
     is Reply.Ok -> if (allow) Texts.ALLOWED else Texts.DENIED
     // 404: the bridge no longer holds it, so the dialog on the Mac decides.
     is Reply.Rejected -> if (reply.code == 404) Texts.EXPIRED else Texts.SEND_FAILED
-    Reply.Unauthorized, Reply.Unreachable -> Texts.UNREACHABLE
+    Reply.Unauthorized -> Texts.UNAUTHORIZED
+    Reply.Unreachable -> Texts.UNREACHABLE
 }
 
 /** What to tell the user after sending a prompt. */
@@ -192,9 +212,12 @@ fun promptResultText(reply: Reply<Unit>): String = when (reply) {
     is Reply.Rejected -> when (reply.code) {
         409 -> Texts.BUSY
         404 -> Texts.GONE
+        // The bridge could not start `claude` on the Mac.
+        503 -> Texts.CLAUDE_UNAVAILABLE
         else -> Texts.SEND_FAILED
     }
-    Reply.Unauthorized, Reply.Unreachable -> Texts.UNREACHABLE
+    Reply.Unauthorized -> Texts.UNAUTHORIZED
+    Reply.Unreachable -> Texts.UNREACHABLE
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -229,19 +252,65 @@ sealed interface Alert {
     val sessionId: String
     val title: String
 
-    /** A permission request that can be answered from the watch. */
-    data class Permission(override val sessionId: String, override val title: String, val pending: Pending) : Alert
+    /**
+     * What this alert is about, apart from its wording: the same key means the user was already
+     * told. A request is its id; a wait or an end is the moment the session got there.
+     */
+    val key: String
 
-    /** The session waits for the user and only the Mac can answer. [quiet]: it replaces a louder alert. */
+    /** A permission request that can be answered from the watch. */
+    data class Permission(override val sessionId: String, override val title: String, val pending: Pending) : Alert {
+        override val key: String get() = "ask:${pending.id}"
+    }
+
+    /**
+     * The session waits for the user and only the Mac can answer. [quiet]: it replaces a louder
+     * alert. [at]: the session's `updatedAt`.
+     */
     data class Waiting(
         override val sessionId: String,
         override val title: String,
         val message: String,
         val quiet: Boolean,
-    ) : Alert
+        val at: Long,
+    ) : Alert {
+        override val key: String get() = "wait:$at"
+    }
 
-    /** A turn ended. */
-    data class Finished(override val sessionId: String, override val title: String, val message: String) : Alert
+    /** A turn ended. [at]: the session's `updatedAt`. */
+    data class Finished(
+        override val sessionId: String,
+        override val title: String,
+        val message: String,
+        val at: Long,
+    ) : Alert {
+        override val key: String get() = "done:$at"
+    }
+}
+
+/**
+ * What the user was already alerted about: the last alert of each session, by [Alert.key]. It is
+ * written through [save] on every change, so an alert service that starts again (the system
+ * killed it, the watch restarted) stays quiet about what it had already announced.
+ */
+class AlertLedger(initial: Map<String, String>, private val save: (Map<String, String>) -> Unit) {
+    private val notified = HashMap(initial)
+
+    fun seen(alert: Alert): Boolean = notified[alert.sessionId] == alert.key
+
+    fun record(alert: Alert) {
+        if (notified.put(alert.sessionId, alert.key) != alert.key) save(HashMap(notified))
+    }
+
+    /** The session's alert went away; whatever it does next is news. */
+    fun forget(sessionId: String) {
+        if (notified.remove(sessionId) != null) save(HashMap(notified))
+    }
+
+    /** Drops sessions the bridge no longer lists. */
+    fun retain(sessionIds: Set<String>) {
+        if (notified.keys.retainAll(sessionIds)) save(HashMap(notified))
+    }
 }
 
 sealed interface AlertChange {
@@ -291,11 +360,13 @@ fun alertChanges(previous: BridgeState?, current: BridgeState, now: Long): List<
         when (phase) {
             is Phase.Asking -> changes += AlertChange.Post(Alert.Permission(session.id, title, session.pending!!))
             Phase.Waiting -> changes += AlertChange.Post(
-                Alert.Waiting(session.id, title, preview(session.lastMessage), quiet = was is Phase.Asking),
+                Alert.Waiting(session.id, title, preview(session.lastMessage), quiet = was is Phase.Asking, at = session.updatedAt),
             )
             Phase.Resting ->
                 if (old != null && (old.status == Status.WORKING || old.status == Status.WAITING)) {
-                    changes += AlertChange.Post(Alert.Finished(session.id, title, preview(session.lastMessage)))
+                    changes += AlertChange.Post(
+                        Alert.Finished(session.id, title, preview(session.lastMessage), at = session.updatedAt),
+                    )
                 }
             Phase.Busy -> changes += AlertChange.Cancel(session.id)
         }
@@ -328,6 +399,13 @@ fun backoffMs(failures: Int, watching: Boolean): Long {
  */
 fun shouldReloadConfig(failures: Int, unauthorized: Boolean): Boolean =
     unauthorized || failures % 10 == 1
+
+/**
+ * Whether [current] differs from what was on screen. `seq` is compared for difference, never for
+ * order: a bridge that restarted counts again from zero, and its state is the newer one.
+ */
+fun stateChanged(previous: BridgeState?, current: BridgeState): Boolean =
+    previous == null || current.seq != previous.seq || current.sessions != previous.sessions
 
 /**
  * Pause before the next long poll. A healthy bridge holds an unchanged poll for many seconds;

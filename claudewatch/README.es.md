@@ -18,21 +18,21 @@ Hace falta JDK 17 y el SDK de Android (`local.properties` con `sdk.dir`). El APK
 
 ## Conexión
 
-En el reloj no se escribe nada. Reloj deja `/data/misc/reloj/bridge.json` (hosts, puerto, token) con la shell de root. La app lo lee una vez por el telnet local de root (`127.0.0.1:23`), guarda una copia en su almacenamiento privado y lo vuelve a leer cuando el puente rechaza el token o no responde. Prueba los hosts en orden. Si el archivo trae una dirección de Tailscale (`100.64.0.0/10`), la app usa solo esa y nunca manda el token a una dirección de la red local; las de la red local solo se usan cuando no hay dirección de Tailscale.
+En el reloj no se escribe nada. Reloj deja `/data/misc/reloj/bridge.json` (hosts, puerto, token) con la shell de root. La app lo lee una vez por el telnet local de root (`127.0.0.1:23`), guarda una copia en su almacenamiento privado y lo vuelve a leer cuando el puente rechaza sus peticiones o no responde. Prueba los hosts en orden. Si el archivo trae una dirección de Tailscale (`100.64.0.0/10`), la app usa solo esa; las de la red local solo se usan cuando no hay ninguna dirección de Tailscale.
 
-El puente habla HTTP sin cifrar con un token. Por Tailscale el enlace va cifrado. Sin Tailscale el token viaja en claro por la red local, y quien lo lea puede permitir herramientas y mandar mensajes, así que úsalo solo en una red de confianza.
+El puente habla HTTP sin cifrar y el token nunca viaja: es la clave de una firma HMAC-SHA256 que lleva cada petición, junto con la hora y un nonce que el puente acepta una sola vez (protocolo, «Version 2»). Una petición copiada no se puede repetir ni cambiar. Si el reloj tiene mal la hora, el primer rechazo del puente le dice la suya y la app reintenta una vez. Firmar no es cifrar: por Tailscale el enlace va cifrado; en una red local se puede leer lo que el reloj muestra y envía, así que sin Tailscale úsalo solo en una red de confianza.
 
 ## Pantallas
 
 - **Sesiones.** Primero la que te espera. Una fila queda en el centro de la pantalla redonda; cada clic del bisel baja una fila, con un toque de vibración.
-- **Sesión.** Estado, título, la acción y después el último mensaje. El bisel lo desplaza.
-- **Permiso.** La herramienta, lo que quiere hacer y el tiempo que queda dando la vuelta al borde. «Denegar» y «Permitir» miden lo mismo: permitir ejecuta una orden en el Mac y no se puede deshacer, así que no es más fácil de acertar. Los dos ignoran los toques durante los primeros 0,6 s, para que un toque dirigido a la pantalla anterior no responda por ti. Denegar no pide confirmación. Si se acaba el tiempo: «Caducó: decide en el Mac». El reloj nunca permite por su cuenta. La petición se ve entera y se desplaza (con el dedo o con el bisel). «Permitir» solo aparece cuando el reloj puede enseñarlo todo: una petición de `Bash`, `Write` o `Edit` cuyo resumen no ha cortado el puente. En el resto solo está «Denegar» y la nota «Para permitir, míralo en el Mac».
+- **Sesión.** Estado, título, la acción y después el último mensaje. El bisel lo desplaza. Un mensaje a una sesión que está trabajando dice «La sesión está ocupada»; si el Mac no puede arrancar Claude, «Claude no está disponible en el Mac».
+- **Permiso.** La herramienta, lo que quiere hacer y el tiempo que queda dando la vuelta al borde. «Denegar» y «Permitir» miden lo mismo: permitir ejecuta una orden en el Mac y no se puede deshacer, así que no es más fácil de acertar. Los dos ignoran los toques durante los primeros 0,6 s, para que un toque dirigido a la pantalla anterior no responda por ti. Denegar no pide confirmación. Si se acaba el tiempo: «Caducó: decide en el Mac». El reloj nunca permite por su cuenta. La petición se ve entera y se desplaza (con el dedo o con el bisel). «Permitir» solo aparece cuando el reloj puede enseñarlo todo: una petición de `Bash`, `Write`, `Edit`, `MultiEdit` o `NotebookEdit` que el puente marca como `complete` (el resumen es la orden o la ruta entera). En el resto solo está «Denegar», en el mismo sitio, y la nota «Permitir: en el Mac» donde iría el otro botón. Una respuesta que llega cuando el puente ya ha soltado la petición dice «Caducó: decide en el Mac».
 - **Mensaje**, solo para una sesión en reposo. Dictado si el reloj tiene reconocimiento de voz, el teclado del sistema si no, y cuatro respuestas de un toque. Siempre lees el texto antes de enviarlo.
 - **Estados vacíos y de error.** Dicen qué pasa y qué hacer: «Abre Reloj en el Mac y pulsa Conectar».
 
 ## Avisos
 
-Un servicio en primer plano mantiene una consulta larga abierta con el puente y avisa cuando una sesión empieza a esperarte (con «Permitir» y «Denegar» en la notificación si pide permiso) o termina un turno. Las notificaciones se quitan cuando la sesión sigue adelante. Si el Mac no responde, espera cada vez más entre intentos: hasta un minuto con la app abierta y hasta diez minutos si solo está el servicio. Abrir la app reintenta al momento. Por eso, cuando el Mac vuelve, el primer aviso puede tardar hasta diez minutos.
+Un servicio en primer plano mantiene una consulta larga abierta con el puente y avisa cuando una sesión empieza a esperarte (con «Permitir» y «Denegar» en la notificación si pide permiso) o termina un turno. Las notificaciones se quitan cuando la sesión sigue adelante. Lo que ya se avisó se recuerda aunque el servicio se reinicie, así que vuelve en silencio en vez de vibrar otra vez. Un botón de una notificación solo responde a la petición para la que se creó: si la sesión ya está con otra, el toque no hace nada. Si el Mac no responde, espera cada vez más entre intentos: hasta un minuto con la app abierta y hasta diez minutos si solo está el servicio. Abrir la app reintenta al momento. Por eso, cuando el Mac vuelve, el primer aviso puede tardar hasta diez minutos.
 
 Viene activado y tiene un interruptor en *ajustes*. Gasta algo de batería: el reloj mantiene una conexión abierta. Con el interruptor apagado no queda nada en segundo plano ni arranca al encender el reloj.
 
@@ -59,7 +59,7 @@ El permiso es `normal` porque el launcher y esta app son compilaciones debug fir
 
 ## Código
 
-Las decisiones están en Kotlin puro con tests de JUnit: `Model.kt` (lectura del protocolo), `Logic.kt` (orden, urgencia, etiquetas, cuenta atrás, qué notificar, ritmo de consulta), `BridgeClient.kt` (HTTP, probado contra un puente falso en 127.0.0.1) y `ConfigStore.kt`. `Bridge.kt` lleva el único bucle de consulta, que comparten la actividad, el servicio, el tile y el provider.
+Las decisiones están en Kotlin puro con tests de JUnit: `Model.kt` (lectura del protocolo), `Logic.kt` (orden, urgencia, etiquetas, cuenta atrás, qué notificar, ritmo de consulta), `Signing.kt` (la firma de las peticiones, con el vector de prueba del protocolo fijado en `SigningTest`), `BridgeClient.kt` (HTTP, probado contra un puente falso en 127.0.0.1) y `ConfigStore.kt`. `Bridge.kt` lleva el único bucle de consulta, que comparten la actividad, el servicio, el tile y el provider.
 
 ## Tipografías
 

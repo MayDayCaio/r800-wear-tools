@@ -19,8 +19,14 @@ internal fun session(
     pending: Pending? = null,
 ) = Session(id, title, project, status, activity, lastMessage, updatedAt, pending)
 
-internal fun pending(id: String = "p1", expiresAt: Long = NOW + 60, createdAt: Long = expiresAt - 60) =
-    Pending(id, "Bash", "npm test", createdAt, expiresAt)
+internal fun pending(
+    id: String = "p1",
+    expiresAt: Long = NOW + 60,
+    createdAt: Long = expiresAt - 60,
+    tool: String = "Bash",
+    summary: String = "npm test",
+    complete: Boolean = true,
+) = Pending(id, tool, summary, createdAt, expiresAt, complete)
 
 internal fun state(vararg sessions: Session, seq: Long = 1, serverTime: Long = NOW) =
     BridgeState(seq, serverTime, sessions.toList())
@@ -169,25 +175,6 @@ class LogicTest {
     }
 
     @Test
-    fun `permission result texts`() {
-        assertEquals("Permitido", permissionResultText(Reply.Ok(Unit), allow = true))
-        assertEquals("Denegado", permissionResultText(Reply.Ok(Unit), allow = false))
-        assertEquals("Caducó: decide en el Mac", permissionResultText(Reply.Rejected(404), allow = true))
-        assertEquals("No se envió. Prueba otra vez.", permissionResultText(Reply.Rejected(400), allow = true))
-        assertEquals("No llego al Mac", permissionResultText(Reply.Unreachable, allow = false))
-        assertEquals("No llego al Mac", permissionResultText(Reply.Unauthorized, allow = false))
-    }
-
-    @Test
-    fun `prompt result texts`() {
-        assertEquals("Enviado", promptResultText(Reply.Ok(Unit)))
-        assertEquals("La sesión está ocupada", promptResultText(Reply.Rejected(409)))
-        assertEquals("La sesión ya no existe", promptResultText(Reply.Rejected(404)))
-        assertEquals("No se envió. Prueba otra vez.", promptResultText(Reply.Rejected(400)))
-        assertEquals("No llego al Mac", promptResultText(Reply.Unreachable))
-    }
-
-    @Test
     fun `glance shows the most urgent session`() {
         val g = glance(
             Link.ONLINE,
@@ -260,23 +247,89 @@ class LogicTest {
     }
 
     @Test
-    fun `allow is offered only for a request the watch shows whole`() {
-        fun request(tool: String, summary: String) = Pending("p", tool, summary, NOW, NOW + 60)
-        assertTrue(canAllowFromWatch(request("Bash", "npm test")))
-        assertTrue(canAllowFromWatch(request("Write", "config.json")))
-        assertTrue(canAllowFromWatch(request("Edit", "Logic.kt")))
-        assertTrue(canAllowFromWatch(request("Bash", "x".repeat(119))))
-        // At the bridge's limit the command may have been cut: the tail is unknown.
-        assertFalse(canAllowFromWatch(request("Bash", "x".repeat(120))))
-        assertFalse(canAllowFromWatch(request("Bash", "x".repeat(300))))
-        assertFalse(canAllowFromWatch(request("Bash", "npm test -- --reporter=dot…")))
-        assertFalse(canAllowFromWatch(request("Bash", "npm test...")))
-        assertFalse(canAllowFromWatch(request("Bash", "  ")))
+    fun `allow is offered only when the bridge says the summary is complete`() {
+        fun request(tool: String, summary: String, complete: Boolean) = Pending("p", tool, summary, NOW, NOW + 60, complete)
+        for (tool in listOf("Bash", "Write", "Edit", "MultiEdit", "NotebookEdit")) {
+            assertTrue(tool, canAllowFromWatch(request(tool, "~/src/app/Main.kt", complete = true)))
+            assertFalse(tool, canAllowFromWatch(request(tool, "…/src/app/Main.kt", complete = false)))
+        }
+        // The length of the summary decides nothing any more: the bridge's flag does.
+        assertTrue(canAllowFromWatch(request("Bash", "x".repeat(120), complete = true)))
+        assertFalse(canAllowFromWatch(request("Bash", "npm test", complete = false)))
+    }
+
+    @Test
+    fun `a request without the complete field can only be denied`() {
+        assertFalse(canAllowFromWatch(Pending("p", "Bash", "npm test", NOW, NOW + 60)))
+    }
+
+    @Test
+    fun `allow is never offered for other tools or with nothing to read`() {
+        fun request(tool: String, summary: String) = Pending("p", tool, summary, NOW, NOW + 60, complete = true)
         // Any other tool arrives as its name only, with no argument to judge.
         assertFalse(canAllowFromWatch(request("WebFetch", "WebFetch")))
         assertFalse(canAllowFromWatch(request("Task", "Task")))
+        assertFalse(canAllowFromWatch(request("bash", "npm test")))
         assertFalse(canAllowFromWatch(request("mcp__github__create_issue", "mcp__github__create_issue")))
         assertFalse(canAllowFromWatch(request("", "")))
+        assertFalse(canAllowFromWatch(request("Bash", "  ")))
+    }
+
+    @Test
+    fun `answers to a permission say what happened`() {
+        assertEquals("Permitido", permissionResultText(Reply.Ok(Unit), allow = true))
+        assertEquals("Denegado", permissionResultText(Reply.Ok(Unit), allow = false))
+        // A late answer: the bridge no longer holds the request.
+        assertEquals("Caducó: decide en el Mac", permissionResultText(Reply.Rejected(404), allow = true))
+        assertEquals("Caducó: decide en el Mac", permissionResultText(Reply.Rejected(404), allow = false))
+        assertEquals(Texts.SEND_FAILED, permissionResultText(Reply.Rejected(400), allow = false))
+        assertEquals(Texts.UNREACHABLE, permissionResultText(Reply.Unreachable, allow = false))
+        assertEquals(Texts.UNAUTHORIZED, permissionResultText(Reply.Unauthorized, allow = false))
+    }
+
+    @Test
+    fun `answers to a prompt say what happened`() {
+        assertEquals("Enviado", promptResultText(Reply.Ok(Unit)))
+        assertEquals("La sesión está ocupada", promptResultText(Reply.Rejected(409)))
+        assertEquals("Claude no está disponible en el Mac", promptResultText(Reply.Rejected(503)))
+        assertEquals(Texts.GONE, promptResultText(Reply.Rejected(404)))
+        assertEquals(Texts.SEND_FAILED, promptResultText(Reply.Rejected(400)))
+        assertEquals(Texts.UNREACHABLE, promptResultText(Reply.Unreachable))
+        assertEquals(Texts.UNAUTHORIZED, promptResultText(Reply.Unauthorized))
+    }
+
+    @Test
+    fun `a seq that goes backwards is a change, the bridge restarted`() {
+        val before = state(session("a", Status.IDLE), seq = 900)
+        assertTrue(stateChanged(before, state(session("a", Status.IDLE), seq = 3)))
+        assertTrue(stateChanged(before, state(seq = 0)))
+        assertTrue(stateChanged(null, before))
+        assertTrue(stateChanged(before, state(session("a", Status.WORKING), seq = 900)))
+        assertFalse(stateChanged(before, before.copy(serverTime = NOW + 25)))
+    }
+
+    @Test
+    fun `a notification action is sent only for the request the session holds now`() {
+        val held = state(session("a", Status.WAITING, pending = pending("aaaaaaaaaaaa")))
+        assertEquals(ActionCheck.SEND, checkAction(held, "a", "aaaaaaaaaaaa", allow = true, now = NOW))
+        assertEquals(ActionCheck.SEND, checkAction(held, "a", "aaaaaaaaaaaa", allow = false, now = NOW))
+        // The session moved on to another request: the old buttons answer nothing.
+        assertEquals(ActionCheck.IGNORE, checkAction(held, "a", "bbbbbbbbbbbb", allow = true, now = NOW))
+        assertEquals(ActionCheck.IGNORE, checkAction(held, "a", "bbbbbbbbbbbb", allow = false, now = NOW))
+        // The same id under another session is not this request.
+        assertEquals(ActionCheck.EXPIRED, checkAction(held, "b", "aaaaaaaaaaaa", allow = false, now = NOW))
+        // Past its time, cleared, or the session works again or is gone.
+        assertEquals(ActionCheck.EXPIRED, checkAction(held, "a", "aaaaaaaaaaaa", allow = false, now = NOW + 60))
+        assertEquals(ActionCheck.EXPIRED, checkAction(state(session("a", Status.WAITING)), "a", "aaaaaaaaaaaa", allow = false, now = NOW))
+        assertEquals(ActionCheck.EXPIRED, checkAction(state(session("a", Status.WORKING)), "a", "aaaaaaaaaaaa", allow = false, now = NOW))
+        assertEquals(ActionCheck.EXPIRED, checkAction(state(), "a", "aaaaaaaaaaaa", allow = false, now = NOW))
+    }
+
+    @Test
+    fun `an allow action is ignored when the request may only be denied`() {
+        val partial = state(session("a", Status.WAITING, pending = pending("aaaaaaaaaaaa", complete = false)))
+        assertEquals(ActionCheck.IGNORE, checkAction(partial, "a", "aaaaaaaaaaaa", allow = true, now = NOW))
+        assertEquals(ActionCheck.SEND, checkAction(partial, "a", "aaaaaaaaaaaa", allow = false, now = NOW))
     }
 
     @Test

@@ -120,8 +120,9 @@ object Bridge {
 
     private suspend fun poll(store: ConfigStore) {
         var failures = 0
-        // After any failure the next request is a plain read: the bridge may have restarted
-        // and its seq with it, and a long poll with the old seq would sit on stale state.
+        // After any failure the next request is a plain read, the quickest way back to a known
+        // state. A bridge that restarted unnoticed is covered too: it answers a long poll at
+        // once when `since` is not its current seq, also when it is ahead of it.
         var resync = true
         while (currentCoroutineContext().isActive) {
             val config = withContext(Dispatchers.IO) { store.current() }
@@ -142,8 +143,7 @@ object Bridge {
                 is Reply.Ok -> {
                     failures = 0
                     resync = false
-                    val changed = previous == null || reply.value.seq != previous.seq ||
-                        reply.value.sessions != previous.sessions || _ui.value.link != Link.ONLINE
+                    val changed = stateChanged(previous, reply.value) || _ui.value.link != Link.ONLINE
                     _ui.value = BridgeUi(Link.ONLINE, reply.value, SystemClock.elapsedRealtime())
                     delay(nextPollDelayMs(took, changed))
                 }

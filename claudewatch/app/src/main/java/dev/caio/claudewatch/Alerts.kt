@@ -37,6 +37,15 @@ object Prefs {
     }
 }
 
+/** Where [AlertLedger] lives between runs of the alert service: session id -> alert key. */
+private fun alertLedger(context: Context): AlertLedger {
+    val prefs = context.getSharedPreferences("notified", Context.MODE_PRIVATE)
+    val stored = prefs.all.mapNotNull { (session, key) -> (key as? String)?.let { session to it } }.toMap()
+    return AlertLedger(stored) { map ->
+        prefs.edit().clear().apply { map.forEach { (session, key) -> putString(session, key) } }.apply()
+    }
+}
+
 private const val CHANNEL_ASK = "ask"
 private const val CHANNEL_DONE = "done"
 private const val CHANNEL_QUIET = "quiet"
@@ -153,9 +162,9 @@ class Notifier(private val context: Context) {
     private fun action(alert: Alert.Permission, allow: Boolean): Notification.Action {
         val verb = if (allow) "allow" else "deny"
         val intent = Intent(context, PermissionReceiver::class.java)
-            // A distinct data URI per request and verb keeps the PendingIntents apart.
+            // A distinct data URI per session, request and verb keeps the PendingIntents apart.
             .setData(Uri.Builder().scheme("claudewatch").authority("permission")
-                .appendPath(alert.pending.id).appendPath(verb).build())
+                .appendPath(alert.sessionId).appendPath(alert.pending.id).appendPath(verb).build())
             .putExtra(EXTRA_SESSION, alert.sessionId)
             .putExtra(EXTRA_PENDING, alert.pending.id)
             .putExtra(EXTRA_TITLE, alert.title)
@@ -215,6 +224,7 @@ class AlertService : Service() {
     }
 
     private suspend fun watch() {
+        val ledger = alertLedger(this)
         var previous: BridgeState? = null
         var shownInApp = false
         var lastGlance: Glance? = null
@@ -229,9 +239,19 @@ class AlertService : Service() {
             val current = ui.state?.takeIf { ui.link == Link.ONLINE } ?: return@collect
             val now = ui.now()
             if (inApp) {
-                // The app shows it; a buzz is enough to make the user look.
-                val news = alertChanges(previous, current, now).filterIsInstance<AlertChange.Post>()
-                if (previous != null && news.any { it.alert.let { a -> !(a is Alert.Waiting && a.quiet) } }) buzz()
+                // The app shows it; a buzz is enough to make the user look, and only for news.
+                var news = false
+                for (change in alertChanges(previous, current, now)) {
+                    when (change) {
+                        is AlertChange.Post -> {
+                            val alert = change.alert
+                            if (!ledger.seen(alert) && !(alert is Alert.Waiting && alert.quiet)) news = true
+                            ledger.record(alert)
+                        }
+                        is AlertChange.Cancel -> ledger.forget(change.sessionId)
+                    }
+                }
+                if (previous != null && news) buzz()
                 if (!shownInApp) notifier.cancelAll()
                 shownInApp = true
             } else {
@@ -240,11 +260,20 @@ class AlertService : Service() {
                 shownInApp = false
                 for (change in alertChanges(if (replay) null else previous, current, now)) {
                     when (change) {
-                        is AlertChange.Post -> notifier.post(change.alert, now, replay)
-                        is AlertChange.Cancel -> notifier.cancel(change.sessionId)
+                        is AlertChange.Post -> {
+                            // Already announced by an earlier run of this service: it comes back
+                            // to the list without sound or vibration.
+                            notifier.post(change.alert, now, replay || ledger.seen(change.alert))
+                            ledger.record(change.alert)
+                        }
+                        is AlertChange.Cancel -> {
+                            notifier.cancel(change.sessionId)
+                            ledger.forget(change.sessionId)
+                        }
                     }
                 }
             }
+            ledger.retain(current.sessions.mapTo(HashSet()) { it.id })
             previous = current
         }
     }
@@ -277,7 +306,11 @@ class BootReceiver : BroadcastReceiver() {
     }
 }
 
-/** "Permitir" / "Denegar" tapped on a notification: answers the bridge and shows what happened. */
+/**
+ * "Permitir" / "Denegar" tapped on a notification. The notification may be older than what the
+ * session is asking now, so the request is checked against fresh state first ([checkAction]):
+ * an action for a request the session no longer holds answers nothing.
+ */
 class PermissionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val sessionId = intent.getStringExtra(EXTRA_SESSION) ?: return
@@ -286,15 +319,32 @@ class PermissionReceiver : BroadcastReceiver() {
         val allow = intent.getBooleanExtra(EXTRA_ALLOW, false)
         val app = context.applicationContext
         val async = goAsync()
-        CoroutineScope(Dispatchers.Default).launch {
+        CoroutineScope(Dispatchers.IO).launch {
             try {
                 // A receiver gets about ten seconds; past that the answer is unknown.
-                val call = async { Bridge.answer(app, pendingId, allow) }
-                val reply = withTimeoutOrNull(8_000L) { call.await() } ?: Reply.Unreachable
-                Notifier(app).apply { createChannels() }.result(sessionId, title, permissionResultText(reply, allow))
+                val work = async { outcome(app, sessionId, pendingId, allow) }
+                val text = withTimeoutOrNull(8_000L) { work.await() } ?: Outcome(Texts.UNREACHABLE)
+                text.message?.let { Notifier(app).apply { createChannels() }.result(sessionId, title, it) }
             } finally {
                 async.finish()
             }
+        }
+    }
+
+    /** [message] replaces the session's notification; null leaves the notifications alone. */
+    private class Outcome(val message: String?)
+
+    private suspend fun outcome(app: Context, sessionId: String, pendingId: String, allow: Boolean): Outcome {
+        val ui = Bridge.snapshot(app)
+        val state = ui.state
+        if (ui.link != Link.ONLINE || state == null) {
+            return Outcome(if (ui.link == Link.UNAUTHORIZED) Texts.UNAUTHORIZED else Texts.UNREACHABLE)
+        }
+        return when (checkAction(state, sessionId, pendingId, allow, ui.now())) {
+            ActionCheck.SEND -> Outcome(permissionResultText(Bridge.answer(app, pendingId, allow), allow))
+            // The session's notification now belongs to another request; the service keeps it.
+            ActionCheck.IGNORE -> Outcome(null)
+            ActionCheck.EXPIRED -> Outcome(Texts.EXPIRED)
         }
     }
 }

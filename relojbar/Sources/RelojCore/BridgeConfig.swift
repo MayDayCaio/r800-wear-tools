@@ -1,6 +1,7 @@
 import Foundation
 
 /// The bridge's token and port, kept in `~/Library/Application Support/Reloj/bridge.json` (0600).
+/// The token is a shared secret: it keys the signature of every API request and is never sent.
 public struct BridgeConfig: Codable, Equatable, Sendable {
     public static let defaultPort = 47800
 

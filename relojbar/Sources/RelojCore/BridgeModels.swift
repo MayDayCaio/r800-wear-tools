@@ -1,6 +1,6 @@
 import Foundation
 
-// Wire types of docs/claude-bridge-protocol.md (v1). The watch app parses exactly this JSON.
+// Wire types of docs/claude-bridge-protocol.md (version 2). The watch app parses exactly this JSON.
 
 public enum SessionStatus: String, Codable, Sendable {
     case working, waiting, idle, ended
@@ -12,9 +12,19 @@ public struct PendingPermission: Codable, Equatable, Sendable {
     public let summary: String
     public let createdAt: Int
     public let expiresAt: Int
-    public init(id: String, tool: String, summary: String, createdAt: Int, expiresAt: Int) {
+    /// True only when `summary` is the whole command or path, untruncated. Only then may a
+    /// small screen offer to allow it.
+    public let complete: Bool
+    public init(id: String, tool: String, summary: String, createdAt: Int, expiresAt: Int, complete: Bool) {
         self.id = id; self.tool = tool; self.summary = summary; self.createdAt = createdAt; self.expiresAt = expiresAt
+        self.complete = complete
     }
+
+    /// Tools whose summary can show everything that is being asked.
+    public static let reviewableTools: Set<String> = ["Bash", "Write", "Edit", "MultiEdit", "NotebookEdit"]
+
+    /// Whether a screen that shows only `tool` and `summary` shows enough to allow the request.
+    public var canAllowFromSummary: Bool { complete && Self.reviewableTools.contains(tool) }
 }
 
 public struct SessionState: Codable, Equatable, Sendable, Identifiable {
