@@ -21,8 +21,8 @@ android {
         applicationId = "dev.caio.claudewatch"
         minSdk = 30
         targetSdk = 30
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.3.0"
     }
 
     buildFeatures {

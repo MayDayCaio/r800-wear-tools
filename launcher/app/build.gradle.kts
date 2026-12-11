@@ -1,6 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// Release signing reads ../private/signing/release.properties, which is not in the repo.
+// Without it, release builds fall back to the debug key so they still install with adb.
+val signingDir = rootProject.file("../private/signing")
+val signingProps = Properties().apply {
+    val f = signingDir.resolve("release.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
@@ -11,8 +21,19 @@ android {
         applicationId = "dev.caio.watchlauncher"
         minSdk = 30
         targetSdk = 30
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+    }
+
+    signingConfigs {
+        if (!signingProps.isEmpty) {
+            create("release") {
+                storeFile = signingDir.resolve(signingProps.getProperty("storeFile"))
+                storePassword = signingProps.getProperty("storePassword")
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = signingProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -22,9 +43,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // A personal build for one watch: the debug key makes the release APK installable
-            // with adb, also over a debug build, without keeping a keystore in the repository.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
