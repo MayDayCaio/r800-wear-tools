@@ -346,10 +346,12 @@ public struct BridgeStore {
         s.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
     }
 
+    /// First non-empty line of a typed prompt, cut to 60 characters. Prompts injected by tools
+    /// (they open with a tag such as `<relay …>` or `<task-notification>`) give no title.
     static func title(from prompt: String) -> String {
         let first = prompt.split(whereSeparator: \.isNewline)
             .map { oneLine(String($0)) }.first { !$0.isEmpty } ?? ""
-        return clip(first, 60)
+        return first.hasPrefix("<") ? "" : clip(first, 60)
     }
 
     /// Short text for a tool: MCP tools lose their `mcp__server__` prefix.

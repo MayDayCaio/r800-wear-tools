@@ -87,6 +87,16 @@ final class TestIDs: @unchecked Sendable {
         #expect(s.state().sessions[0].title == "Arregla el test de login")
     }
 
+    @Test func injectedPromptsNeverBecomeTheTitle() {
+        var s = store()
+        _ = s.handle(event("UserPromptSubmit", "s1", ["prompt": "<relay from=\"coordinator\" session=\"x\">\nhaz esto\n</relay>"]))
+        #expect(s.state().sessions[0].title == "")
+        _ = s.handle(event("UserPromptSubmit", "s1", ["prompt": "  <task-notification>…"]))
+        #expect(s.state().sessions[0].title == "")
+        _ = s.handle(event("UserPromptSubmit", "s1", ["prompt": "Arregla el login"]))
+        #expect(s.state().sessions[0].title == "Arregla el login")
+    }
+
     @Test func titleIsCutToSixtyCharacters() {
         var s = store()
         _ = s.handle(event("UserPromptSubmit", "s1", ["prompt": String(repeating: "ñ", count: 200)]))
