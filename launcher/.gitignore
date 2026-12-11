@@ -2,3 +2,5 @@ build
 .gradle
 local.properties
 *.apk
+# Contact sheets are derived from the PNGs next to them (see SCREENSHOTS.md).
+screenshots/*/sheets/

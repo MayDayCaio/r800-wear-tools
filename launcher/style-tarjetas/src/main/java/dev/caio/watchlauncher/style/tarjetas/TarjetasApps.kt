@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,14 +20,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,177 +38,188 @@ import dev.caio.watchlauncher.core.AppInfo
 import dev.caio.watchlauncher.core.TechState
 import dev.caio.watchlauncher.core.rememberAppIcon
 
-private const val SWITCHER_KEY = "style-switcher"
+/** Width the focused name may take: the chord of the round screen where its first line sits. */
+private val NAME_WIDTH = 224.dp
 
 /**
- * The last card, opened: the focused name on top, one honeycomb page of tiles (3 + 4 + 3) and the
- * hint. The bezel moves [focus]; only the focused page is composed, so at most ten icons are
+ * The last card, opened: the time and the focused name on top, one page of tiles centred on the
+ * screen (the 3 + 4 + 3 honeycomb when full) and the style switcher as a small button at the
+ * bottom. The bezel moves [focus]; only the focused page is composed, so at most ten icons are
  * decoded and held at a time however many apps are installed.
  */
 @Composable
 internal fun AppsView(
     apps: List<AppInfo>,
     focus: Int,
+    clock: String,
     tech: TechState,
-    ambient: Boolean,
     position: State<Float>,
     type: TarjetasType,
     labels: Labels,
     onOpen: (Int) -> Unit,
 ) {
-    val entryCount = apps.size + 1
-    val header = remember(apps, focus, labels) { appsHeader(apps, focus, labels) }
-    val page = pageOf(focus)
-    val pages = pageCount(entryCount)
+    val header = remember(apps, focus, clock, labels) { appsHeader(apps, focus, clock, labels) }
+    val page = pageOf(focus, apps.size)
     val headInteraction = remember { MutableInteractionSource() }
-    val hintInteraction = remember { MutableInteractionSource() }
+    val switcherInteraction = remember { MutableInteractionSource() }
 
     Box(
         Modifier.fillMaxSize().graphicsLayer {
-            // Fades in while the apps card grows into the whole screen.
-            alpha = (position.value - (APPS_CARD - 1)).coerceIn(0f, 1f)
+            // Comes in from 92 % while the notices card slides out above.
+            val p = position.value
+            alpha = appsAlpha(p)
+            val scale = appsScale(p)
+            scaleX = scale
+            scaleY = scale
         },
     ) {
-        // Name of the focused entry. The whole top band opens it: a large target for the bezel flow.
+        // The time, always first, and the name of the focused entry. The whole top band opens it:
+        // a large target for the bezel flow (turn, then tap without aiming).
         Box(
-            Modifier.fillMaxWidth().height(94.dp)
+            Modifier.fillMaxWidth().height(92.dp)
                 .clickable(interactionSource = headInteraction, indication = null, role = SemanticsRole.Button) { onOpen(focus) },
             contentAlignment = Alignment.TopCenter,
         ) {
-            Column(Modifier.padding(top = 32.dp).width(232.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(header.label, style = type.mono, color = TarjetasColors.Muted, maxLines = 1, softWrap = false)
-                Text(
-                    header.name, Modifier.padding(top = 2.dp), style = type.appName, color = TarjetasColors.Text,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                )
+            Column(Modifier.padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(header.label, style = type.mono14, color = TarjetasColors.Soft, maxLines = 1, softWrap = false)
+                // A long name steps down a size, then takes two lines; only then is it cut.
+                val name = rememberFitted(header.name, NAME_WIDTH, type.appNameSizes, type.appNameTwo)
+                Box(Modifier.width(NAME_WIDTH).height(46.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        name.text, Modifier.lineBox(name.style, name.lines), style = name.style, color = TarjetasColors.Text,
+                        maxLines = name.lines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
 
-        for (index in pageEntries(page, entryCount)) {
-            val app = apps.getOrNull(index)
-            val slot = index - page * PAGE_SIZE
-            key(app?.key ?: SWITCHER_KEY) {
+        if (apps.isEmpty()) {
+            Text(
+                labels.noApps, Modifier.align(Alignment.TopCenter).padding(top = 160.dp).lineBox(type.title),
+                style = type.title, color = TarjetasColors.Soft, maxLines = 1,
+            )
+        }
+        val entries = pageApps(page, apps.size)
+        val onPage = entries.last - entries.first + 1
+        val size = tileSize(apps.size)
+        for (index in entries) {
+            val app = apps[index]
+            val spot = tileSpot(index - entries.first, onPage, apps.size)
+            key(app.key) {
                 Tile(
                     app = app,
-                    name = app?.label ?: labels.switcher,
+                    size = size,
                     selected = index == focus,
-                    live = app != null && isLive(app, tech),
-                    ambient = ambient,
+                    live = isLive(app, tech),
                     type = type,
                     onClick = { onOpen(index) },
-                    // The touch cell is the whole grid pitch around the 60 px tile.
-                    modifier = Modifier.offset(
-                        x = (tileLeft(slot) - (TILE_PITCH_X - TILE_SIZE) / 2).dp,
-                        y = (tileTop(slot) - (TILE_PITCH_Y - TILE_SIZE) / 2).dp,
-                    ),
+                    // The touch cell is the whole grid pitch around the tile.
+                    modifier = Modifier.offset(x = (spot.left - TILE_GAP_X / 2).dp, y = (spot.top - TILE_GAP_Y / 2).dp),
                 )
             }
         }
 
+        // The style switcher: out of the grid, always in the same place, last stop of the bezel.
+        val switcherFocused = focus >= apps.size
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(58.dp)
-                .clickable(interactionSource = hintInteraction, indication = null, role = SemanticsRole.Button) { onOpen(focus) },
+            Modifier.align(Alignment.TopCenter).offset(y = SWITCHER_BAND_TOP.dp).width(168.dp).height((DESIGN_SIZE.toInt() - SWITCHER_BAND_TOP).dp)
+                .clickable(interactionSource = switcherInteraction, indication = null, role = SemanticsRole.Button) { onOpen(apps.size) }
+                .semantics { contentDescription = labels.switcher },
             contentAlignment = Alignment.TopCenter,
         ) {
-            Text(
-                stringResource(if (apps.isEmpty()) R.string.style_tarjetas_no_apps else R.string.style_tarjetas_hint_open),
-                Modifier.padding(top = 2.dp).width(200.dp),
-                style = type.mono, color = TarjetasColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-            )
-            if (pages > 1) PageDots(page, pages, Modifier.padding(top = 26.dp))
+            Disc(
+                selected = switcherFocused, live = false, glow = 12,
+                modifier = Modifier.padding(top = (SWITCHER_CENTRE_Y - SWITCHER_SIZE / 2 - SWITCHER_BAND_TOP).dp).size(SWITCHER_SIZE.dp),
+            ) {
+                SwitcherGlyph(if (switcherFocused) TarjetasColors.SelectedText else TarjetasColors.Soft, Modifier.size(20.dp))
+            }
         }
     }
 }
 
-/** One dot per page under the hint; the current one in amber. Drawn only when there are several pages. */
+/**
+ * A round tile ground: navy with a hairline, or amber-ringed, lit and 12 % larger when
+ * [selected]. [live] adds the green dot of the mock-up, top right.
+ */
 @Composable
-private fun PageDots(page: Int, pages: Int, modifier: Modifier = Modifier) {
-    Spacer(
-        modifier.width(120.dp).height(6.dp).drawBehind {
-            val gap = 9.dp.toPx()
-            val radius = 2.dp.toPx()
-            var x = size.width / 2f - gap * (pages - 1) / 2f
-            for (i in 0 until pages) {
-                drawCircle(if (i == page) TarjetasColors.Amber else TarjetasColors.TileBorder, radius, Offset(x, size.height / 2f))
-                x += gap
+private fun Disc(selected: Boolean, live: Boolean, glow: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier
+            .graphicsLayer {
+                val scale = if (selected) 1.12f else 1f
+                scaleX = scale
+                scaleY = scale
             }
-        },
-    )
+            .drawWithCache {
+                val radius = size.minDimension / 2f
+                val glowRadius = radius + glow.dp.toPx()
+                val edge = radius / glowRadius
+                val halo = if (selected) {
+                    // The soft halo of the mock-up: strongest at the rim, gone a few pixels out.
+                    Brush.radialGradient(
+                        0f to TarjetasColors.Glow.copy(alpha = 0.22f),
+                        edge to TarjetasColors.Glow.copy(alpha = 0.22f),
+                        edge + (1f - edge) * 0.45f to TarjetasColors.Glow.copy(alpha = 0.06f),
+                        1f to Color.Transparent,
+                        radius = glowRadius,
+                    )
+                } else {
+                    null
+                }
+                val border = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx())
+                onDrawWithContent {
+                    if (halo != null) drawCircle(halo, glowRadius)
+                    drawCircle(if (selected) TarjetasColors.SelectedFill else TarjetasColors.TileFill, radius)
+                    drawCircle(if (selected) TarjetasColors.Amber else TarjetasColors.TileBorder, radius - border.width / 2f, style = border)
+                    drawContent()
+                    if (live) {
+                        val centre = Offset(size.width - 10.dp.toPx(), 10.dp.toPx())
+                        drawCircle(Color.Black, 5.dp.toPx(), centre)
+                        drawCircle(TarjetasColors.Ok, 3.dp.toPx(), centre)
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 /**
- * One round tile: the app's real icon (its initial while it loads or when it has none), or the
- * pile-of-cards glyph for the style switcher when [app] is null. The focused tile is the amber one.
+ * One app: its real icon, in its own colours, or its initial while the icon loads or when it has
+ * none. The focus is told by the amber ring and the size, not by dimming the others.
  */
 @Composable
 private fun Tile(
-    app: AppInfo?,
-    name: String,
+    app: AppInfo,
+    size: Int,
     selected: Boolean,
     live: Boolean,
-    ambient: Boolean,
     type: TarjetasType,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val icon = if (app != null) rememberAppIcon(app, 38.dp) else null
-    val ink = if (selected) TarjetasColors.SelectedText else TarjetasColors.Soft
+    val iconSize = size * 2 / 3
+    val icon = rememberAppIcon(app, iconSize.dp)
     Box(
         modifier
-            .size(TILE_PITCH_X.dp, TILE_PITCH_Y.dp)
+            .size((size + TILE_GAP_X).dp, (size + TILE_GAP_Y).dp)
             .clickable(interactionSource = interaction, indication = null, role = SemanticsRole.Button, onClick = onClick)
-            .semantics { contentDescription = name },
+            .semantics { contentDescription = app.label },
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .size(TILE_SIZE.dp)
-                .graphicsLayer {
-                    val scale = if (selected) 1.12f else 1f
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .drawWithCache {
-                    val radius = size.minDimension / 2f
-                    val glowRadius = radius + 22.dp.toPx()
-                    val glow = if (selected && !ambient) {
-                        Brush.radialGradient(
-                            0f to TarjetasColors.Glow.copy(alpha = 0.28f),
-                            radius / glowRadius to TarjetasColors.Glow.copy(alpha = 0.28f),
-                            1f to Color.Transparent,
-                            radius = glowRadius,
-                        )
-                    } else {
-                        null
-                    }
-                    val border = Stroke(if (selected) 1.5.dp.toPx() else 1.dp.toPx())
-                    onDrawWithContent {
-                        if (glow != null) drawCircle(glow, glowRadius)
-                        if (!ambient) drawCircle(if (selected) TarjetasColors.SelectedFill else TarjetasColors.TileFill, radius)
-                        drawCircle(
-                            if (selected) TarjetasColors.Amber else TarjetasColors.TileBorder,
-                            radius - border.width / 2f, style = border,
-                        )
-                        drawContent()
-                        if (live) {
-                            // The mock-up's "live" dot, top right, ringed in black.
-                            val centre = Offset(size.width - 10.dp.toPx(), 10.dp.toPx())
-                            drawCircle(Color.Black, 5.dp.toPx(), centre)
-                            drawCircle(TarjetasColors.Ok, 3.dp.toPx(), centre)
-                        }
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                app == null -> SwitcherGlyph(ink, Modifier.size(GlyphSize))
-                icon != null -> Image(
+        Disc(selected, live, glow = 18, modifier = Modifier.size(size.dp)) {
+            if (icon != null) {
+                Image(
                     bitmap = icon, contentDescription = null,
-                    modifier = Modifier.size(38.dp).clip(CircleShape),
-                    alpha = if (selected) 1f else 0.88f,
+                    modifier = Modifier.size(iconSize.dp).clip(CircleShape).drawWithContent {
+                        drawContent()
+                        // A hairline of light so a white icon does not melt into the tile, nor a dark one.
+                        drawCircle(TarjetasColors.IconRing, this.size.minDimension / 2f - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+                    },
+                    alpha = if (selected) 1f else 0.85f,
                 )
-                else -> Text(tileInitial(app), style = type.initial, color = ink, maxLines = 1)
+            } else {
+                Text(tileInitial(app), style = type.initial, color = if (selected) TarjetasColors.SelectedText else TarjetasColors.Soft, maxLines = 1)
             }
         }
     }

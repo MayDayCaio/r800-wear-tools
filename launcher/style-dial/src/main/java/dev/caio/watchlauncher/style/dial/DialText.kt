@@ -7,10 +7,12 @@ import dev.caio.watchlauncher.core.Es
 import dev.caio.watchlauncher.core.LauncherState
 import dev.caio.watchlauncher.core.RootLock
 import dev.caio.watchlauncher.core.nextTimed
+import java.time.Duration
 
 /*
- * Text decisions of the Dial style as pure functions of LauncherState. Every datum that is
- * missing becomes a Spanish empty state from strings.xml; no function here invents a value.
+ * Text decisions of the Dial style as pure functions of LauncherState. The rule: show what exists.
+ * A datum that is missing is left out, or becomes one quiet Spanish line from strings.xml when its
+ * absence is itself worth knowing; no function here invents a value.
  */
 
 /** A piece of text: already formatted data, or a string resource with its arguments. */
@@ -22,38 +24,63 @@ sealed interface DialText {
 enum class DialTone {
     /** Regular data. */
     NORMAL,
+    /** Meant to be read, but not data: a prompt. */
+    SOFT,
     /** Secondary data and empty states. */
     DIM,
-    /** Needs attention: root open, battery low. */
+    /** Needs attention: root open, tunnel down. */
     WARN,
     /** Healthy: tunnel up, root locked. */
     OK,
 }
 
-/** One row: an optional amber [lead] ("17:30") and [parts] joined with " · ". */
+/**
+ * One row: an optional amber [lead] ("17:30"), then [parts] joined with " · ". [leadJoin] is what
+ * stands between the lead and the rest. [mono] rows are addresses: they keep the monospaced face.
+ */
 data class DialLine(
     val parts: List<DialText>,
     val lead: DialText? = null,
     val tone: DialTone = DialTone.NORMAL,
+    val leadJoin: String = SEPARATOR,
+    val mono: Boolean = false,
 ) {
-    constructor(part: DialText, tone: DialTone = DialTone.NORMAL) : this(listOf(part), null, tone)
+    constructor(part: DialText, tone: DialTone = DialTone.NORMAL, mono: Boolean = false) :
+        this(listOf(part), null, tone, SEPARATOR, mono)
+
+    companion object {
+        const val SEPARATOR = " · "
+    }
 }
 
-/** The home screen, index on "Hoy". */
+/** The battery beside the date: a small glyph and the bare figure. */
+data class BatteryBadge(val level: Int, val charging: Boolean) {
+    /** A warning at [LOW_BATTERY] or less, unless it is charging. */
+    val low: Boolean get() = level <= LOW_BATTERY && !charging
+}
+
+/** The home screen, index on "Hoy". Anything null or absent is simply not drawn. */
 data class TodayModel(
     val date: String,
     val time: String,
-    val light: DialLine,
-    val agenda: DialLine,
-    val weather: DialLine,
-    val battery: DialLine,
+    val battery: BatteryBadge?,
+    /** "queda 1 h 08 de luz"; null when the sun times are unknown. */
+    val light: DialLine?,
+    /** True between sunset and sunrise: the light line and its arc turn from amber to grey. */
+    val night: Boolean,
+    /** At most two rows under the rule: the agenda, then the weather. */
+    val rows: List<DialLine>,
+    /** The one line the ambient screen keeps: an event that is near, else the light. */
+    val ambientLine: DialLine?,
+    /** True when [ambientLine] is the light line (it is then set like [light]). */
+    val ambientIsLight: Boolean,
 )
 
 /** The centre of the dial for an app or the style switcher. */
 data class SlotModel(
     val title: DialText,
-    val primary: DialLine,
-    val secondary: DialLine?,
+    /** Live data of the app: none, one or two rows. */
+    val rows: List<DialLine>,
     /** Label of the pill that activates the slot. */
     val action: DialText,
 )
@@ -61,33 +88,71 @@ data class SlotModel(
 /** Battery level at or under which the figure turns into a warning (unless charging). */
 const val LOW_BATTERY = 15
 
-private fun res(@StringRes id: Int, vararg args: String) = DialText.Res(id, args.toList())
-private fun empty(@StringRes id: Int) = DialLine(res(id), DialTone.DIM)
+/** The ambient screen names the next event only when it starts within this long (or is on now). */
+val AMBIENT_EVENT_HORIZON: Duration = Duration.ofHours(2)
 
-fun todayModel(state: LauncherState): TodayModel = TodayModel(
-    date = Es.shortDate(state.now.toLocalDate()).uppercase(),
-    time = Es.time(state.now.toLocalTime()),
-    light = state.daylight
-        ?.let { DialLine(DialText.Plain(Es.daylightLeft(state.now.toLocalTime(), it))) }
-        ?: empty(R.string.style_dial_no_light),
-    agenda = agendaLine(state, offerPermission = true),
-    weather = weatherLine(state),
-    battery = batteryLine(state.battery, restingTone = DialTone.DIM),
+private fun res(@StringRes id: Int, vararg args: String) = DialText.Res(id, args.toList())
+private fun quiet(@StringRes id: Int) = DialLine(res(id), DialTone.DIM)
+
+fun todayModel(state: LauncherState): TodayModel {
+    val time = state.now.toLocalTime()
+    val light = state.daylight?.let { DialLine(DialText.Plain(Es.daylightLeft(time, it))) }
+    val near = state.events?.nextTimed(state.now)?.takeIf {
+        it.isOngoing(state.now) || Duration.between(state.now, it.start) <= AMBIENT_EVENT_HORIZON
+    }
+    return TodayModel(
+        date = Es.shortDate(state.now.toLocalDate()).uppercase(),
+        time = Es.time(time),
+        battery = state.battery?.let { BatteryBadge(it.level, it.charging) },
+        light = light,
+        night = state.daylight?.isDay(time) == false,
+        rows = todayRows(state),
+        ambientLine = if (near != null) agendaLine(state, home = true) else light,
+        ambientIsLight = near == null,
+    )
+}
+
+/**
+ * The rows under the rule of the home screen: the agenda, then the weather if it is known.
+ * With no source answered at all there is one quiet line instead of a list of apologies, and the
+ * offer to allow the calendar when that is what is missing.
+ */
+fun todayRows(state: LauncherState): List<DialLine> {
+    val nothing = state.daylight == null && state.weather == null && state.events == null
+    if (nothing) {
+        return listOfNotNull(
+            quiet(R.string.style_dial_nothing_yet),
+            allowCalendarLine().takeUnless { state.permissions.calendar },
+        )
+    }
+    return listOfNotNull(agendaLine(state, home = true), weatherLine(state))
+}
+
+/** "permitir agenda", the verb in amber: the one thing on the home screen that asks for a tap. */
+private fun allowCalendarLine() = DialLine(
+    parts = listOf(res(R.string.style_dial_allow_calendar_what)),
+    lead = res(R.string.style_dial_allow_calendar_verb),
+    tone = DialTone.SOFT,
+    leadJoin = " ",
 )
 
-/** "17:30 · Revisión PR", "ahora · Revisión PR", "hoy · Festivo", or why there is nothing to show. */
-fun agendaLine(state: LauncherState, offerPermission: Boolean): DialLine {
+/**
+ * "17:30 · Revisión PR", "ahora · Revisión PR", "hoy · Festivo", "nada pendiente", or why there is
+ * nothing to show. At [home] a missing permission is an offer ("permitir agenda"); under the
+ * calendar app it is a status, because there the pill is the offer.
+ */
+fun agendaLine(state: LauncherState, home: Boolean): DialLine {
     val events = state.events ?: return when {
-        state.permissions.calendar -> empty(R.string.style_dial_no_calendar)
-        offerPermission -> empty(R.string.style_dial_calendar_permission_tap)
-        else -> empty(R.string.style_dial_calendar_permission)
+        state.permissions.calendar -> quiet(R.string.style_dial_no_calendar)
+        home -> allowCalendarLine()
+        else -> quiet(R.string.style_dial_calendar_permission)
     }
     val next = events.nextTimed(state.now)
     if (next != null) {
         val lead = if (next.isOngoing(state.now)) res(R.string.style_dial_now) else DialText.Plain(Es.time(next.start.toLocalTime()))
         return DialLine(listOf(DialText.Plain(next.title)), lead)
     }
-    val allDay = events.firstOrNull { it.allDay } ?: return empty(R.string.style_dial_free)
+    val allDay = events.firstOrNull { it.allDay } ?: return quiet(R.string.style_dial_free)
     return DialLine(listOf(DialText.Plain(allDay.title)), res(R.string.style_dial_all_day))
 }
 
@@ -103,9 +168,9 @@ fun agendaDetailLine(state: LauncherState): DialLine? {
     return DialLine(listOfNotNull(whenText, place), tone = DialTone.DIM)
 }
 
-/** "12° · lluvia a las 18", "12° · lluvia ahora", "12° · despejado", "12°". */
-fun weatherLine(state: LauncherState): DialLine {
-    val weather = state.weather ?: return empty(R.string.style_dial_no_weather)
+/** "12° · lluvia a las 18", "12° · lluvia ahora", "12° · despejado", "12°"; null when the weather is unknown. */
+fun weatherLine(state: LauncherState): DialLine? {
+    val weather = state.weather ?: return null
     val now = state.now.toLocalDateTime()
     val rain = weather.nextRain(now)
     val sky = when {
@@ -123,18 +188,43 @@ fun weatherRangeLine(state: LauncherState): DialLine? {
     return DialLine(res(R.string.style_dial_max_min, Es.temperature(max), Es.temperature(min)), DialTone.DIM)
 }
 
-/** "62 %", "62 % · carga"; a warning at [LOW_BATTERY] or less while not charging. */
-fun batteryLine(battery: Battery?, restingTone: DialTone): DialLine {
-    battery ?: return empty(R.string.style_dial_no_battery)
+/** "batería 62 %", "batería 62 % · cargando"; a warning when low. Null when the level is unknown. */
+fun batteryLine(battery: Battery?): DialLine? {
+    battery ?: return null
+    val badge = BatteryBadge(battery.level, battery.charging)
     val parts = listOfNotNull(
-        DialText.Plain(Es.percent(battery.level)),
+        res(R.string.style_dial_battery, Es.percent(battery.level)),
         if (battery.charging) res(R.string.style_dial_charging) else null,
     )
-    val low = battery.level <= LOW_BATTERY && !battery.charging
-    return DialLine(parts, tone = if (low) DialTone.WARN else restingTone)
+    return DialLine(parts, tone = if (badge.low) DialTone.WARN else DialTone.NORMAL)
 }
 
-/** Apps the launcher has live data for; every other app shows how often it was opened from here. */
+/**
+ * The state of a Claude session in a fixed vocabulary, so the row never needs cutting:
+ * "espera respuesta", "trabajando", "terminado", each with "hace 22 min" when the source says
+ * when. A status that says none of that is shown as it comes.
+ */
+fun claudeStatus(status: String): DialLine {
+    val text = status.trim().lowercase()
+    val ago = AGO.find(text)?.value?.let { DialText.Plain(it) }
+    val state = when {
+        WAITING.any { it in text } -> res(R.string.style_dial_claude_waiting)
+        WORKING.any { it in text } -> res(R.string.style_dial_claude_working)
+        DONE.any { it in text } -> res(R.string.style_dial_claude_done)
+        else -> null
+    }
+    return when {
+        state != null -> DialLine(listOfNotNull(state, ago), tone = DialTone.DIM)
+        else -> DialLine(DialText.Plain(status.trim()), DialTone.DIM)
+    }
+}
+
+private val AGO = Regex("""hace \d+ (?:min|h(?: \d{2})?)""")
+private val WAITING = listOf("esper", "wait", "pregunta", "permiso")
+private val WORKING = listOf("trabaj", "work", "running", "ejecut", "pensando", "thinking")
+private val DONE = listOf("termin", "done", "finish", "complet", "listo")
+
+/** Apps the launcher has live data for; every other app shows its name and nothing else. */
 enum class AppKind { WEATHER, CALENDAR, TAILSCALE, ROOT, SETTINGS, CLAUDE, HEALTH, OTHER }
 
 fun appKind(app: AppInfo): AppKind {
@@ -154,44 +244,57 @@ fun appKind(app: AppInfo): AppKind {
     }
 }
 
-/** "sin abrir todavía", "abierta 1 vez", "abierta 9 veces": the one datum every app has. */
-fun usageLine(app: AppInfo): DialLine = when {
-    app.launchCount <= 0 -> empty(R.string.style_dial_never_opened)
-    app.launchCount == 1 -> DialLine(res(R.string.style_dial_opened_once), DialTone.DIM)
-    else -> DialLine(res(R.string.style_dial_opened_times, Es.thousands(app.launchCount)), DialTone.DIM)
+/**
+ * True while [app]'s datum is missing only because its permission was never granted: then its
+ * row says so and its pill asks for it ("Permitir").
+ */
+fun needsPermission(app: AppInfo, state: LauncherState): Boolean = when (appKind(app)) {
+    AppKind.CALENDAR -> state.events == null && !state.permissions.calendar
+    AppKind.HEALTH -> state.steps == null && !state.permissions.activity
+    else -> false
 }
 
 fun slotModel(slot: DialSlot, state: LauncherState): SlotModel? = when (slot) {
     DialSlot.Today -> null
     DialSlot.Styles -> SlotModel(
         title = res(R.string.style_dial_styles),
-        primary = DialLine(res(R.string.style_dial_styles_hint)),
-        secondary = DialLine(res(R.string.style_dial_styles_current), DialTone.DIM),
+        rows = listOf(DialLine(res(R.string.style_dial_styles_hint), DialTone.DIM)),
         action = res(R.string.style_dial_choose),
     )
     is DialSlot.App -> appModel(slot.app, state)
 }
 
 private fun appModel(app: AppInfo, state: LauncherState): SlotModel {
-    val usage = usageLine(app)
-    val wifi = state.tech.wlanIp?.let { DialLine(DialText.Plain(it), DialTone.DIM) } ?: empty(R.string.style_dial_no_wifi)
-    val (primary, secondary) = when (appKind(app)) {
-        AppKind.WEATHER -> weatherLine(state) to (weatherRangeLine(state) ?: usage)
-        AppKind.CALENDAR -> agendaLine(state, offerPermission = false) to (agendaDetailLine(state) ?: usage)
+    val wifi = state.tech.wlanIp?.let { DialLine(DialText.Plain(it), DialTone.DIM, mono = true) } ?: quiet(R.string.style_dial_no_wifi)
+    val steps = state.steps
+    val rows: List<DialLine> = when (appKind(app)) {
+        AppKind.WEATHER -> weatherLine(state)?.let { listOfNotNull(it, weatherRangeLine(state)) }
+            ?: listOf(quiet(R.string.style_dial_no_weather))
+        AppKind.CALENDAR -> listOfNotNull(agendaLine(state, home = false), agendaDetailLine(state))
         AppKind.TAILSCALE -> state.tech.tailscaleIp
-            ?.let { DialLine(res(R.string.style_dial_tunnel_up), DialTone.OK) to DialLine(DialText.Plain(it), DialTone.DIM) }
-            ?: (empty(R.string.style_dial_tunnel_down) to usage)
-        AppKind.ROOT -> when (state.tech.rootLock) {
-            RootLock.LOCKED -> DialLine(res(R.string.style_dial_root_locked), DialTone.OK)
-            RootLock.OPEN -> DialLine(res(R.string.style_dial_root_open), DialTone.WARN)
-            null -> empty(R.string.style_dial_root_unknown)
-        } to wifi
-        AppKind.SETTINGS -> batteryLine(state.battery, restingTone = DialTone.NORMAL) to wifi
+            ?.let { listOf(DialLine(res(R.string.style_dial_tunnel_up), DialTone.OK), DialLine(DialText.Plain(it), DialTone.DIM, mono = true)) }
+            ?: listOf(DialLine(res(R.string.style_dial_tunnel_down), DialTone.WARN))
+        AppKind.ROOT -> listOf(
+            when (state.tech.rootLock) {
+                RootLock.LOCKED -> DialLine(res(R.string.style_dial_root_locked), DialTone.OK)
+                RootLock.OPEN -> DialLine(res(R.string.style_dial_root_open), DialTone.WARN)
+                null -> quiet(R.string.style_dial_root_unknown)
+            },
+            wifi,
+        )
+        AppKind.SETTINGS -> listOfNotNull(batteryLine(state.battery), wifi)
         AppKind.CLAUDE -> state.claude
-            ?.let { DialLine(DialText.Plain(it.title)) to DialLine(DialText.Plain(it.status), DialTone.DIM) }
-            ?: (empty(R.string.style_dial_no_session) to usage)
-        AppKind.HEALTH -> (state.steps?.let { DialLine(DialText.Plain(Es.steps(it))) } ?: empty(R.string.style_dial_no_steps)) to usage
-        AppKind.OTHER -> usage to null
+            ?.let { listOf(DialLine(DialText.Plain(it.title.trim())), claudeStatus(it.status)) }
+            ?: listOf(quiet(R.string.style_dial_no_session))
+        AppKind.HEALTH -> listOf(
+            when {
+                steps != null -> DialLine(DialText.Plain(Es.steps(steps)))
+                needsPermission(app, state) -> quiet(R.string.style_dial_steps_permission)
+                else -> quiet(R.string.style_dial_no_steps)
+            },
+        )
+        AppKind.OTHER -> emptyList()
     }
-    return SlotModel(DialText.Plain(app.label), primary, secondary, res(R.string.style_dial_open))
+    val action = if (needsPermission(app, state)) R.string.style_dial_allow else R.string.style_dial_open
+    return SlotModel(DialText.Plain(app.label), rows, res(action))
 }

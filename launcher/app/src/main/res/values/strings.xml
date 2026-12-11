@@ -1,9 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Apps</string>
-    <string name="switcher_title">ESTILO</string>
-    <string name="switcher_current">en uso</string>
+    <string name="switcher_title">ESTILOS</string>
+    <string name="switcher_current">EN USO</string>
+    <string name="switcher_use">usar</string>
+    <!-- One line per style, 32 characters at most: it must stay clear of the page dots at 14 px mono. -->
+    <string name="switcher_about_tarjetas">el día en una pila de tarjetas</string>
+    <string name="switcher_about_constelacion">tu día dibujado en el cielo</string>
+    <string name="switcher_about_dial">la hora y un anillo de apps</string>
+    <string name="switcher_about_terminal">el día en líneas de consola</string>
+    <string name="switcher_about_atlas">un cuaderno de cinco hojas</string>
     <string name="switcher_permissions">Permisos</string>
-    <string name="switcher_permissions_hint">calendario y pasos</string>
+    <string name="switcher_permissions_hint">para el calendario y los pasos</string>
+    <string name="switcher_permissions_grant">permitir</string>
+    <!-- Read by screen readers: position in the list. -->
+    <string name="switcher_position">%1$d de %2$d</string>
     <string name="launch_failed">No se pudo abrir %1$s</string>
 </resources>

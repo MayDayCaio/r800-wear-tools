@@ -19,6 +19,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.wear.ambient.AmbientLifecycleObserver
 import dev.caio.watchlauncher.core.AppInfo
 import dev.caio.watchlauncher.core.LauncherActions
 import dev.caio.watchlauncher.core.LauncherColors
@@ -41,6 +44,17 @@ class MainActivity : ComponentActivity() {
     private val permissionRequest =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { repository.refresh() }
 
+    // Always-on: the styles draw their sparse ambient screen, the sources pause, and the system
+    // wakes us about once a minute to move the clock.
+    private val ambientCallback = object : AmbientLifecycleObserver.AmbientLifecycleCallback {
+        override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) {
+            switcherOpen.value = false
+            repository.setAmbient(true)
+        }
+        override fun onUpdateAmbient() = repository.onAmbientTick()
+        override fun onExitAmbient() = repository.setAmbient(false)
+    }
+
     private val actions = object : LauncherActions {
         override fun launch(app: AppInfo) = this@MainActivity.launch(app)
         override fun openStyleSwitcher() { switcherOpen.value = true }
@@ -53,6 +67,7 @@ class MainActivity : ComponentActivity() {
         repository = LauncherRepository(applicationContext)
         prefs = LauncherPrefs(this)
         styleKey.value = prefs.styleKey
+        observeAmbient()
 
         // A home screen has nowhere to go back to; back only closes the switcher.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -117,6 +132,22 @@ class MainActivity : ComponentActivity() {
         repository.stop()
     }
 
+    /**
+     * Ambient support comes from the wearable shared library of the system image. This watch runs
+     * an unofficial port, so a missing or odd library must never take the home screen down with
+     * it: any failure just leaves the launcher without an always-on screen.
+     */
+    private fun observeAmbient() {
+        val observer = try {
+            AmbientLifecycleObserver(this, ambientCallback)
+        } catch (e: LinkageError) {
+            return
+        } catch (e: RuntimeException) {
+            return
+        }
+        lifecycle.addObserver(GuardedLifecycleObserver(observer))
+    }
+
     private fun requestMissingPermissions() {
         val missing = PERMISSIONS.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) permissionRequest.launch(missing.toTypedArray())
@@ -136,4 +167,27 @@ class MainActivity : ComponentActivity() {
     private companion object {
         val PERMISSIONS = listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.ACTIVITY_RECOGNITION)
     }
+}
+
+/** Forwards the lifecycle to [inner] until it fails once; from then on it is left alone. */
+private class GuardedLifecycleObserver(private val inner: DefaultLifecycleObserver) : DefaultLifecycleObserver {
+    private var broken = false
+
+    private inline fun guarded(call: () -> Unit) {
+        if (broken) return
+        try {
+            call()
+        } catch (e: LinkageError) {
+            broken = true
+        } catch (e: RuntimeException) {
+            broken = true
+        }
+    }
+
+    override fun onCreate(owner: LifecycleOwner) = guarded { inner.onCreate(owner) }
+    override fun onStart(owner: LifecycleOwner) = guarded { inner.onStart(owner) }
+    override fun onResume(owner: LifecycleOwner) = guarded { inner.onResume(owner) }
+    override fun onPause(owner: LifecycleOwner) = guarded { inner.onPause(owner) }
+    override fun onStop(owner: LifecycleOwner) = guarded { inner.onStop(owner) }
+    override fun onDestroy(owner: LifecycleOwner) = guarded { inner.onDestroy(owner) }
 }

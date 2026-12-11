@@ -1,11 +1,15 @@
 package dev.caio.watchlauncher.style.tarjetas
 
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
@@ -23,31 +27,39 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.caio.watchlauncher.core.AppInfo
 import dev.caio.watchlauncher.core.HomeStyle
 import dev.caio.watchlauncher.core.LauncherActions
 import dev.caio.watchlauncher.core.LauncherColors
 import dev.caio.watchlauncher.core.LauncherState
 import dev.caio.watchlauncher.core.mostUsed
 import dev.caio.watchlauncher.core.rotaryDetents
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.temporal.ChronoField
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -55,6 +67,7 @@ import kotlin.math.min
  * "Pila de tarjetas": a vertical pile of cards that answers "how is my day going" at a glance.
  * "Now" is always on top; each bezel click folds the focused card away and opens the next one
  * (weather, body, notices) until the last card, the apps, where the bezel moves the app focus.
+ * The time is on every screen, and always-on shows only the time, the next event and the date.
  *
  * The app registry refers to this object by name, so keep the name, package and [key].
  */
@@ -66,20 +79,41 @@ object TarjetasStyle : HomeStyle {
     override fun Content(state: LauncherState, actions: LauncherActions, modifier: Modifier) {
         // Most used first, so the daily apps sit on the first page; ties stay alphabetical.
         val apps = remember(state.apps) { state.apps.mostUsed() }
-        val entryCount = apps.size + 1 // the style switcher is the last entry
+        val entryCount = apps.size + 1 // the style switcher is the last stop of the bezel
 
         var nav by remember { mutableStateOf(Nav()) }
         val position = remember { Animatable(0f) }
         val scope = rememberCoroutineScope()
         val view = LocalView.current
+        // When the user last touched the screen or turned the bezel, on the clock that keeps
+        // counting while the watch sleeps.
+        val touched = remember { longArrayOf(SystemClock.elapsedRealtime()) }
+        val dimmed = remember { booleanArrayOf(false) }
 
         LaunchedEffect(state.homePresses) { nav = Nav() }
         LaunchedEffect(entryCount) { nav = nav.clamped(entryCount) }
-        // The only animation of the style: 260 ms per card change, nothing while idle.
+        // The only animation of the style: 180 ms per card change, slowing into place so a fast
+        // spin of the bezel stays legible. Nothing moves while idle.
         LaunchedEffect(nav.card) {
-            position.animateTo(nav.card.toFloat(), tween(durationMillis = 260, easing = FastOutSlowInEasing))
+            position.animateTo(nav.card.toFloat(), tween(durationMillis = 180, easing = LinearOutSlowInEasing))
         }
-        // Coming back from an app the day is on top again, without replaying the animation.
+        // Always-on never shows the card that was open; and waking up more than a moment after
+        // the last touch starts from "now" again, without replaying the animation.
+        LaunchedEffect(state.ambient, state.now) {
+            suspend fun backToNow() {
+                nav = Nav()
+                position.snapTo(0f)
+            }
+            if (state.ambient) {
+                dimmed[0] = true
+                delay((RESUME_MILLIS - (SystemClock.elapsedRealtime() - touched[0])).coerceAtLeast(0L))
+                backToNow()
+            } else if (dimmed[0]) {
+                dimmed[0] = false
+                if (wakesOnNow(SystemClock.elapsedRealtime() - touched[0])) backToNow()
+            }
+        }
+        // Coming back from an app the day is on top again.
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         DisposableEffect(lifecycle) {
             val observer = LifecycleEventObserver { _, event ->
@@ -93,6 +127,7 @@ object TarjetasStyle : HomeStyle {
         }
 
         fun move(to: Nav, tick: Boolean) {
+            touched[0] = SystemClock.elapsedRealtime()
             if (to == nav) return
             nav = to
             if (tick) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -103,15 +138,26 @@ object TarjetasStyle : HomeStyle {
         val swipeVelocity = with(systemDensity) { 250.dp.toPx() }
         val dragged = remember { floatArrayOf(0f) }
 
-        BoxWithConstraints(
-            modifier
-                .fillMaxSize()
-                .background(LauncherColors.Black)
-                // The bezel ticks by itself in the core helper; touch gets the same tick below.
-                .rotaryDetents { step -> move(nav.rotated(step, entryCount), tick = false) }
+        TarjetasScreen(
+            state = state,
+            apps = apps,
+            nav = nav,
+            position = position.asState(),
+            actions = actions,
+            onMove = { move(it, tick = true) },
+            modifier = modifier
+                // The bezel ticks by itself in the core helper; touch gets the same tick in move().
+                .rotaryDetents(enabled = !state.ambient) { step -> move(nav.rotated(step, entryCount), tick = false) }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        touched[0] = SystemClock.elapsedRealtime()
+                    }
+                }
                 .draggable(
                     state = rememberDraggableState { dragged[0] += it },
                     orientation = Orientation.Vertical,
+                    enabled = !state.ambient,
                     onDragStarted = { dragged[0] = 0f },
                     onDragStopped = { velocity ->
                         val total = dragged[0]
@@ -121,97 +167,166 @@ object TarjetasStyle : HomeStyle {
                         }
                     },
                 ),
-            contentAlignment = Alignment.Center,
-        ) {
-            // One dp is one pixel of the 360 px mock-up from here on, whatever the real density.
-            val side = min(constraints.maxWidth, constraints.maxHeight).coerceAtLeast(1)
-            val design = remember(side, systemDensity.fontScale) {
-                Density(side / DESIGN_SIZE, cappedFontScale(systemDensity.fontScale))
-            }
-            val type = remember(design) { TarjetasType(design) }
-            val labels = rememberLabels()
+        )
+    }
+}
 
-            val now = remember(state.now, state.events, state.permissions, labels) { nowModel(state, labels) }
-            val weather = remember(state.now, state.weather, state.daylight, labels) { weatherModel(state, labels) }
-            val body = remember(state.battery, state.steps, state.permissions, labels) { bodyModel(state, labels) }
-            val notices = remember(state.now, state.tech, state.weather, state.battery, state.claude, labels) {
-                noticesModel(state, labels)
-            }
-            val appsLine = remember(apps.size, labels) { appsSummary(apps.size, labels) }
-            val appsOpen by remember { derivedStateOf { position.value > APPS_CARD - 1 + 0.01f } }
-            val settled = position.asState()
+/**
+ * The whole style for a given [nav] and animated stack [position], without any input handling of
+ * its own beyond taps: the screenshot tests render it directly at any point of a transition.
+ */
+@Composable
+internal fun TarjetasScreen(
+    state: LauncherState,
+    apps: List<AppInfo>,
+    nav: Nav,
+    position: State<Float>,
+    actions: LauncherActions,
+    onMove: (Nav) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val entryCount = apps.size + 1
+    val systemDensity = LocalDensity.current
+    BoxWithConstraints(
+        modifier.fillMaxSize().background(LauncherColors.Black),
+        contentAlignment = Alignment.Center,
+    ) {
+        // One dp, and one sp, is one pixel of the 360 px mock-up from here on, whatever the real
+        // density. The system font scale is applied by the type itself, as far as the cards hold it.
+        val side = min(constraints.maxWidth, constraints.maxHeight).coerceAtLeast(1)
+        val design = remember(side) { Density(side / DESIGN_SIZE, 1f) }
+        val type = remember(systemDensity.fontScale) { TarjetasType(cappedFontScale(systemDensity.fontScale)) }
+        val labels = rememberLabels()
 
-            CompositionLocalProvider(LocalDensity provides design) {
+        CompositionLocalProvider(LocalDensity provides design) {
+            if (state.ambient) {
+                val ambient = remember(state.now, state.events, state.battery, labels) { ambientModel(state, labels) }
                 Box(Modifier.size(DESIGN_SIZE.dp)) {
-                    StackCard(0, settled, state.ambient, onClick = {
-                        when {
-                            nav.card != 0 -> move(Nav(0), tick = true)
-                            now.action == NowAction.REQUEST_PERMISSIONS -> actions.requestPermissions()
-                            now.action == NowAction.REFRESH -> actions.refresh()
-                        }
-                    }) { role -> NowCard(now, role, type) }
-
-                    StackCard(1, settled, state.ambient, onClick = {
-                        if (nav.card != 1) move(Nav(1), tick = true) else if (weather.temperature == null) actions.refresh()
-                    }) { role -> WeatherCard(weather, role, type, labels) }
-
-                    StackCard(2, settled, state.ambient, onClick = {
-                        if (nav.card != 2) move(Nav(2), tick = true) else if (body.needsPermission) actions.requestPermissions()
-                    }) { role -> BodyCard(body, role, type) }
-
-                    StackCard(3, settled, state.ambient, onClick = {
-                        if (nav.card != 3) move(Nav(3), tick = true) else actions.refresh()
-                    }) { role -> NoticesCard(notices, role, type) }
-
-                    StackCard(APPS_CARD, settled, state.ambient, onClick = {
-                        if (nav.card != APPS_CARD) move(Nav(APPS_CARD), tick = true)
-                    }) { _ -> PeekLine(appsLine, type) }
-
-                    if (appsOpen) {
-                        AppsView(
-                            apps = apps,
-                            focus = nav.entry.coerceIn(0, entryCount - 1),
-                            tech = state.tech,
-                            ambient = state.ambient,
-                            position = settled,
-                            type = type,
-                            labels = labels,
-                            onOpen = { index ->
-                                val app = apps.getOrNull(index)
-                                if (nav.card == APPS_CARD) nav = nav.copy(entry = index.coerceIn(0, entryCount - 1))
-                                if (app != null) actions.launch(app) else actions.openStyleSwitcher()
-                            },
-                        )
-                    }
-                    StackIndicator(settled)
+                    AmbientFace(ambient, state.now.get(ChronoField.MINUTE_OF_DAY), type)
                 }
+            } else {
+                Stack(state, apps, nav, entryCount, position, actions, onMove, type, labels)
             }
         }
     }
 }
 
+@Composable
+private fun Stack(
+    state: LauncherState,
+    apps: List<AppInfo>,
+    nav: Nav,
+    entryCount: Int,
+    position: State<Float>,
+    actions: LauncherActions,
+    onMove: (Nav) -> Unit,
+    type: TarjetasType,
+    labels: Labels,
+) {
+    val now = remember(state.now, state.events, state.permissions, state.battery, labels) { nowModel(state, labels) }
+    val weather = remember(state.now, state.weather, state.daylight, labels) { weatherModel(state, labels) }
+    val body = remember(state.battery, state.steps, state.permissions, labels) { bodyModel(state, labels) }
+    val notices = remember(state.now, state.tech, state.weather, state.battery, state.claude, labels) {
+        noticesModel(state, labels)
+    }
+    val appsLine = remember(apps.size, labels) { appsSummary(apps.size, labels) }
+    val appsOpen by remember(position) { derivedStateOf { position.value > APPS_CARD - 1 + 0.01f } }
+
+    // The faces nobody is looking at yet are composed one frame after the first, so they do not
+    // hold up start-up and a bezel click finds them ready.
+    var warm by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        warm = true
+    }
+
+    // Taps on the stack are resolved by horizontal bands, not by the small card boxes.
+    val onTap = rememberUpdatedState { y: Float ->
+        if (nav.card != APPS_CARD) {
+            val target = tapTarget(nav.card, y)
+            when {
+                target != nav.card -> onMove(Nav(target))
+                target == 0 && now.action == NowAction.REQUEST_PERMISSIONS -> actions.requestPermissions()
+                target == 0 && now.action == NowAction.REFRESH -> actions.refresh()
+                target == 1 && weather.degrees == null -> actions.refresh()
+                target == 2 && body.needsPermission -> actions.requestPermissions()
+                target == NOTICES_CARD -> actions.refresh()
+            }
+        }
+    }
+
+    Box(Modifier.size(DESIGN_SIZE.dp).pointerInput(Unit) { detectTapGestures { onTap.value(it.y / density) } }) {
+        val focus = nav.entry.coerceIn(0, entryCount - 1)
+        // Under the cards: the notices card slides off the grid, which grows in behind it.
+        if (appsOpen) {
+            AppsView(
+                apps = apps,
+                focus = focus,
+                clock = now.clock,
+                tech = state.tech,
+                position = position,
+                type = type,
+                labels = labels,
+                onOpen = { index ->
+                    val app = apps.getOrNull(index)
+                    if (nav.card == APPS_CARD) onMove(nav.copy(entry = index.coerceIn(0, entryCount - 1)))
+                    if (app != null) actions.launch(app) else actions.openStyleSwitcher()
+                },
+            )
+        }
+        StackCard(1, position, warm) { role -> WeatherCard(weather, role, type, labels) }
+        StackCard(2, position, warm) { role -> BodyCard(body, role, type, labels) }
+        StackCard(NOTICES_CARD, position, warm) { role -> NoticesCard(notices, role, type) }
+        StackCard(APPS_CARD, position, warm) { _ -> PeekLine(appsLine, type) }
+        // Last, so the cards that fold away slip behind the clock.
+        StackCard(0, position, warm, overlay = { TravellingClock(now, position, type) }) { role -> NowCard(now, role, type) }
+        PositionTrack(
+            position = position,
+            warnings = notices.warnings,
+            markColor = if (notices.urgent) TarjetasColors.Warn else TarjetasColors.Amber,
+            pages = pageCount(apps.size),
+            page = pageOf(focus, apps.size),
+        )
+    }
+}
+
 /**
- * The scroll track at 3 o'clock with its amber thumb, and the ring of bezel ticks that turns and
- * shows only while the stack moves from one card to the next.
+ * The track at 3 o'clock: one segment per card, the amber one where the stack is, and the notices
+ * segment tinted in [markColor] while a warning waits there. Inside the apps, with more than one
+ * page, the same arc counts pages instead. The ring of bezel ticks turns and shows only while the
+ * stack moves from one card to the next.
  */
 @Composable
-private fun StackIndicator(position: State<Float>) {
+private fun PositionTrack(position: State<Float>, warnings: Int, markColor: Color, pages: Int, page: Int) {
     Spacer(
         Modifier.fillMaxSize().drawWithCache {
-            val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
-            val inset = 10.dp.toPx()
+            val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+            val inset = (DESIGN_SIZE / 2f - TRACK_RADIUS).dp.toPx()
             val arcTopLeft = Offset(inset, inset)
             val arcSize = Size(size.width - 2 * inset, size.height - 2 * inset)
+            val tickRadius = size.minDimension / 2f - 3.dp.toPx()
+            val tickPeriod = (2f * Math.PI.toFloat() * tickRadius) / 100f
             val ticks = Stroke(
-                width = 5.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.5.dp.toPx(), 9.96.dp.toPx())),
+                width = 4.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.5.dp.toPx(), tickPeriod - 1.5.dp.toPx())),
             )
-            val tickRadius = size.minDimension / 2f - 4.dp.toPx()
+            fun DrawScope.segments(count: Int, thumb: Float, alpha: Float, tinted: Int) {
+                val sweep = segmentSweep(count)
+                // Compose arcs start at 3 o'clock; the layout maths uses clock degrees.
+                for (i in 0 until count) {
+                    val tint = i == tinted
+                    drawArc(
+                        if (tint) markColor else TarjetasColors.Track, segmentStart(i.toFloat(), count) - 90f, sweep, false,
+                        arcTopLeft, arcSize, alpha = if (tint) 0.6f * alpha else alpha, style = stroke,
+                    )
+                }
+                drawArc(TarjetasColors.Amber, segmentStart(thumb, count) - 90f, sweep, false, arcTopLeft, arcSize, alpha = alpha, style = stroke)
+            }
             onDrawBehind {
                 val p = position.value
-                // Compose arcs start at 3 o'clock; the layout maths uses clock degrees.
-                drawArc(TarjetasColors.Track, TRACK_START_DEGREES - 90f, TRACK_SWEEP_DEGREES, false, arcTopLeft, arcSize, style = stroke)
-                drawArc(TarjetasColors.Amber, thumbStartDegrees(p) - 90f, THUMB_SWEEP_DEGREES, false, arcTopLeft, arcSize, style = stroke)
+                val inApps = if (pages > 1) appsAlpha(p) else 0f
+                if (inApps < 1f) segments(CARD_COUNT, p, 1f - inApps, if (showsNoticeMark(warnings, p)) NOTICES_CARD else -1)
+                if (inApps > 0f) segments(pages, page.toFloat(), inApps, -1)
                 val moving = transitionAmount(p)
                 if (moving > 0f) {
                     rotate(p * 30f) { drawCircle(TarjetasColors.Ticks, tickRadius, style = ticks, alpha = moving) }

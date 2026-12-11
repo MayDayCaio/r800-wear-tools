@@ -65,7 +65,8 @@ class EsFormatTest {
     @Test fun temperatures() {
         assertEquals("9°", Es.temperature(9.4))
         assertEquals("10°", Es.temperature(9.5))
-        assertEquals("-2°", Es.temperature(-2.3))
+        assertEquals("−2°", Es.temperature(-2.3))
+        assertEquals("−11°", Es.temperature(-10.6))
         assertEquals("0°", Es.temperature(-0.4))
     }
 

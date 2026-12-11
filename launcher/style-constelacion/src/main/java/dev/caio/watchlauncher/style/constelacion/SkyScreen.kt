@@ -1,8 +1,11 @@
 package dev.caio.watchlauncher.style.constelacion
 
+import android.app.AlarmManager
+import android.content.Context
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -11,38 +14,48 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.caio.watchlauncher.core.LauncherColors
 import dev.caio.watchlauncher.core.LauncherState
 import dev.caio.watchlauncher.core.RoundScreen
+import java.time.Instant
+import java.time.ZonedDateTime
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sign
 
@@ -53,13 +66,13 @@ private val POLE = Offset(SkyGeometry.POLE_X, SkyGeometry.POLE_Y)
 private const val MERIDIAN_TOP = 14f
 
 private val Hairline = Stroke(width = 1f)
-private val ReticleStroke = Stroke(width = 1.5f)
-private val TurnStroke = Stroke(width = 2.5f, cap = StrokeCap.Round)
+private val ReticleStroke = Stroke(width = 2f)
 private val MeridianDash = PathEffect.dashPathEffect(floatArrayOf(2f, 5f))
 
 private val Tick = SkyColors.Dim.copy(alpha = 0.5f)
 private val BackStar = SkyColors.Soft.copy(alpha = 0.4f)
-private val LineOff = SkyColors.Soft.copy(alpha = 0.38f)
+/** The constellations that are not the selected one: there, but out of the way. */
+private val LineOff = SkyColors.Soft.copy(alpha = 0.2f)
 private val LineOn = LauncherColors.Amber.copy(alpha = 0.75f)
 private val Meridian = LauncherColors.Amber.copy(alpha = 0.55f)
 private val Halo = LauncherColors.Chalk.copy(alpha = 0.13f)
@@ -83,6 +96,7 @@ private val MeridianMark = Path().apply {
     lineTo(180f, 16f)
     close()
 }
+private val MERIDIAN_MARK_CENTER = Offset(180f, 10f)
 
 // Background stars of the mockup (x, y, radius), kept as polar coordinates so they turn with the sky.
 private val BACK_STARS_XY = floatArrayOf(
@@ -103,19 +117,51 @@ private val BACK_STAR_ANGLE = FloatArray(BACK_STAR_COUNT) {
     ).toFloat()
 }
 
-// The three trails a turning sky leaves, as in the mockup: degrees behind and opacity.
+// The three trails a turning sky leaves: degrees behind and opacity.
 private const val TRAIL_STEP = 6f
 private val TRAIL_ALPHA = floatArrayOf(0.34f, 0.2f, 0.12f)
 
 private const val TURN_MILLIS = 260
+/** After the star is seated: its names fade in and it grows to fill the reticle. */
+private const val SEAT_MILLIS = 150
+private const val GROW_MILLIS = 120
 /** Horizontal drag that counts as one bezel click. */
 private const val DRAG_PER_STEP = 34f
 /** Downward drag that goes home. */
 private const val DRAG_HOME = 56f
 
-private const val KICKER_Y = 264f
-private const val NAME_Y = 291f
-private const val DATUM_Y = 312f
+/** How far from a star a tap still means that star, in units (pixels on the watch). */
+private const val STAR_REACH = 45f
+
+// The readout under the horizon: baselines and base sizes.
+private const val KICKER_Y = 260f
+private const val NAME_Y = 287f
+private const val DATUM_Y = 310f
+private const val KICKER_SIZE = 15f
+/** Like the day figures of the home screen: the largest size that advances 9 px, for 22 characters a row. */
+private const val DATUM_SIZE = HomeLayout.STATS_SIZE
+private const val LABEL_SIZE = 15f
+/** The readout circle is 234 wide where the name's descenders end. */
+private const val NAME_WIDTH = 232f
+/** The radius text keeps to under the horizon: 6 px inside the notches of the bezel ring. */
+private const val READOUT_RADIUS = 164f
+/** While the sky turns, the name is the one the turn is heading for: said, but not yet confirmed. */
+private const val TRAVEL_ALPHA = 0.6f
+
+/** Between the cross of the pole and the first ring of the grid. */
+private const val EMPTY_SKY_Y = 174f
+private const val EMPTY_SKY_SIZE = 20f
+
+/** What the draw phase remembers between frames of a turn. Plain fields: nothing here is observed. */
+private class TurnMemory {
+    var sky: Sky? = null
+    var selected = -1
+    /** Where the reticle was, and how far the sky had to turn, when the selection last changed. */
+    var fromRadius = Float.NaN
+    var total = 0f
+    /** Where the reticle was last drawn. */
+    var shownRadius = Float.NaN
+}
 
 /**
  * The apps sky. Star [selected] sits on the meridian inside the reticle and is named under the
@@ -134,15 +180,26 @@ internal fun SkyScreen(
     onHome: () -> Unit,
 ) {
     val star = sky.stars[selected]
-    val info = remember(star, state, words) { starInfo(star, state, words) }
+    val context = LocalContext.current
+    // The alarm is the one datum the launcher state does not carry; it is only read for the star that tells it.
+    val isAlarm = remember(star) { star.app?.let { roleOf(it) == AppRole.ALARM } == true }
+    val nextAlarm = remember(isAlarm, state.now) { if (isAlarm) nextAlarmClock(context, state) else null }
+    val info = remember(star, state, words, nextAlarm) { starInfo(star, state, words, nextAlarm) }
+    val f = m.type
+
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val unit = remember { Density(1f, 1f) }
+    val name = remember(info.name, f) {
+        fitName(info.name, NAME_WIDTH, base = NAME_SIZE * min(f, 1.1f)) { string, size ->
+            measurer.measure(string, serifStyle(size.sp, italic = true, FontWeight.Medium), softWrap = false, maxLines = 1, density = unit)
+                .size.width.toFloat()
+        }
+    }
 
     // Labels are laid out once per app list, directly in mockup units (density 1), and drawn inside
     // the scaled canvas, so a frame of the turn allocates nothing.
-    val measurer = rememberTextMeasurer(cacheSize = 0)
-    val labelSize = 13f * m.type
-    val labels: List<TextLayoutResult> = remember(sky, labelSize) {
-        val style = TextStyle(fontFamily = FontFamily.Default, fontSize = labelSize.sp)
-        val unit = Density(1f, 1f)
+    val labels: List<TextLayoutResult> = remember(sky) {
+        val style = TextStyle(fontFamily = FontFamily.Default, fontSize = LABEL_SIZE.sp)
         sky.stars.map { measurer.measure(skyLabel(it.label), style, softWrap = false, maxLines = 1, density = unit) }
     }
     val plan = remember(sky, selected, labels) {
@@ -156,26 +213,39 @@ internal fun SkyScreen(
 
     // The turn. It only animates after a step and stops on the star: nothing moves while idle.
     val rotation = remember { Animatable(sky.rotationFor(selected)) }
-    val shown = remember { arrayOf(sky) }
+    val seat = remember { Animatable(1f) }
+    val memory = remember { TurnMemory() }
+    if (memory.sky !== sky || memory.selected != selected) {
+        // The selection changed in this very composition: note where the turn starts from, so the
+        // first frame drawn already knows it is travelling.
+        val sameSky = memory.sky === sky
+        memory.fromRadius = if (sameSky && !memory.shownRadius.isNaN()) memory.shownRadius else star.radius
+        memory.total = if (sameSky) abs(shortestTurn(Snapshot.withoutReadObservation { rotation.value }, sky.rotationFor(selected))) else 0f
+        memory.sky = sky
+        memory.selected = selected
+    }
     LaunchedEffect(sky, selected) {
         val target = sky.rotationFor(selected)
-        if (shown[0] !== sky) {
-            // The app list changed under us: no turn to show.
-            shown[0] = sky
+        val delta = shortestTurn(rotation.value, target)
+        if (memory.total == 0f || abs(delta) < 0.01f) {
+            // A new app list, or nothing to turn: no travel to show.
             rotation.snapTo(target)
+            seat.snapTo(1f)
         } else {
-            rotation.animateTo(
-                rotation.value + shortestTurn(rotation.value, target),
-                tween(TURN_MILLIS, easing = FastOutSlowInEasing),
-            )
+            seat.snapTo(0f)
+            rotation.animateTo(rotation.value + delta, tween(TURN_MILLIS, easing = FastOutSlowInEasing))
             rotation.snapTo(target)   // same direction, back inside 0..360
+            seat.animateTo(1f, tween(SEAT_MILLIS, easing = LinearEasing))
         }
     }
+    // True from the composition that changes the selection until the star is on the meridian.
+    val travelling by remember(sky, selected) {
+        derivedStateOf { memory.total != 0f && abs(shortestTurn(rotation.value, sky.rotationFor(selected))) > 0.01f }
+    }
 
-    // Star positions of the last frame, reused by the hit test.
+    // Scratch for the star positions of the frame being drawn.
     val xs = remember(sky) { FloatArray(sky.stars.size) }
     val ys = remember(sky) { FloatArray(sky.stars.size) }
-    val arrow = remember { Path() }
 
     val view = LocalView.current
     val current by rememberUpdatedState(selected)
@@ -190,17 +260,30 @@ internal fun SkyScreen(
         Modifier
             .fillMaxSize()
             .pointerInput(m, sky) {
-                // A star needs a 48 dp target: 24 dp of reach around its centre.
-                val reach = 24f * density / m.px
+                // A star is a 90 px target (the floor on this screen is 64): 45 px of reach around its centre.
+                val reach = STAR_REACH
                 detectTapGestures { at ->
                     val x = at.x / m.px
                     val y = at.y / m.px
                     val s = currentSky
-                    if (y >= SkyGeometry.horizonY(x)) {
-                        s.stars.getOrNull(current)?.let { activate(it) }
+                    val hit = if (y >= SkyGeometry.horizonY(x)) {
+                        current
                     } else {
-                        val hit = nearestStar(xs, ys, s.stars.size, x, y, reach)
-                        if (hit == current) s.stars.getOrNull(hit)?.let { activate(it) } else if (hit >= 0) select(hit)
+                        // Where the stars are right now, mid-turn included; not left to whatever was drawn last.
+                        val turned = rotation.value
+                        val n = s.stars.size
+                        val tx = FloatArray(n) { SkyGeometry.starX(s.stars[it].radius, s.stars[it].angle + turned) }
+                        val ty = FloatArray(n) { SkyGeometry.starY(s.stars[it].radius, s.stars[it].angle + turned) }
+                        nearestStar(tx, ty, n, x, y, reach)
+                    }
+                    if (hit == current) {
+                        s.stars.getOrNull(hit)?.let {
+                            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                            activate(it)
+                        }
+                    } else if (hit >= 0) {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        select(hit)
                     }
                 }
             }
@@ -248,23 +331,67 @@ internal fun SkyScreen(
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val turned = rotation.value
-            val left = rotation.targetValue - turned
+            // With a new app list there is no turn to show: the sky is drawn where it will be.
+            val turning = rotation.value
+            val turned = if (memory.total == 0f) sky.rotationFor(selected) else turning
+            val seated = seat.value
             scale(m.px, m.px, pivot = Offset.Zero) {
-                drawSky(sky, selected, plan, labels, xs, ys, arrow, turned, left)
+                drawSky(sky, selected, plan, labels, xs, ys, memory, turned, seated)
             }
         }
 
-        val f = m.type
-        MonoRow(info.kicker, KICKER_Y, 236f, 13f * f, SkyColors.Dim, m, letterSpacingEm = 0.14f)
-        SerifRow(info.name, NAME_Y, 252f, 30f * f, LauncherColors.Chalk, m)
-        MonoRow(info.datum.text, DATUM_Y, 222f, 13f * f, info.datum.tone.color(), m)
+        // A sky with no apps says so instead of looking broken; its one star is the style switcher.
+        if (sky.stars.size == 1) {
+            RowText(words.emptySky, EMPTY_SKY_Y, serifStyle(m.sp(EMPTY_SKY_SIZE), italic = true, FontWeight.Medium), SkyColors.Dim, m)
+        }
+
+        // Under the horizon: which constellation and what time it is, the star's name, its live datum.
+        // The kicker and the name grow a little with the font scale; the datum, the line that most
+        // needs it, as far as its row holds.
+        val kickerSize = KICKER_SIZE * min(f, FONT_SCALE_LARGE)
+        RowText(
+            remember(info.group, info.clock) { kickerString(info.group, info.clock) }, KICKER_Y + (kickerSize - KICKER_SIZE),
+            monoStyle(m.sp(kickerSize)), SkyColors.Dim, m,
+        )
+        RowText(
+            name.text, NAME_Y,
+            serifStyle(m.sp(name.size), italic = true, FontWeight.Medium),
+            LauncherColors.Chalk, m, alpha = if (travelling) TRAVEL_ALPHA else 1f,
+        )
+        // The datum belongs to the star in the reticle: while the sky travels there is none to tell.
+        if (!travelling) {
+            val datumSize = fitMonoSize(
+                info.datum.text.length, DATUM_SIZE * f, HomeLayout.chord(DATUM_Y, READOUT_RADIUS),
+                pxPerUnit = m.px, floor = DATUM_SIZE,
+            )
+            RowText(info.datum.text, DATUM_Y, monoStyle(m.sp(datumSize), FontWeight.Medium), info.datum.tone.color(), m)
+        }
     }
 }
 
+/** The next alarm any app has set on the watch, or null when there is none. */
+private fun nextAlarmClock(context: Context, state: LauncherState): ZonedDateTime? {
+    val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return null
+    val trigger = manager.nextAlarmClock?.triggerTime ?: return null
+    return Instant.ofEpochMilli(trigger).atZone(state.now.zone)
+}
+
 /**
- * One frame of the sky, turned [turned] degrees with [left] degrees still to go (0 when at rest).
- * Writes the star positions into [xs]/[ys]. Allocation-free.
+ * "DÍA · 16:40": the constellation is a label, tracked out and dim; the time is a figure, set tight
+ * and a step brighter. The spaces around the dot are narrowed so it sits midway between the two.
+ */
+private fun kickerString(group: String, clock: String): AnnotatedString = buildAnnotatedString {
+    append(tracked(group, KICKER_TRACKING, SkyColors.Dim))
+    val thin = SpanStyle(color = SkyColors.Dim, letterSpacing = (-0.3f).em)
+    withStyle(thin) { append(' ') }
+    withStyle(SpanStyle(color = SkyColors.Dim)) { append('·') }
+    withStyle(thin) { append(' ') }
+    append(tracked(clock, 0.02f, SkyColors.Soft))
+}
+
+/**
+ * One frame of the sky, turned [turned] degrees. [seated] goes from 0 to 1 once the selected star is
+ * on the meridian. Writes the star positions into [xs]/[ys]. Allocation-free.
  */
 private fun DrawScope.drawSky(
     sky: Sky,
@@ -273,14 +400,17 @@ private fun DrawScope.drawSky(
     labels: List<TextLayoutResult>,
     xs: FloatArray,
     ys: FloatArray,
-    arrow: Path,
+    memory: TurnMemory,
     turned: Float,
-    left: Float,
+    seated: Float,
 ) {
     val stars = sky.stars
     val n = min(stars.size, xs.size)
+    // Measured against the selection itself, not the animation's target: right from the first frame.
+    val left = if (memory.total == 0f) 0f else shortestTurn(turned, sky.rotationFor(selected))
     val moving = min(1f, abs(left) / sky.step)
     val direction = sign(left)
+    val travelling = abs(left) > 0.01f
     val group = stars[selected].constellation
 
     // The bezel: 24 notches that turn with the sky.
@@ -288,22 +418,6 @@ private fun DrawScope.drawSky(
     for (k in 0 until 24) {
         val a = k * 15f + shift
         drawLine(Tick, RoundScreen.polar(SCREEN_CENTER, 170.5f, a), RoundScreen.polar(SCREEN_CENTER, 177.5f, a), strokeWidth = 1.5f)
-    }
-
-    // While it turns: which way.
-    if (moving > 0.05f) {
-        val amber = LauncherColors.Amber.copy(alpha = moving)
-        val from = if (direction > 0f) 20f else -55f
-        drawArc(amber, from - 90f, 35f, false, Offset(8f, 8f), Size(344f, 344f), style = TurnStroke)
-        val tip = RoundScreen.polar(SCREEN_CENTER, 172f, 59.5f * direction)
-        val inner = RoundScreen.polar(SCREEN_CENTER, 166.5f, 55.5f * direction)
-        val outer = RoundScreen.polar(SCREEN_CENTER, 177.5f, 55.5f * direction)
-        arrow.rewind()
-        arrow.moveTo(tip.x, tip.y)
-        arrow.lineTo(inner.x, inner.y)
-        arrow.lineTo(outer.x, outer.y)
-        arrow.close()
-        drawPath(arrow, amber)
     }
 
     clipPath(SkyClip) {
@@ -319,7 +433,7 @@ private fun DrawScope.drawSky(
             ys[i] = SkyGeometry.starY(stars[i].radius, stars[i].angle + turned)
         }
 
-        // Trails of the turn.
+        // Trails of the turn: the stars say which way the sky goes, nothing else has to.
         if (moving > 0.05f) {
             for (t in TRAIL_ALPHA.indices) {
                 val behind = turned - direction * (t + 1) * TRAIL_STEP * moving
@@ -338,7 +452,7 @@ private fun DrawScope.drawSky(
                 if (on) LineOn else LineOff,
                 Offset(xs[i - 1], ys[i - 1]),
                 Offset(xs[i], ys[i]),
-                strokeWidth = if (on) 1f else 0.8f,
+                strokeWidth = 1f,
             )
         }
 
@@ -347,33 +461,49 @@ private fun DrawScope.drawSky(
         drawLine(SkyColors.Dim, Offset(176f, SkyGeometry.POLE_Y), Offset(184f, SkyGeometry.POLE_Y), strokeWidth = 1f)
         drawLine(SkyColors.Dim, Offset(SkyGeometry.POLE_X, 136f), Offset(SkyGeometry.POLE_X, 144f), strokeWidth = 1f)
 
+        // Once seated, the star in the reticle grows to fill it: being selected must not depend on
+        // how much its app is used.
+        val grown = if (travelling) 0f else min(1f, seated * SEAT_MILLIS / GROW_MILLIS)
         for (i in 0 until n) {
             val at = Offset(xs[i], ys[i])
-            if (stars[i].brightness > 0.3f || i == selected) drawCircle(Halo, stars[i].size * 2.4f, at)
-            drawCircle(LauncherColors.Chalk, stars[i].size, at)
+            val size = stars[i].size
+            if (i == selected) {
+                val full = max(size, Sky.SELECTED_SIZE)
+                val halo = size * 2.4f
+                drawCircle(Halo, halo + (Sky.SELECTED_HALO - halo) * grown, at)
+                drawCircle(LauncherColors.Chalk, size + (full - size) * grown, at)
+            } else {
+                // Only the selected constellation glows.
+                if (stars[i].constellation == group && stars[i].brightness > 0.3f) drawCircle(Halo, size * 2.4f, at)
+                drawCircle(LauncherColors.Chalk, size, at)
+            }
         }
-        // The reticle waits on the meridian, where the selected star comes to rest.
-        drawCircle(
-            LauncherColors.Amber,
-            Sky.RETICLE_RADIUS,
-            Offset(SkyGeometry.POLE_X, SkyGeometry.POLE_Y - stars[selected].radius),
-            style = ReticleStroke,
-        )
 
-        // Names follow their stars and settle with them.
-        val settle = 1f - 0.85f * moving
-        for (i in 0 until min(n, labels.size)) {
-            val dx = plan.dx[i]
-            if (dx.isNaN()) continue
-            drawText(
-                textLayoutResult = labels[i],
-                color = if (stars[i].constellation == group) LauncherColors.Chalk else SkyColors.Dim,
-                topLeft = Offset(xs[i] + dx, ys[i] + plan.dy[i]),
-                alpha = settle,
-            )
+        // The reticle waits on the meridian and slides to the depth of the star that is coming.
+        val target = stars[selected].radius
+        val from = if (memory.fromRadius.isNaN()) target else memory.fromRadius
+        val progress = if (memory.total <= 0.01f) 1f else (1f - abs(left) / memory.total).coerceIn(0f, 1f)
+        val reticle = from + (target - from) * progress
+        memory.shownRadius = reticle
+        drawCircle(LauncherColors.Amber, Sky.RETICLE_RADIUS, Offset(SkyGeometry.POLE_X, SkyGeometry.POLE_Y - reticle), style = ReticleStroke)
+
+        // Names are hidden the instant the sky moves and come back once the star is seated.
+        if (!travelling && seated > 0f) {
+            for (i in 0 until min(n, labels.size)) {
+                val dx = plan.dx[i]
+                if (dx.isNaN()) continue
+                drawText(
+                    textLayoutResult = labels[i],
+                    color = if (stars[i].constellation == group) LauncherColors.Chalk else SkyColors.Dim,
+                    topLeft = Offset(xs[i] + dx, ys[i] + plan.dy[i]),
+                    alpha = seated,
+                )
+            }
         }
     }
 
     drawPath(HorizonLine, SkyColors.Rim, style = Hairline)
-    drawPath(MeridianMark, LauncherColors.Amber)
+    // The mark the sky turns under lights up while it does.
+    if (moving > 0.05f) drawCircle(LauncherColors.Amber.copy(alpha = 0.22f * moving), 11f, MERIDIAN_MARK_CENTER)
+    drawPath(MeridianMark, LauncherColors.Amber.copy(alpha = 0.8f + 0.2f * moving))
 }

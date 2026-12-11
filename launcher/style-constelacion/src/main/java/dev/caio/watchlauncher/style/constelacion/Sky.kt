@@ -20,13 +20,17 @@ import kotlin.math.sqrt
 enum class Constellation { DIA, FUERA, TALLER, SISTEMA }
 
 /** What an app is about, as far as the launcher has a live datum for it. */
-enum class AppRole { CALENDAR, CLOCK, WEATHER, FITNESS, TAILSCALE, ROOT, CLAUDE, SETTINGS, OTHER }
+enum class AppRole { CALENDAR, ALARM, WEATHER, FITNESS, TAILSCALE, ROOT, CLAUDE, SETTINGS, OTHER }
 
-private fun AppInfo.haystack(): String = "$packageName $label".lowercase(SPANISH)
+private fun AppInfo.haystack(): String = "$packageName $activityName $label".lowercase(SPANISH)
 
 private fun String.hasAny(vararg tokens: String): Boolean = tokens.any { contains(it) }
 
-/** Guessed from the package and the label; [AppRole.OTHER] when nothing matches. */
+/** The other faces of a clock app: they belong with the day but have no alarm to tell. */
+private fun AppInfo.isTimer(): Boolean =
+    "$activityName $label".lowercase(SPANISH).hasAny("cronómetro", "cronometro", "stopwatch", "timer", "temporizador")
+
+/** Guessed from the package, the activity and the label; [AppRole.OTHER] when nothing matches. */
 fun roleOf(app: AppInfo): AppRole {
     val h = app.haystack()
     return when {
@@ -36,7 +40,8 @@ fun roleOf(app: AppInfo): AppRole {
         h.hasAny("calendar", "agenda") -> AppRole.CALENDAR
         h.hasAny("weather", "tiempo", "clima", "meteo") -> AppRole.WEATHER
         h.hasAny("fitness", "health", "salud", "pasos", "strava") -> AppRole.FITNESS
-        h.hasAny("clock", "reloj", "alarm", "cronómetro", "cronometro", "stopwatch", "timer", "temporizador") -> AppRole.CLOCK
+        app.isTimer() -> AppRole.OTHER
+        h.hasAny("clock", "reloj", "alarm") -> AppRole.ALARM
         h.hasAny("settings", "ajustes") -> AppRole.SETTINGS
         else -> AppRole.OTHER
     }
@@ -46,14 +51,14 @@ fun roleOf(app: AppInfo): AppRole {
 fun constellationOf(app: AppInfo): Constellation {
     val h = app.haystack()
     return when (roleOf(app)) {
-        AppRole.CALENDAR, AppRole.CLOCK -> Constellation.DIA
+        AppRole.CALENDAR, AppRole.ALARM -> Constellation.DIA
         AppRole.WEATHER, AppRole.FITNESS -> Constellation.FUERA
         AppRole.TAILSCALE, AppRole.ROOT, AppRole.CLAUDE -> Constellation.TALLER
         AppRole.SETTINGS -> Constellation.SISTEMA
         AppRole.OTHER -> when {
-            h.hasAny(
+            app.isTimer() || h.hasAny(
                 "keep", "notes", "notas", "tasks", "tareas", "reminder", "recordator", "contacts", "contactos",
-                "messag", "mensajes", "dialer", "phone", "teléfono", "telefono", "mail", "correo",
+                "messag", "mensajes", "dialer", "phone", "teléfono", "telefono", "mail", "correo", "deskclock",
             ) -> Constellation.DIA
             h.hasAny(
                 "maps", "mapas", "wallet", "music", "música", "musica", "spotify", "translate", "traduc",
@@ -95,19 +100,26 @@ class Sky(val stars: List<Star>, val step: Float) {
 
     companion object {
         const val RADIUS_MIN = 48f
-        const val RADIUS_MAX = 112f
-        const val SIZE_MIN = 1.8f
+        /** The reticle of the farthest star still clears the meridian mark at the top of the screen. */
+        const val RADIUS_MAX = 104f
+        const val SIZE_MIN = 2f
         const val SIZE_MAX = 4.6f
+        /** The star in the reticle is never smaller than this, however little its app is used. */
+        const val SELECTED_SIZE = 4.5f
+        const val SELECTED_HALO = 11f
         /** Neighbours are never further apart than in the mockup, however few apps there are. */
         const val MAX_STEP = 30f
         /** Empty room between two constellations, in steps. */
         const val GROUP_GAP = 0.6f
+        /** No two star centres are nearer than this: each one stays a dot of its own. */
+        const val MIN_SEPARATION = 22f
         /** Half side of the box the reticle keeps free of labels. */
-        const val RETICLE = 20f
+        const val RETICLE = 21f
         const val LABEL_MAX_CHARS = 11
-        const val MAX_LABELS = 12
-        /** How many stars on each side of the selected one are named inside its constellation. */
-        const val NAMED_NEIGHBOURS = 4
+        /** The stars before and after the selected one, and the nearest of its constellation. */
+        const val MAX_LABELS = 6
+        /** From a star's centre to the near edge of its label. */
+        const val LABEL_GAP = 10f
         /** Radius of the reticle ring around the selected star. */
         const val RETICLE_RADIUS = 17f
 
@@ -144,20 +156,63 @@ fun buildSky(apps: List<AppInfo>, switcherLabel: String): Sky {
     val turn = if (groups > 1) cursor else cursor - Sky.GROUP_GAP
     val step = min(Sky.MAX_STEP, 360f / max(1f, turn))
 
-    val stars = seeds.map { seed ->
+    // Each star goes as near its wished depth as the stars already placed allow.
+    val xs = FloatArray(seeds.size)
+    val ys = FloatArray(seeds.size)
+    val stars = ArrayList<Star>(seeds.size)
+    for ((i, seed) in seeds.withIndex()) {
         val brightness = seed.app?.let { sqrt(it.launchCount.coerceAtLeast(0) / top.toFloat()) } ?: 0f
-        Star(
+        val angle = if (seed.slot == 0f) 0f else -seed.slot * step
+        val wished = Sky.RADIUS_MIN + usageSpan * (1f - brightness) + Sky.STAGGER[seed.place % Sky.STAGGER.size]
+        val radius = settleRadius(wished, angle, xs, ys, i)
+        xs[i] = SkyGeometry.starX(radius, angle)
+        ys[i] = SkyGeometry.starY(radius, angle)
+        stars += Star(
             key = seed.key,
             label = seed.label,
             constellation = seed.group,
             app = seed.app,
-            angle = if (seed.slot == 0f) 0f else -seed.slot * step,
-            radius = Sky.RADIUS_MIN + usageSpan * (1f - brightness) + Sky.STAGGER[seed.place % Sky.STAGGER.size],
+            angle = angle,
+            radius = radius,
             size = Sky.SIZE_MIN + (Sky.SIZE_MAX - Sky.SIZE_MIN) * brightness,
             brightness = brightness,
         )
     }
     return Sky(stars, step)
+}
+
+/**
+ * The depth nearest to [wished] at which a star at [angle] keeps [Sky.MIN_SEPARATION] from the
+ * first [count] stars placed at ([xs], [ys]); when the sky is too crowded for that, the depth that
+ * leaves it the most room.
+ */
+private fun settleRadius(wished: Float, angle: Float, xs: FloatArray, ys: FloatArray, count: Int): Float {
+    fun room(radius: Float): Float {
+        val x = SkyGeometry.starX(radius, angle)
+        val y = SkyGeometry.starY(radius, angle)
+        var nearest = Float.MAX_VALUE
+        for (i in 0 until count) {
+            val dx = xs[i] - x
+            val dy = ys[i] - y
+            nearest = min(nearest, dx * dx + dy * dy)
+        }
+        return sqrt(nearest)
+    }
+    var best = wished
+    var bestRoom = room(wished)
+    var offset = 2f
+    while (bestRoom < Sky.MIN_SEPARATION && offset <= Sky.RADIUS_MAX - Sky.RADIUS_MIN) {
+        for (candidate in floatArrayOf(wished + offset, wished - offset)) {
+            if (candidate < Sky.RADIUS_MIN || candidate > Sky.RADIUS_MAX) continue
+            val r = room(candidate)
+            if (r > bestRoom && bestRoom < Sky.MIN_SEPARATION) {
+                best = candidate
+                bestRoom = r
+            }
+        }
+        offset += 2f
+    }
+    return best
 }
 
 /**
@@ -237,13 +292,27 @@ fun skyLabel(label: String, maxChars: Int = Sky.LABEL_MAX_CHARS): String {
     return if (clean.length <= maxChars) clean else clean.take(maxChars - 1).trimEnd() + "…"
 }
 
+/** Room between two names, so that neighbours never read as one. */
+private const val LABEL_GAP_X = 7f
+private const val LABEL_GAP_Y = 1f
+private const val POLE_CLEARANCE = 14f
+/** Blank room above and below the letters inside a measured line of text. */
+private const val LINE_PADDING = 3f
+
 /** Where each star's label goes: offset of its top-left corner from the star, NaN when it is not drawn. */
-class LabelPlan(val dx: FloatArray, val dy: FloatArray)
+class LabelPlan(val dx: FloatArray, val dy: FloatArray) {
+    fun isNamed(index: Int): Boolean = index in dx.indices && !dx[index].isNaN()
+}
 
 /**
  * Chooses which stars are named in the sky when star [selected] is on the meridian, and where.
- * Labels never overlap each other, a star, the reticle or the horizon. The selected constellation is
- * named first (nearest neighbours first), then the brightest stars of the others.
+ *
+ * The sky is not a list: only the stars the next turns of the bezel reach are named, that is the one
+ * before and the one after the selected star, and then its nearest companions of the same
+ * constellation. A name always sits on the outer side of its star (to the right of a star right of
+ * the pole, to the left of one left of it), [Sky.LABEL_GAP] from its centre, so the side never has
+ * to be guessed. A name that would touch another name, a star, the reticle, the meridian, the
+ * horizon or the edge of the screen is not drawn at all. The selected star is named under the horizon.
  * [widths] and [height] are the measured label sizes.
  */
 fun placeLabels(sky: Sky, selected: Int, widths: FloatArray, height: Float, maxLabels: Int = Sky.MAX_LABELS): LabelPlan {
@@ -258,63 +327,56 @@ fun placeLabels(sky: Sky, selected: Int, widths: FloatArray, height: Float, maxL
     val group = sky.stars[selected].constellation
     val order = (0 until n)
         .filter { it != selected && it < widths.size && SkyGeometry.isVisible(xs[it], ys[it], margin = 4f) }
-        // In a crowded constellation only the nearest neighbours are named; the rest wait their turn.
-        .filter { sky.stars[it].constellation != group || abs(it - selected) <= Sky.NAMED_NEIGHBOURS }
-        .sortedWith(
-            compareBy<Int> { if (sky.stars[it].constellation == group) 0 else 1 }
-                .thenBy { if (sky.stars[it].constellation == group) abs(it - selected).toFloat() else -sky.stars[it].brightness }
-                .thenBy { abs(xs[it] - SkyGeometry.POLE_X) },
-        )
+        .filter { abs(it - selected) == 1 || sky.stars[it].constellation == group }
+        .sortedBy { abs(it - selected) }
 
-    // Placed rectangles, four floats each: left, top, right, bottom.
-    val placed = FloatArray(maxLabels * 4)
-    var count = 0
-    val reticleY = ys[selected]
+    val placed = ArrayList<TextBox>(maxLabels)
+    val reticle = TextBox(
+        SkyGeometry.POLE_X - Sky.RETICLE, ys[selected] - Sky.RETICLE,
+        SkyGeometry.POLE_X + Sky.RETICLE, ys[selected] + Sky.RETICLE,
+    )
 
-    fun fits(i: Int, left: Float, top: Float): Boolean {
-        val right = left + widths[i]
-        val bottom = top + height
+    fun fits(i: Int, box: TextBox): Boolean {
         // On the round screen and above the horizon (highest in the middle).
-        val limit = SkyGeometry.CENTER - 6f
-        val farX = max(abs(left - SkyGeometry.CENTER), abs(right - SkyGeometry.CENTER))
-        val farY = max(abs(top - SkyGeometry.CENTER), abs(bottom - SkyGeometry.CENTER))
+        val limit = SkyGeometry.CENTER - 8f
+        val farX = max(abs(box.left - SkyGeometry.CENTER), abs(box.right - SkyGeometry.CENTER))
+        val farY = max(abs(box.top - SkyGeometry.CENTER), abs(box.bottom - SkyGeometry.CENTER))
         if (farX * farX + farY * farY > limit * limit) return false
-        if (bottom > SkyGeometry.horizonY(SkyGeometry.CENTER.coerceIn(left, right)) - 3f) return false
-        // Clear of the reticle.
-        if (left < SkyGeometry.POLE_X + Sky.RETICLE && right > SkyGeometry.POLE_X - Sky.RETICLE &&
-            top < reticleY + Sky.RETICLE && bottom > reticleY - Sky.RETICLE
-        ) return false
-        // Clear of the labels already placed.
-        for (p in 0 until count) {
-            val o = p * 4
-            if (left < placed[o + 2] + 2f && right > placed[o] - 2f && top < placed[o + 3] + 1f && bottom > placed[o + 1] - 1f) return false
+        if (box.bottom > SkyGeometry.horizonY(SkyGeometry.CENTER.coerceIn(box.left, box.right)) - 3f) return false
+        if (box.overlaps(reticle)) return false
+        if (placed.any { box.overlaps(it, LABEL_GAP_X, LABEL_GAP_Y) }) return false
+        // Clear of the meridian, which runs from the top down to the cross that marks the pole.
+        if (box.left < SkyGeometry.POLE_X + 4f && box.right > SkyGeometry.POLE_X - 4f && box.top < SkyGeometry.POLE_Y) return false
+        // A name beside the cross would read as "+ name".
+        if (box.contains(SkyGeometry.POLE_X, SkyGeometry.POLE_Y, POLE_CLEARANCE)) return false
+        // Clear of the lit lines of the selected constellation, except the ones that end in this very star.
+        for (s in 1 until n) {
+            if (sky.stars[s].constellation != group || sky.stars[s - 1].constellation != group) continue
+            if (s == i || s - 1 == i) continue
+            if (box.crosses(xs[s - 1], ys[s - 1], xs[s], ys[s], pad = 1f)) return false
         }
         // Clear of every other star.
         for (s in 0 until n) {
-            if (s == i) continue
-            val pad = sky.stars[s].size + 2f
-            if (xs[s] > left - pad && xs[s] < right + pad && ys[s] > top - pad && ys[s] < bottom + pad) return false
+            if (s != i && box.contains(xs[s], ys[s], pad = sky.stars[s].size + 3f)) return false
         }
         return true
     }
 
     for (i in order) {
-        if (count == maxLabels) break
+        if (placed.size == maxLabels) break
         val w = widths[i]
-        val size = sky.stars[i].size
-        // Below, above, right, left of the star.
-        for (side in 0 until 4) {
-            val ox = when (side) { 0, 1 -> -w / 2f; 2 -> size + 6f; else -> -size - 6f - w }
-            val oy = when (side) { 0 -> size + 5f; 1 -> -size - 5f - height; else -> -height / 2f }
-            if (fits(i, xs[i] + ox, ys[i] + oy)) {
+        val right = xs[i] >= SkyGeometry.POLE_X
+        val ox = if (right) Sky.LABEL_GAP else -Sky.LABEL_GAP - w
+        // Level with the star; when that is taken, leaning away from the pole.
+        val away = if (ys[i] < SkyGeometry.POLE_Y) -1f else 1f
+        val level = -height / 2f
+        val lean = (height / 2f - LINE_PADDING) * away
+        for (oy in floatArrayOf(level, level + lean)) {
+            val box = TextBox(xs[i] + ox, ys[i] + oy + LINE_PADDING, xs[i] + ox + w, ys[i] + oy + height - LINE_PADDING)
+            if (fits(i, box)) {
                 dx[i] = ox
                 dy[i] = oy
-                val o = count * 4
-                placed[o] = xs[i] + ox
-                placed[o + 1] = ys[i] + oy
-                placed[o + 2] = xs[i] + ox + w
-                placed[o + 3] = ys[i] + oy + height
-                count++
+                placed += box
                 break
             }
         }

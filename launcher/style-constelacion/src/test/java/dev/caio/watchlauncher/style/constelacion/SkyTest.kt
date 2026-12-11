@@ -30,7 +30,13 @@ class SkyTest {
 
     @Test fun rolesDecideWhichLiveDatumAStarShows() {
         assertEquals(AppRole.CALENDAR, roleOf(app("Agenda", "com.google.android.calendar")))
-        assertEquals(AppRole.CLOCK, roleOf(app("Cronómetro", "com.google.android.deskclock")))
+        assertEquals(AppRole.ALARM, roleOf(app("Alarma", "com.google.android.deskclock")))
+        assertEquals(AppRole.ALARM, roleOf(app("Reloj", "com.google.android.deskclock")))
+        // A stopwatch or a timer is part of the clock app but has no alarm to tell.
+        assertEquals(AppRole.OTHER, roleOf(app("Cronómetro", "com.google.android.deskclock")))
+        assertEquals(AppRole.OTHER, roleOf(AppInfo("Reloj", "com.google.android.deskclock", "Timer", 0)))
+        assertEquals(Constellation.DIA, constellationOf(app("Cronómetro", "com.google.android.deskclock")))
+        assertEquals(Constellation.DIA, constellationOf(app("Temporizador", "com.example.timer")))
         assertEquals(AppRole.WEATHER, roleOf(app("Tiempo", "com.google.android.apps.weather")))
         assertEquals(AppRole.TAILSCALE, roleOf(app("Tailscale", "com.tailscale.ipn")))
         assertEquals(AppRole.ROOT, roleOf(app("Root", "dev.caio.rootctl")))
@@ -85,20 +91,35 @@ class SkyTest {
         assertTrue(sky.step <= Sky.MAX_STEP)
     }
 
+    private fun nearestPair(sky: Sky): Float {
+        var nearest = Float.MAX_VALUE
+        for (a in sky.stars.indices) for (b in a + 1 until sky.stars.size) {
+            val d = hypot(
+                SkyGeometry.starX(sky.stars[a].radius, sky.stars[a].angle) - SkyGeometry.starX(sky.stars[b].radius, sky.stars[b].angle),
+                SkyGeometry.starY(sky.stars[a].radius, sky.stars[a].angle) - SkyGeometry.starY(sky.stars[b].radius, sky.stars[b].angle),
+            )
+            nearest = minOf(nearest, d)
+        }
+        return nearest
+    }
+
     @Test fun thirtyAppsFitInOneTurnWithoutSharingAnAngle() {
         val sky = buildSky(thirtyApps(), "Estilos")
         assertEquals(31, sky.stars.size)
         assertTrue(sky.stars.last().angle > -360f)
         sky.stars.zipWithNext().forEach { (a, b) -> assertTrue(a.angle - b.angle >= sky.step - 0.001f) }
-        // Neighbours never sit on top of each other.
-        val rot = 0f
-        sky.stars.zipWithNext().forEach { (a, b) ->
-            val d = hypot(
-                SkyGeometry.starX(a.radius, a.angle + rot) - SkyGeometry.starX(b.radius, b.angle + rot),
-                SkyGeometry.starY(a.radius, a.angle + rot) - SkyGeometry.starY(b.radius, b.angle + rot),
-            )
-            assertTrue("stars ${a.label} and ${b.label} are $d apart", d >= 12f)
+    }
+
+    @Test fun noTwoStarsAreNearerThanTheMinimumSeparation() {
+        // Every pair, not only neighbours: the first and the last stars of the turn meet too.
+        for (apps in listOf(thirtyApps(), ScreenshotData.THIRTY_APPS, ScreenshotData.WATCH_APPS, SampleData.apps, ScreenshotData.WATCH_APPS.take(3))) {
+            val sky = buildSky(apps, "Estilos")
+            assertTrue("${apps.size} apps: ${nearestPair(sky)}", nearestPair(sky) >= Sky.MIN_SEPARATION - 0.01f)
+            assertTrue(sky.stars.all { it.radius in Sky.RADIUS_MIN..Sky.RADIUS_MAX })
         }
+        // Even forty apps that were never opened (all wishing for the same depth) stay apart.
+        val unused = buildSky((1..40).map { app("App $it", "org.example.app$it") }, "Estilos")
+        assertTrue("40 apps: ${nearestPair(unused)}", nearestPair(unused) >= 16f)
     }
 
     @Test fun theSelectedStarSitsOnTheMeridian() {
@@ -161,40 +182,89 @@ class SkyTest {
         assertTrue(skyLabel("Supercalifragilisticoespialidoso").length <= Sky.LABEL_MAX_CHARS)
     }
 
-    @Test fun labelsNeverOverlapEachOtherTheReticleOrTheHorizon() {
-        val sky = buildSky(thirtyApps(), "Estilos")
-        val widths = FloatArray(sky.stars.size) { 70f }
-        val height = 15f
-        for (selected in sky.stars.indices) {
-            val plan = placeLabels(sky, selected, widths, height)
-            assertTrue("the selected star is named under the horizon, not in the sky", plan.dx[selected].isNaN())
-            val rot = sky.rotationFor(selected)
-            val rects = sky.stars.indices.filter { !plan.dx[it].isNaN() }.map { i ->
-                val x = SkyGeometry.starX(sky.stars[i].radius, sky.stars[i].angle + rot) + plan.dx[i]
-                val y = SkyGeometry.starY(sky.stars[i].radius, sky.stars[i].angle + rot) + plan.dy[i]
-                floatArrayOf(x, y, x + widths[i], y + height)
-            }
-            assertTrue(rects.size <= Sky.MAX_LABELS)
-            val sx = SkyGeometry.POLE_X
-            val sy = SkyGeometry.POLE_Y - sky.stars[selected].radius
-            rects.forEachIndexed { a, r ->
-                assertTrue("label under the horizon", r[3] <= SkyGeometry.horizonY(180f))
-                assertTrue("label off the round screen", hypot(r[0] - 180f, r[1] - 180f) <= 180f && hypot(r[2] - 180f, r[1] - 180f) <= 180f)
-                val hitsReticle = r[0] < sx + Sky.RETICLE && r[2] > sx - Sky.RETICLE && r[1] < sy + Sky.RETICLE && r[3] > sy - Sky.RETICLE
-                assertFalse("label over the reticle", hitsReticle)
-                rects.drop(a + 1).forEach { o ->
-                    assertFalse("two labels overlap", r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1])
+    private fun labelBoxes(sky: Sky, selected: Int, plan: LabelPlan, widths: FloatArray, height: Float): Map<Int, FloatArray> {
+        val rot = sky.rotationFor(selected)
+        return sky.stars.indices.filter { plan.isNamed(it) }.associateWith { i ->
+            val x = SkyGeometry.starX(sky.stars[i].radius, sky.stars[i].angle + rot) + plan.dx[i]
+            val y = SkyGeometry.starY(sky.stars[i].radius, sky.stars[i].angle + rot) + plan.dy[i]
+            floatArrayOf(x, y + 3f, x + widths[i], y + height - 3f)
+        }
+    }
+
+    @Test fun labelsNeverOverlapEachOtherAStarTheReticleOrTheHorizon() {
+        for (apps in listOf(thirtyApps(), ScreenshotData.THIRTY_APPS, ScreenshotData.WATCH_APPS)) {
+            val sky = buildSky(apps, "Estilos")
+            val widths = FloatArray(sky.stars.size) { skyLabel(sky.stars[it].label).length * 8f }
+            val height = 20f
+            for (selected in sky.stars.indices) {
+                val plan = placeLabels(sky, selected, widths, height)
+                assertFalse("the selected star is named under the horizon, not in the sky", plan.isNamed(selected))
+                val rot = sky.rotationFor(selected)
+                val rects = labelBoxes(sky, selected, plan, widths, height)
+                assertTrue(rects.size <= Sky.MAX_LABELS)
+                val sx = SkyGeometry.POLE_X
+                val sy = SkyGeometry.POLE_Y - sky.stars[selected].radius
+                for ((i, r) in rects) {
+                    assertTrue("label under the horizon", r[3] <= SkyGeometry.horizonY(180f))
+                    assertTrue("label off the round screen", hypot(r[0] - 180f, r[1] - 180f) <= 180f && hypot(r[2] - 180f, r[1] - 180f) <= 180f)
+                    val hitsReticle = r[0] < sx + Sky.RETICLE && r[2] > sx - Sky.RETICLE && r[1] < sy + Sky.RETICLE && r[3] > sy - Sky.RETICLE
+                    assertFalse("label over the reticle", hitsReticle)
+                    for ((o, other) in rects) {
+                        if (o != i) assertFalse("two labels overlap", r[0] < other[2] && r[2] > other[0] && r[1] < other[3] && r[3] > other[1])
+                    }
+                    for (s in sky.stars.indices) {
+                        if (s == i) continue
+                        val x = SkyGeometry.starX(sky.stars[s].radius, sky.stars[s].angle + rot)
+                        val y = SkyGeometry.starY(sky.stars[s].radius, sky.stars[s].angle + rot)
+                        assertFalse("label of ${sky.stars[i].label} over the star ${sky.stars[s].label}", x > r[0] && x < r[2] && y > r[1] && y < r[3])
+                    }
                 }
             }
         }
     }
 
-    @Test fun inASmallSkyTheNeighboursOfTheSelectedConstellationAreNamed() {
+    @Test fun onlyTheNeighboursAndTheSelectedConstellationAreNamed() {
+        val sky = buildSky(ScreenshotData.THIRTY_APPS, "Estilos")
+        val widths = FloatArray(sky.stars.size) { skyLabel(sky.stars[it].label).length * 8f }
+        for (selected in sky.stars.indices) {
+            val plan = placeLabels(sky, selected, widths, 20f)
+            val group = sky.stars[selected].constellation
+            for (i in sky.stars.indices) {
+                if (plan.isNamed(i)) {
+                    assertTrue(
+                        "${sky.stars[i].label} is named while ${sky.stars[selected].label} is selected",
+                        sky.stars[i].constellation == group || kotlin.math.abs(i - selected) == 1,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test fun aNameAlwaysSitsOnTheOuterSideOfItsStar() {
+        val sky = buildSky(ScreenshotData.WATCH_APPS, "Estilos")
+        val widths = FloatArray(sky.stars.size) { skyLabel(sky.stars[it].label).length * 8f }
+        var named = 0
+        for (selected in sky.stars.indices) {
+            val plan = placeLabels(sky, selected, widths, 20f)
+            val rot = sky.rotationFor(selected)
+            for (i in sky.stars.indices) {
+                if (!plan.isNamed(i)) continue
+                named++
+                val x = SkyGeometry.starX(sky.stars[i].radius, sky.stars[i].angle + rot)
+                if (x >= SkyGeometry.POLE_X) {
+                    assertEquals(Sky.LABEL_GAP, plan.dx[i], 0.001f)                    // starts 10 px right of the star
+                } else {
+                    assertEquals(-Sky.LABEL_GAP - widths[i], plan.dx[i], 0.001f)       // ends 10 px left of it
+                }
+            }
+        }
+        assertTrue("some names are drawn at all", named > sky.stars.size)
+    }
+
+    @Test fun inASmallSkyTheNextStarIsNamed() {
         val sky = buildSky(SampleData.apps, "Estilos")
         val selected = sky.stars.indexOfFirst { it.label == "Alarma" }
-        val plan = placeLabels(sky, selected, FloatArray(sky.stars.size) { 60f }, 15f)
-        val chrono = sky.stars.indexOfFirst { it.label == "Cronómetro" }
-        assertFalse(plan.dx[chrono].isNaN())
-        assertTrue(abs(plan.dx[chrono]) < 100f)
+        val plan = placeLabels(sky, selected, FloatArray(sky.stars.size) { 60f }, 20f)
+        assertTrue(plan.isNamed(selected + 1) || plan.isNamed(selected - 1))
     }
 }

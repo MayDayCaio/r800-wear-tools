@@ -1,33 +1,83 @@
 package dev.caio.watchlauncher
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.Text
 import dev.caio.watchlauncher.core.HomeStyle
 import dev.caio.watchlauncher.core.LauncherColors
 import dev.caio.watchlauncher.core.LauncherType
 import dev.caio.watchlauncher.core.Permissions
+import dev.caio.watchlauncher.core.RoundScreen
+import dev.caio.watchlauncher.core.rotaryDetents
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
- * Full-screen list of the home styles. The bezel scrolls it, a tap picks a style.
- * While a permission is missing it ends with a row that asks for it again.
+ * The style switcher: one style per page, with its emblem, its name, one line that says what it
+ * is, and either "EN USO" or a button to use it.
+ *
+ * - Bezel: one page per click, no wrap-around; it opens on the style in use.
+ * - Touch: tap the middle to use the page's style, tap the name peeking above or below (64 px
+ *   bands) or drag up and down to change page.
+ * - The dots on the right rim are the pages: the large one is the page shown, the amber one the
+ *   style in use.
+ * - While a permission is missing there is one more page that asks for it again.
+ *
+ * Laid out on the 360-unit design screen (1 unit = 1 px on the SM-R800). Nothing animates at rest.
+ * [frozenPosition] holds a page change part-way, for screenshots only.
  */
 @Composable
 fun StyleSwitcher(
@@ -37,54 +87,347 @@ fun StyleSwitcher(
     onPick: (HomeStyle) -> Unit,
     onRequestPermissions: () -> Unit,
     modifier: Modifier = Modifier,
+    frozenPosition: Float? = null,
 ) {
-    // Item 0 is the title, so the current style sits one further down.
-    val current = styles.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
-    val listState = rememberScalingLazyListState(initialCenterItemIndex = current + 1)
-    ScalingLazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize().background(LauncherColors.Black),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        item(key = "title") {
-            Text(stringResource(R.string.switcher_title), style = LauncherType.Label, color = LauncherColors.ChalkDim)
+    val entries = remember(styles, currentKey, permissions) { switcherEntries(styles, currentKey, permissions) }
+    var rawIndex by rememberSaveable { mutableIntStateOf(initialSwitcherIndex(entries)) }
+    // The permissions page disappears once everything is granted.
+    val index = rawIndex.coerceIn(0, (entries.size - 1).coerceAtLeast(0))
+    val position = remember { Animatable(index.toFloat()) }
+    LaunchedEffect(index) { position.animateTo(index.toFloat(), tween(PAGE_MILLIS)) }
+
+    val view = LocalView.current
+    val latestEntries by rememberUpdatedState(entries)
+    val latestOnPick by rememberUpdatedState(onPick)
+    val latestOnRequestPermissions by rememberUpdatedState(onRequestPermissions)
+    // Read from the state itself, not from this composition: two clicks can land within one frame.
+    fun focused(): Int = rawIndex.coerceIn(0, (latestEntries.size - 1).coerceAtLeast(0))
+    fun move(steps: Int) {
+        val from = focused()
+        val target = switcherMoved(from, steps, latestEntries.size)
+        if (target != from) {
+            rawIndex = target
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
-        items(styles, key = { it.key }) { style ->
-            val selected = style.key == currentKey
-            SwitcherRow(
-                title = stringResource(style.nameRes),
-                hint = if (selected) stringResource(R.string.switcher_current) else null,
-                color = if (selected) LauncherColors.Amber else LauncherColors.Chalk,
-                onClick = { onPick(style) },
-            )
+    }
+    fun pick() {
+        when (val entry = latestEntries.getOrNull(focused())) {
+            is SwitcherEntry.Style -> {
+                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                latestOnPick(entry.style)
+            }
+            SwitcherEntry.Permissions -> latestOnRequestPermissions()
+            null -> Unit
         }
-        if (!permissions.allGranted) {
-            item(key = "permissions") {
-                SwitcherRow(
-                    title = stringResource(R.string.switcher_permissions),
-                    hint = stringResource(R.string.switcher_permissions_hint),
-                    color = LauncherColors.Chalk,
-                    onClick = onRequestPermissions,
+    }
+
+    val names = entries.map { entryName(it) }
+    val previousLabel = stringResource(R.string.switcher_title)
+    val positionLabel = stringResource(R.string.switcher_position, index + 1, entries.size)
+    val inUse = stringResource(R.string.switcher_current)
+
+    BoxWithConstraints(
+        modifier
+            .fillMaxSize()
+            .background(LauncherColors.Black)
+            // The switcher ticks itself, and only when the page really changes (not at the two ends).
+            .rotaryDetents(haptic = false) { step -> move(step) }
+            .pointerInput(Unit) {
+                detectTapGestures { tap ->
+                    when (SwitcherLayout.zoneAt(tap.y / size.height * SwitcherLayout.DESIGN)) {
+                        SwitcherZone.PREVIOUS -> move(-1)
+                        SwitcherZone.NEXT -> move(+1)
+                        SwitcherZone.PICK -> pick()
+                    }
+                }
+            }
+            .pointerInput(Unit) {
+                var dragged = 0f
+                detectVerticalDragGestures(onDragStart = { dragged = 0f }) { change, amount ->
+                    change.consume()
+                    dragged += amount / size.height * SwitcherLayout.DESIGN
+                    val steps = SwitcherLayout.dragSteps(dragged)
+                    if (steps != 0) {
+                        move(steps)
+                        dragged += steps * SwitcherLayout.DRAG_PER_STEP
+                    }
+                }
+            }
+            .semantics(mergeDescendants = true) {
+                val entry = entries.getOrNull(index)
+                contentDescription = "${names.getOrElse(index) { "" }}, $positionLabel"
+                if (entry is SwitcherEntry.Style && entry.current) stateDescription = inUse
+                onClick { pick(); true }
+                customActions = listOfNotNull(
+                    names.getOrNull(index - 1)?.let { CustomAccessibilityAction(it) { move(-1); true } },
+                    names.getOrNull(index + 1)?.let { CustomAccessibilityAction(it) { move(+1); true } },
                 )
+            },
+    ) {
+        val system = LocalDensity.current
+        val m = remember(maxWidth, system.density, system.fontScale) { SwitcherMetrics(minOf(maxWidth, maxHeight), system) }
+
+        val at = frozenPosition ?: position.value
+        val shown = at.roundToInt().coerceIn(0, (entries.size - 1).coerceAtLeast(0))
+        val away = at - shown                                  // -0.5 .. 0.5 while a page change is under way
+        val presence = (1f - 2f * abs(away)).coerceIn(0f, 1f)  // the page fades out to the midpoint and back in
+
+        RimDots(entries, shown, m)
+
+        // The names of the neighbours peek in from the top and the bottom; above the first page sits the title.
+        val above = names.getOrNull(shown - 1)
+        Peek(
+            text = above ?: previousLabel,
+            style = if (above != null) m.peek else m.title,
+            caret = if (above != null) Caret.UP else null,
+            top = true, alpha = presence, m = m,
+        )
+        names.getOrNull(shown + 1)?.let { Peek(text = it, style = m.peek, caret = Caret.DOWN, top = false, alpha = presence, m = m) }
+
+        entries.getOrNull(shown)?.let { entry ->
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    alpha = presence
+                    translationY = -away * m.px(PAGE_TRAVEL)
+                },
+            ) {
+                Page(entry, names[shown], m)
             }
         }
     }
 }
 
 @Composable
-private fun SwitcherRow(title: String, hint: String?, color: Color, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(title, style = LauncherType.Title, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        if (hint != null) {
-            Text(hint, style = LauncherType.Label, color = LauncherColors.ChalkDim, maxLines = 1, textAlign = TextAlign.Center)
+private fun entryName(entry: SwitcherEntry): String = when (entry) {
+    is SwitcherEntry.Style -> stringResource(entry.style.nameRes)
+    SwitcherEntry.Permissions -> stringResource(R.string.switcher_permissions)
+}
+
+/** One page: emblem, name, the line about it, and its state or its button. */
+@Composable
+private fun BoxScope.Page(entry: SwitcherEntry, name: String, m: SwitcherMetrics) {
+    val current = entry is SwitcherEntry.Style && entry.current
+    val card = when (entry) {
+        is SwitcherEntry.Style -> styleCard(entry.style.key)
+        SwitcherEntry.Permissions -> StyleCard(R.string.switcher_permissions_hint, StyleEmblem.LOCK)
+    }
+    Slot(EMBLEM_TOP, EMBLEM, m) {
+        Canvas(Modifier.size(m.d(EMBLEM))) { drawEmblem(card.emblem, if (current) LauncherColors.Amber else LauncherColors.Chalk) }
+    }
+    Slot(NAME_TOP, NAME_HEIGHT, m) {
+        BasicText(
+            text = name,
+            modifier = Modifier.size(m.d(TEXT_WIDTH), m.d(NAME_HEIGHT)),
+            style = m.name,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            // A long name steps down before it is ever cut.
+            autoSize = TextAutoSize.StepBased(minFontSize = m.nameFloor, maxFontSize = m.name.fontSize, stepSize = m.nameStep),
+        )
+    }
+    if (card.descriptionRes != 0) {
+        Slot(ABOUT_TOP, ABOUT_HEIGHT, m) {
+            BasicText(
+                text = stringResource(card.descriptionRes),
+                modifier = Modifier.size(m.d(TEXT_WIDTH), m.d(ABOUT_HEIGHT)),
+                style = m.about,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = m.aboutFloor, maxFontSize = m.about.fontSize, stepSize = m.aboutStep),
+            )
+        }
+    }
+    Slot(ACTION_TOP, ACTION_HEIGHT, m) {
+        if (current) {
+            // In use: a statement, not a button.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Canvas(Modifier.size(m.d(IN_USE_DOT))) { drawCircle(LauncherColors.Amber) }
+                Spacer(Modifier.width(m.d(IN_USE_GAP)))
+                BasicText(stringResource(R.string.switcher_current), style = m.inUse, maxLines = 1)
+            }
+        } else {
+            Canvas(Modifier.size(m.d(ACTION_WIDTH), m.d(ACTION_HEIGHT))) {
+                val inset = m.px(1f)
+                drawRoundRect(
+                    color = LauncherColors.Amber,
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - 2 * inset, size.height - 2 * inset),
+                    cornerRadius = CornerRadius(size.height / 2f),
+                    style = Stroke(m.px(2f)),
+                )
+            }
+            BasicText(
+                stringResource(if (entry is SwitcherEntry.Permissions) R.string.switcher_permissions_grant else R.string.switcher_use),
+                style = m.action,
+                maxLines = 1,
+            )
         }
     }
 }
+
+/** A full-width band [height] design units tall whose top is [top] units from the top; content centred. */
+@Composable
+private fun BoxScope.Slot(top: Float, height: Float, m: SwitcherMetrics, content: @Composable BoxScope.() -> Unit) {
+    Box(
+        Modifier.align(Alignment.TopCenter).offset { IntOffset(0, m.px(top).roundToInt()) }.size(m.d(SwitcherLayout.DESIGN), m.d(height)),
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
+}
+
+private enum class Caret { UP, DOWN }
+
+/** The name of a neighbouring page in its band, with a small caret on the outer side. */
+@Composable
+private fun BoxScope.Peek(text: String, style: TextStyle, caret: Caret?, top: Boolean, alpha: Float, m: SwitcherMetrics) {
+    val band = SwitcherLayout.PEEK_BAND
+    Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }) {
+        Slot(if (top) PEEK_TEXT_INSET else SwitcherLayout.DESIGN - band, band - PEEK_TEXT_INSET, m) {
+            BasicText(text, Modifier.size(m.d(PEEK_WIDTH), m.d(PEEK_HEIGHT)), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (caret != null) {
+            Canvas(Modifier.fillMaxSize()) {
+                val cx = size.width / 2f
+                val tip = m.px(if (top) CARET_EDGE else SwitcherLayout.DESIGN - CARET_EDGE)
+                val base = tip + m.px(if (top) CARET_RISE else -CARET_RISE)
+                val half = m.px(CARET_HALF)
+                drawLine(LauncherColors.ChalkDim, Offset(cx - half, base), Offset(cx, tip), m.px(1.5f), StrokeCap.Round)
+                drawLine(LauncherColors.ChalkDim, Offset(cx, tip), Offset(cx + half, base), m.px(1.5f), StrokeCap.Round)
+            }
+        }
+    }
+}
+
+/** One dot per page along the right rim. Size says which page is shown, amber which style is in use. */
+@Composable
+private fun RimDots(entries: List<SwitcherEntry>, shown: Int, m: SwitcherMetrics) {
+    Canvas(Modifier.fillMaxSize()) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val first = 90f - (entries.size - 1) * DOT_STEP_DEGREES / 2f
+        entries.forEachIndexed { i, entry ->
+            val current = entry is SwitcherEntry.Style && entry.current
+            val at = RoundScreen.polar(center, m.px(DOT_RADIUS), first + i * DOT_STEP_DEGREES)
+            val color = when {
+                current -> LauncherColors.Amber
+                i == shown -> LauncherColors.Chalk
+                else -> LauncherColors.ChalkDim
+            }
+            drawCircle(color, radius = m.px(if (i == shown) 5f else 3f), center = at)
+        }
+    }
+}
+
+/** The emblems: line drawings on a 72-unit square, in [ink] with nothing filled but one small mark. */
+private fun DrawScope.drawEmblem(emblem: StyleEmblem, ink: Color) {
+    val u = size.minDimension / 72f
+    val line = Stroke(2f * u, cap = StrokeCap.Round)
+    val faint = ink.copy(alpha = 0.45f)
+    fun p(x: Float, y: Float) = Offset(x * u, y * u)
+    fun card(left: Float, top: Float, width: Float, height: Float, color: Color) =
+        drawRoundRect(color, p(left, top), Size(width * u, height * u), CornerRadius(7f * u), style = line)
+    when (emblem) {
+        StyleEmblem.CARDS -> {
+            // An open card and the two that wait under it.
+            card(8f, 8f, 56f, 30f, ink)
+            drawLine(ink, p(18f, 19f), p(38f, 19f), 2f * u, StrokeCap.Round)
+            drawLine(faint, p(18f, 27f), p(30f, 27f), 2f * u, StrokeCap.Round)
+            card(12f, 43f, 48f, 10f, faint)
+            card(17f, 58f, 38f, 8f, ink.copy(alpha = 0.25f))
+        }
+        StyleEmblem.SKY -> {
+            // The arc of the day with the sun on it, and a small constellation below.
+            drawArc(faint, 200f, 140f, false, p(6f, 8f), Size(60f * u, 60f * u), style = line)
+            drawCircle(ink, 4f * u, p(52.5f, 17f))
+            val stars = listOf(p(18f, 44f), p(31f, 36f), p(43f, 50f), p(56f, 42f), p(36f, 62f))
+            listOf(0 to 1, 1 to 2, 2 to 3, 2 to 4).forEach { (a, b) -> drawLine(faint, stars[a], stars[b], 1.5f * u, StrokeCap.Round) }
+            stars.forEachIndexed { i, star -> drawCircle(ink, (if (i == 2) 3.2f else 2.2f) * u, star) }
+        }
+        StyleEmblem.DIAL -> {
+            // The ring with the index at the top, a few apps on it, and the time in the middle.
+            val c = p(36f, 36f)
+            drawArc(faint, -90f + 16f, 360f - 32f, false, p(7f, 7f), Size(58f * u, 58f * u), style = Stroke(1.5f * u, cap = StrokeCap.Round))
+            listOf(60f, 120f, 180f, 240f, 300f).forEach { drawCircle(ink, 3f * u, RoundScreen.polar(c, 29f * u, it)) }
+            drawLine(ink, RoundScreen.polar(c, 24f * u, 0f), RoundScreen.polar(c, 34f * u, 0f), 3f * u, StrokeCap.Round)
+            drawLine(ink, p(26f, 33f), p(46f, 33f), 3f * u, StrokeCap.Round)
+            drawLine(faint, p(29f, 42f), p(43f, 42f), 2f * u, StrokeCap.Round)
+        }
+        StyleEmblem.PROMPT -> {
+            // A prompt and its cursor.
+            card(6f, 12f, 60f, 48f, faint)
+            drawLine(ink, p(18f, 27f), p(28f, 36f), 2.5f * u, StrokeCap.Round)
+            drawLine(ink, p(28f, 36f), p(18f, 45f), 2.5f * u, StrokeCap.Round)
+            drawLine(ink, p(35f, 46f), p(51f, 46f), 2.5f * u, StrokeCap.Round)
+        }
+        StyleEmblem.LEAVES -> {
+            // A leaf with its tabs down the side.
+            card(8f, 8f, 44f, 56f, ink)
+            drawLine(faint, p(18f, 22f), p(38f, 22f), 2f * u, StrokeCap.Round)
+            drawLine(faint, p(18f, 31f), p(32f, 31f), 2f * u, StrokeCap.Round)
+            listOf(14f, 30f, 46f).forEachIndexed { i, top ->
+                drawLine(if (i == 0) ink else faint, p(58f, top), p(58f, top + 10f), 4f * u, StrokeCap.Round)
+            }
+        }
+        StyleEmblem.LOCK -> {
+            drawArc(ink, 180f, 180f, false, p(24f, 12f), Size(24f * u, 28f * u), style = line)
+            card(16f, 30f, 40f, 30f, ink)
+            drawCircle(ink, 3f * u, p(36f, 45f))
+        }
+        StyleEmblem.PLAIN -> drawCircle(ink, 26f * u, p(36f, 36f), style = line)
+    }
+}
+
+/** Sizes for one screen: design units to pixels, and text that honours a capped font scale. */
+private class SwitcherMetrics(side: Dp, density: Density) {
+    private val unit: Dp = side / SwitcherLayout.DESIGN
+    private val unitPx: Float = with(density) { unit.toPx() }
+    private val textScale = SwitcherLayout.textScale(density.fontScale)
+
+    fun d(units: Float): Dp = unit * units
+    fun px(units: Float): Float = unitPx * units
+
+    // Through the density's own conversion: Compose scales large text less than small text above
+    // 1.0, so dividing by the font scale would be wrong.
+    private val type: (Float) -> TextUnit = { units -> with(density) { (units * unitPx * textScale).toSp() } }
+
+    private val serif = TextStyle(
+        fontFamily = LauncherType.Serif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium,
+        fontFeatureSettings = LauncherType.LINING_FIGURES, textAlign = TextAlign.Center,
+    )
+    private val mono = TextStyle(fontFamily = LauncherType.Mono, textAlign = TextAlign.Center)
+
+    val name = serif.copy(fontSize = type(38f), color = LauncherColors.Chalk)
+    val nameFloor = type(26f)
+    val nameStep = type(2f)
+    val about = mono.copy(fontSize = type(14f), color = LauncherColors.ChalkDim)
+    val aboutFloor = type(13f)
+    val aboutStep = type(0.5f)
+    val peek = serif.copy(fontSize = type(21f), color = LauncherColors.ChalkDim)
+    val title = mono.copy(fontSize = type(13f), color = LauncherColors.ChalkDim, letterSpacing = type(3f))
+    val action = mono.copy(fontSize = type(16f), fontWeight = FontWeight.Medium, color = LauncherColors.Amber)
+    val inUse = mono.copy(fontSize = type(14f), fontWeight = FontWeight.Medium, color = LauncherColors.Amber, letterSpacing = type(2f))
+}
+
+private const val PAGE_MILLIS = 180
+private const val PAGE_TRAVEL = 56f
+
+// Design units, top to bottom.
+private const val PEEK_TEXT_INSET = 22f
+private const val PEEK_WIDTH = 200f
+private const val PEEK_HEIGHT = 30f
+private const val CARET_EDGE = 12f
+private const val CARET_RISE = 6f
+private const val CARET_HALF = 8f
+private const val EMBLEM_TOP = 72f
+private const val EMBLEM = 72f
+private const val NAME_TOP = 150f
+private const val NAME_HEIGHT = 50f
+private const val ABOUT_TOP = 200f
+private const val ABOUT_HEIGHT = 22f
+private const val TEXT_WIDTH = 292f
+private const val ACTION_TOP = 236f
+private const val ACTION_HEIGHT = 46f
+private const val ACTION_WIDTH = 150f
+private const val IN_USE_DOT = 8f
+private const val IN_USE_GAP = 9f
+private const val DOT_RADIUS = 169f
+private const val DOT_STEP_DEGREES = 8f

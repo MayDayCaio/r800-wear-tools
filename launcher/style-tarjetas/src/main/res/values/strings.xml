@@ -2,52 +2,52 @@
 <resources>
     <string name="style_tarjetas_name">Pila de tarjetas</string>
 
-    <!-- Card headings (mono, upper case) and the "2 / 5" counter. -->
-    <string name="style_tarjetas_now_title">AHORA</string>
+    <!-- Card headings (mono, upper case). -->
     <string name="style_tarjetas_weather_title">TIEMPO · Madrid</string>
     <string name="style_tarjetas_body_title">CUERPO</string>
     <string name="style_tarjetas_notices_title">AVISOS</string>
-    <string name="style_tarjetas_position">%1$d / %2$d</string>
+
+    <!-- Shared. Touch targets say "toca"; "pulsa" would point at the two physical buttons. -->
+    <string name="style_tarjetas_grant">toca para dar permiso</string>
+    <string name="style_tarjetas_retry">toca para reintentar</string>
+    <string name="style_tarjetas_in_time">en %1$s</string>
+    <string name="style_tarjetas_now_word">ahora</string>
 
     <!-- Now card. -->
     <string name="style_tarjetas_no_calendar">Agenda sin acceso</string>
-    <string name="style_tarjetas_no_calendar_short">sin agenda</string>
-    <string name="style_tarjetas_grant">toca para dar permiso</string>
-    <string name="style_tarjetas_no_provider">sin calendario · toca para reintentar</string>
+    <string name="style_tarjetas_no_provider_title">Sin calendario</string>
     <string name="style_tarjetas_nothing">Nada pendiente</string>
-    <string name="style_tarjetas_nothing_short">nada pendiente</string>
-    <string name="style_tarjetas_free">agenda libre 24 h</string>
+    <string name="style_tarjetas_free">libre las próximas 24 h</string>
     <string name="style_tarjetas_all_day">todo el día</string>
-    <string name="style_tarjetas_now_word">ahora</string>
-    <string name="style_tarjetas_ongoing">ahora · hasta %1$s</string>
+    <string name="style_tarjetas_until">hasta %1$s</string>
 
     <!-- Weather card. -->
-    <string name="style_tarjetas_no_weather">Sin datos del tiempo</string>
-    <string name="style_tarjetas_no_weather_short">tiempo sin datos</string>
-    <string name="style_tarjetas_no_weather_detail">sin conexión · toca para reintentar</string>
+    <string name="style_tarjetas_no_weather">Sin pronóstico</string>
     <string name="style_tarjetas_min">mín %1$s</string>
     <string name="style_tarjetas_wind">%1$d km/h</string>
+    <string name="style_tarjetas_rain_chance">lluvia %1$s</string>
     <string name="style_tarjetas_sunset">ocaso %1$s</string>
     <string name="style_tarjetas_sunrise">amanecer %1$s</string>
-    <string name="style_tarjetas_no_sun">sin datos del sol</string>
     <string name="style_tarjetas_hour">%1$dh %2$s</string>
 
     <!-- Body card. -->
-    <string name="style_tarjetas_battery">Batería</string>
-    <string name="style_tarjetas_charging">Cargando</string>
-    <string name="style_tarjetas_battery_low">baja · conviene cargar</string>
+    <string name="style_tarjetas_battery">batería</string>
+    <string name="style_tarjetas_charging">cargando</string>
+    <string name="style_tarjetas_charged">cargada</string>
+    <string name="style_tarjetas_battery_low_note">conviene cargar</string>
     <string name="style_tarjetas_no_battery">Sin lectura de batería</string>
     <string name="style_tarjetas_no_battery_short">sin batería</string>
-    <string name="style_tarjetas_steps_today">pasos hoy</string>
+    <string name="style_tarjetas_steps_goal">de %1$s</string>
     <string name="style_tarjetas_no_steps">Sin pasos</string>
     <string name="style_tarjetas_no_steps_short">sin pasos</string>
-    <string name="style_tarjetas_no_steps_sensor">sin lectura</string>
-    <string name="style_tarjetas_no_body">sin datos del cuerpo</string>
+    <string name="style_tarjetas_no_steps_sensor">el sensor no responde</string>
+    <string name="style_tarjetas_no_body">Sin batería ni pasos</string>
+    <string name="style_tarjetas_no_body_short">sin datos</string>
 
     <!-- Notices card. -->
     <string name="style_tarjetas_root">root</string>
     <string name="style_tarjetas_root_locked">cerrado</string>
-    <string name="style_tarjetas_root_open">ABIERTO</string>
+    <string name="style_tarjetas_root_open">abierto</string>
     <string name="style_tarjetas_root_unknown">sin respuesta</string>
     <string name="style_tarjetas_tailscale">tailscale</string>
     <string name="style_tarjetas_tailscale_down">sin túnel</string>
@@ -56,20 +56,21 @@
     <string name="style_tarjetas_rain">lluvia</string>
     <string name="style_tarjetas_rain_at">%1$d h · %2$s</string>
     <string name="style_tarjetas_rain_none">no se espera hoy</string>
-    <string name="style_tarjetas_rain_unknown">sin datos</string>
+    <string name="style_tarjetas_rain_unknown">sin pronóstico</string>
     <string name="style_tarjetas_claude">claude</string>
     <string name="style_tarjetas_notices_none">sin avisos</string>
     <string name="style_tarjetas_notices_many">%1$d avisos</string>
+    <string name="style_tarjetas_notices_unknown">Sin datos</string>
     <string name="style_tarjetas_warn_root">root abierto</string>
     <string name="style_tarjetas_warn_rain">lluvia a las %1$d h</string>
     <string name="style_tarjetas_warn_battery">batería baja</string>
 
     <!-- Apps view. -->
     <string name="style_tarjetas_apps_title">APPS</string>
+    <string name="style_tarjetas_apps_position">%1$d/%2$d</string>
     <string name="style_tarjetas_apps_summary">apps · %1$d</string>
     <string name="style_tarjetas_apps_summary_empty">apps</string>
     <string name="style_tarjetas_switcher">Cambiar estilo</string>
     <string name="style_tarjetas_switcher_label">ESTILO</string>
-    <string name="style_tarjetas_hint_open">pulsa para abrir</string>
-    <string name="style_tarjetas_no_apps">aún no hay apps</string>
+    <string name="style_tarjetas_no_apps">Aún no hay apps</string>
 </resources>

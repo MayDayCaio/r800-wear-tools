@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Resource shrinking drops what no code refers to. The font licences must ship with the fonts. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/ofl_cormorant,@raw/ofl_jetbrains_mono,@raw/style_atlas_roboto_license" />

@@ -78,10 +78,10 @@ object Es {
         }
     }
 
-    /** "9°", "-2°": rounded to whole degrees, never "-0°". */
+    /** "9°", "−2°": rounded to whole degrees, with a true minus sign (U+2212), never "−0°". */
     fun temperature(celsius: Double): String {
         val rounded = celsius.roundToInt()
-        return "$rounded°"
+        return if (rounded < 0) "−${-rounded}°" else "$rounded°"
     }
 
     /** "62 %" (Spanish puts a space before the sign). */
