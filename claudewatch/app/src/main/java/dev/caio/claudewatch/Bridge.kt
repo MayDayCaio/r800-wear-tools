@@ -20,8 +20,16 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** What the app knows about the bridge right now. [receivedAtMs] is elapsedRealtime of [state]. */
-data class BridgeUi(val link: Link, val state: BridgeState?, val receivedAtMs: Long) {
+/**
+ * What the app knows about the bridge right now. [receivedAtMs] is elapsedRealtime of [state].
+ * [idleSince] holds, per idle session, when the app saw its turn end ([trackIdleSince]).
+ */
+data class BridgeUi(
+    val link: Link,
+    val state: BridgeState?,
+    val receivedAtMs: Long,
+    val idleSince: Map<String, Long> = emptyMap(),
+) {
     /** The Mac's clock now. */
     fun now(): Long = serverNow(
         state?.serverTime ?: 0L, receivedAtMs, SystemClock.elapsedRealtime(), System.currentTimeMillis() / 1000L,
@@ -44,6 +52,10 @@ object Bridge {
     @Volatile private var store: ConfigStore? = null
     private var holders = 0
     private var loop: Job? = null
+    private var publisher: Job? = null
+
+    /** The last state a provider query fetched itself; idle tracking continues from it. */
+    @Volatile private var lastSnapshot: BridgeUi? = null
 
     val ui: StateFlow<BridgeUi> = _ui.asStateFlow()
 
@@ -58,7 +70,20 @@ object Bridge {
     @Synchronized
     fun acquire(context: Context) {
         val store = store(context)
+        if (publisher == null) publisher = scope.launch { publish(context.applicationContext) }
         if (holders++ == 0) loop = scope.launch { poll(store) }
+    }
+
+    /**
+     * Tells readers of [StateProvider] when what it would return changes. It rides on [ui], which
+     * only moves when the poll loop (app on screen or alerts on) gets an answer or loses the Mac:
+     * no polling of its own. [publicChanges] decides what counts as a change. Its first value is
+     * the current one, so the first [acquire] notifies once; that is harmless and also covers a
+     * reader that queried before the app started.
+     */
+    private suspend fun publish(context: Context) {
+        publicChanges(ui) { it.now() }
+            .collect { context.contentResolver.notifyChange(StateProvider.URI, null) }
     }
 
     @Synchronized
@@ -111,8 +136,15 @@ object Bridge {
         if (live.link == Link.ONLINE && live.state != null && age < FRESH_MS) return live
         val store = store(context)
         val config = store.current() ?: return BridgeUi(Link.NOT_CONFIGURED, null, 0L)
+        // Track turn ends against the newest state the app has seen, from the loop or an earlier
+        // query, so a value read twice stays put. It is not continuous: anything could have
+        // happened since.
+        val base = lastSnapshot?.takeIf { it.state != null && it.receivedAtMs > live.receivedAtMs } ?: live
         return when (val reply = quickClient.state(config)) {
-            is Reply.Ok -> BridgeUi(Link.ONLINE, reply.value, SystemClock.elapsedRealtime())
+            is Reply.Ok -> BridgeUi(
+                Link.ONLINE, reply.value, SystemClock.elapsedRealtime(),
+                base.state?.let { trackIdleSince(it, reply.value, base.idleSince, continuous = false) }.orEmpty(),
+            ).also { lastSnapshot = it }
             Reply.Unauthorized -> BridgeUi(Link.UNAUTHORIZED, null, 0L)
             else -> BridgeUi(Link.UNREACHABLE, null, 0L)
         }
@@ -135,6 +167,8 @@ object Bridge {
             val previous = _ui.value.state
             val since = previous?.seq
             val started = SystemClock.elapsedRealtime()
+            // A long poll answers the state that follows `since`; a plain read may skip changes.
+            val continuous = !resync && since != null
             val reply = cancellable(onCancel = client::cancelLongPoll) {
                 if (resync || since == null) client.state(config) else client.events(config, since)
             }
@@ -144,7 +178,8 @@ object Bridge {
                     failures = 0
                     resync = false
                     val changed = stateChanged(previous, reply.value) || _ui.value.link != Link.ONLINE
-                    _ui.value = BridgeUi(Link.ONLINE, reply.value, SystemClock.elapsedRealtime())
+                    val idleSince = trackIdleSince(previous, reply.value, _ui.value.idleSince, continuous)
+                    _ui.value = BridgeUi(Link.ONLINE, reply.value, SystemClock.elapsedRealtime(), idleSince)
                     delay(nextPollDelayMs(took, changed))
                 }
                 else -> {

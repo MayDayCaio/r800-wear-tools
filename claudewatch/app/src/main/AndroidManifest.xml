@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Lets another app on the watch (the launcher) read title + status of the most urgent session. -->
+    <!-- Lets another app on the watch (the launcher) read the public session summary (StateProvider). -->
     <permission
         android:name="dev.caio.claudewatch.permission.READ_STATE"
         android:description="@string/permission_read_state_description"

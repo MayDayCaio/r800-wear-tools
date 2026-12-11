@@ -43,20 +43,30 @@ Mostra a sessão mais urgente (estado e título). Um toque abre o app nela.
 
 ## Ler o estado a partir de outro app
 
-Um content provider somente leitura permite que outro app do relógio (o launcher) mostre o estado do Claude.
+Um content provider somente leitura permite que outro app do relógio (o launcher) mostre o estado do Claude: o mascote dele consegue distinguir uma sessão pedindo permissão, um Mac fora de alcance e um turno que acabou de terminar.
 
 | | |
 |---|---|
 | URI | `content://dev.caio.claudewatch.state/urgent` |
 | Permissão | `dev.caio.claudewatch.permission.READ_STATE` (nível `normal`: declare com `<uses-permission>`) |
-| Colunas | `title` (texto), `status` (texto: `waiting`, `working`, `idle`, `unknown`) |
-| Linhas | Uma, a da sessão mais urgente. Nenhuma se não há sessão ativa, a ponte não está configurada ou o Mac não responde |
+| Linhas | Todas as sessões ativas (sem as `ended`), a mais urgente primeiro na ordem do app (pedidos de permissão abertos, esperando, trabalhando, ociosa, desconhecido), no máximo 8. A primeira linha é a sessão mais urgente. Nenhuma se a ponte não respondeu |
+| Colunas | veja abaixo; a projeção é respeitada |
+| Extra do cursor `link` | `online` (a ponte respondeu), `unreachable` (há uma ponte configurada mas o Mac não respondeu), `unconfigured` (nunca configurada, ou a chave foi recusada). Não vem enquanto o app ainda não tentou. Leia com `cursor.getExtras()` |
+
+| Coluna | Tipo | Valor |
+|---|---|---|
+| `title` | texto | O título da sessão em uma linha; `Sesión sin título` quando não tem (nunca o projeto) |
+| `status` | texto | O valor da ponte: `waiting`, `working`, `idle`, `unknown` |
+| `pending_seconds` | inteiro ou null | Segundos inteiros que restam a um pedido de permissão aberto, de 1 a 86400, calculados a partir da expiração da ponte e do relógio do Mac no momento da consulta; null sem pedido aberto, nunca 0 nem negativo |
+| `idle_seconds` | inteiro ou null | Numa linha `idle`, segundos desde que o app viu essa sessão passar de `working` ou `waiting` para `idle` (o `updatedAt` da ponte no primeiro estado ocioso que viu); null quando não viu (por exemplo, o turno terminou sem nada consultando, ou a sessão pode ter feito outro turno entre duas leituras que o app não conseguiu acompanhar) e em qualquer outra linha. Nunca se envia um palpite: o desconhecido é null. O launcher ainda não lê esse valor; uma mudança futura vai mapear `idle_seconds < 180` para o mascote `DONE` |
+
+Sem projeção, as quatro colunas vêm nessa ordem. Com projeção, vêm as colunas conhecidas pedidas, na ordem pedida e uma vez cada, e nomes desconhecidos são ignorados; quando nenhuma conhecida é pedida, vêm as quatro. A seleção e a ordenação são ignoradas. Quem pede só `title` e `status`, ou os lê pelo nome, continua funcionando como antes.
 
 No Android 11 quem lê também precisa de `<queries><provider android:authorities="dev.caio.claudewatch.state" /></queries>`.
 
-Só esses dois valores saem do app: nada de identificadores, mensagens, projetos ou tokens. A projeção, a seleção e a ordenação são ignoradas. Uma consulta pode levar alguns segundos porque pode perguntar à ponte, então faça fora da thread principal. O provider notifica a URI quando o resumo muda e os avisos estão ligados.
+Uma consulta pode levar alguns segundos porque pode perguntar à ponte, então faça fora da thread principal. O provider notifica a URI sempre que muda o que ele devolveria enquanto o app consulta a ponte, ou seja, com o app na tela ou os avisos ligados: uma sessão que muda de estado, um pedido de permissão novo ou respondido, um turno que termina, o Mac que se perde ou volta. Ao começar a observar chega uma notificação com o estado atual. Mudanças no que não é exposto (o que uma sessão está fazendo, seu projeto, suas mensagens) não notificam. Nada faz polling para isso, e uma contagem regressiva diminuindo não é uma mudança: quem lê desconta `pending_seconds` a partir do momento em que leu.
 
-A permissão é `normal` porque o launcher e este app são builds de debug assinados com chaves diferentes, e uma permissão de assinatura não funcionaria. Qualquer app instalado no relógio pode pedi-la.
+**Privacidade.** A permissão é `normal` porque o launcher e este app são builds de debug assinados com chaves diferentes, e uma permissão de assinatura não funcionaria. Isso significa que qualquer app instalado no relógio pode pedi-la e ler o provider. Por isso só sai o que o mascote do launcher precisa: as quatro colunas e o extra `link`. Nada de identificadores de sessão, projetos, atividade, mensagens, comandos, caminhos ou tokens, e o título nunca recorre ao nome do projeto.
 
 ## Capturas sem relógio
 
@@ -64,7 +74,7 @@ A permissão é `normal` porque o launcher e este app são builds de debug assin
 
 ## Código
 
-As decisões ficam em Kotlin puro com testes JUnit: `Model.kt` (leitura do protocolo), `Logic.kt` (ordem, urgência, rótulos, contagem regressiva, o que notificar, ritmo de consulta), `Signing.kt` (a assinatura das requisições, com o vetor de teste do protocolo fixado em `SigningTest`), `BridgeClient.kt` (HTTP, testado contra uma ponte falsa em 127.0.0.1) e `ConfigStore.kt`. `Round.kt` tem a geometria da tela redonda (quanto uma linha precisa encolher para não sair da borda) e a página que a usa. `Bridge.kt` cuida do único laço de consulta, compartilhado pela activity, pelo serviço, pelo tile e pelo provider.
+As decisões ficam em Kotlin puro com testes JUnit: `Model.kt` (leitura do protocolo), `Logic.kt` (ordem, urgência, rótulos, contagem regressiva, o que notificar, ritmo de consulta, o que outros apps podem ler), `Signing.kt` (a assinatura das requisições, com o vetor de teste do protocolo fixado em `SigningTest`), `BridgeClient.kt` (HTTP, testado contra uma ponte falsa em 127.0.0.1) e `ConfigStore.kt`. `Round.kt` tem a geometria da tela redonda (quanto uma linha precisa encolher para não sair da borda) e a página que a usa. `Bridge.kt` cuida do único laço de consulta, compartilhado pela activity, pelo serviço, pelo tile e pelo provider.
 
 ## Fontes
 

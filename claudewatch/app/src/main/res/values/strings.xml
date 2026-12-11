@@ -4,5 +4,5 @@
     <string name="tile_label">Claude</string>
     <string name="tile_description">La sesión de Claude Code que más te necesita</string>
     <string name="permission_read_state">Ver el estado de Claude</string>
-    <string name="permission_read_state_description">Leer el título y el estado de la sesión de Claude Code más urgente.</string>
+    <string name="permission_read_state_description">Leer el título y el estado de las sesiones de Claude Code, si piden permiso y si el Mac responde.</string>
 </resources>

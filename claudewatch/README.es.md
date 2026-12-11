@@ -43,20 +43,30 @@ Muestra la sesión más urgente (estado y título). Un toque abre la app en ella
 
 ## Leer el estado desde otra app
 
-Un content provider de solo lectura deja que otra app del reloj (el launcher) muestre el estado de Claude.
+Un content provider de solo lectura deja que otra app del reloj (el launcher) muestre el estado de Claude: su mascota puede distinguir una sesión que pide permiso, un Mac fuera de alcance y un turno que acaba de terminar.
 
 | | |
 |---|---|
 | URI | `content://dev.caio.claudewatch.state/urgent` |
 | Permiso | `dev.caio.claudewatch.permission.READ_STATE` (nivel `normal`: se declara con `<uses-permission>`) |
-| Columnas | `title` (texto), `status` (texto: `waiting`, `working`, `idle`, `unknown`) |
-| Filas | Una, la de la sesión más urgente. Ninguna si no hay sesión viva, el puente no está configurado o el Mac no responde |
+| Filas | Todas las sesiones vivas (sin las `ended`), la más urgente primero según el orden de la app (peticiones de permiso abiertas, esperando, trabajando, en reposo, desconocido), como mucho 8. La primera fila es la sesión más urgente. Ninguna si el puente no ha respondido |
+| Columnas | ver abajo; se respeta la proyección |
+| Extra del cursor `link` | `online` (el puente respondió), `unreachable` (hay un puente configurado pero el Mac no respondió), `unconfigured` (nunca se configuró, o su clave fue rechazada). No viene mientras la app aún no lo ha intentado. Se lee con `cursor.getExtras()` |
+
+| Columna | Tipo | Valor |
+|---|---|---|
+| `title` | texto | El título de la sesión en una línea; `Sesión sin título` si no tiene (nunca el proyecto) |
+| `status` | texto | El valor del puente: `waiting`, `working`, `idle`, `unknown` |
+| `pending_seconds` | entero o null | Segundos enteros que le quedan a una petición de permiso abierta, de 1 a 86400, calculados con la caducidad del puente y el reloj del Mac al consultar; null sin petición abierta, nunca 0 ni negativo |
+| `idle_seconds` | entero o null | En una fila `idle`, segundos desde que la app vio esa sesión pasar de `working` o `waiting` a `idle` (el `updatedAt` del puente en el primer estado en reposo que vio); null si no lo vio (por ejemplo, el turno terminó sin nada consultando, o la sesión pudo hacer otro turno entre dos lecturas que la app no pudo seguir) y en cualquier otra fila. Nunca se envía una suposición: lo desconocido es null. El launcher aún no lo lee; un cambio posterior hará que `idle_seconds < 180` sea su mascota `DONE` |
+
+Sin proyección llegan las cuatro columnas en ese orden. Con proyección llegan las columnas conocidas pedidas, en el orden pedido y una vez cada una, y los nombres desconocidos se ignoran; si no se pide ninguna conocida, llegan las cuatro. La selección y el orden se ignoran. Quien pide solo `title` y `status`, o los lee por nombre, sigue funcionando igual.
 
 En Android 11 quien lee también necesita `<queries><provider android:authorities="dev.caio.claudewatch.state" /></queries>`.
 
-Solo salen esos dos valores: ni identificadores, ni mensajes, ni proyectos, ni tokens. La proyección, la selección y el orden se ignoran. Una consulta puede tardar unos segundos porque puede preguntar al puente, así que hazla fuera del hilo principal. El provider notifica la URI cuando cambia el resumen y los avisos están activados.
+Una consulta puede tardar unos segundos porque puede preguntar al puente, así que hazla fuera del hilo principal. El provider notifica la URI cada vez que cambia lo que devolvería mientras la app consulta el puente, es decir, con la app en pantalla o los avisos activados: una sesión que cambia de estado, una petición de permiso nueva o respondida, un turno que termina, el Mac que se pierde o vuelve. Al empezar a vigilar llega una notificación con el estado actual. Los cambios en lo que no se expone (qué hace una sesión, su proyecto, sus mensajes) no notifican. Nada sondea para ello, y una cuenta atrás que baja no es un cambio: quien lee descuenta `pending_seconds` desde el momento en que lo leyó.
 
-El permiso es `normal` porque el launcher y esta app son compilaciones debug firmadas con claves distintas, y un permiso de firma no funcionaría. Cualquier app instalada en el reloj puede pedirlo.
+**Privacidad.** El permiso es `normal` porque el launcher y esta app son compilaciones debug firmadas con claves distintas, y un permiso de firma no funcionaría. Eso significa que cualquier app instalada en el reloj puede pedirlo y leer el provider. Por eso solo sale lo que necesita la mascota del launcher: las cuatro columnas y el extra `link`. Ni identificadores de sesión, ni proyectos, ni actividad, ni mensajes, ni comandos, ni rutas, ni tokens, y el título nunca recurre al nombre del proyecto.
 
 ## Capturas sin reloj
 
@@ -64,7 +74,7 @@ El permiso es `normal` porque el launcher y esta app son compilaciones debug fir
 
 ## Código
 
-Las decisiones están en Kotlin puro con tests de JUnit: `Model.kt` (lectura del protocolo), `Logic.kt` (orden, urgencia, etiquetas, cuenta atrás, qué notificar, ritmo de consulta), `Signing.kt` (la firma de las peticiones, con el vector de prueba del protocolo fijado en `SigningTest`), `BridgeClient.kt` (HTTP, probado contra un puente falso en 127.0.0.1) y `ConfigStore.kt`. `Round.kt` tiene la geometría de la pantalla redonda (cuánto debe encoger una línea para no salirse del borde) y la página que la usa. `Bridge.kt` lleva el único bucle de consulta, que comparten la actividad, el servicio, el tile y el provider.
+Las decisiones están en Kotlin puro con tests de JUnit: `Model.kt` (lectura del protocolo), `Logic.kt` (orden, urgencia, etiquetas, cuenta atrás, qué notificar, ritmo de consulta, qué pueden leer otras apps), `Signing.kt` (la firma de las peticiones, con el vector de prueba del protocolo fijado en `SigningTest`), `BridgeClient.kt` (HTTP, probado contra un puente falso en 127.0.0.1) y `ConfigStore.kt`. `Round.kt` tiene la geometría de la pantalla redonda (cuánto debe encoger una línea para no salirse del borde) y la página que la usa. `Bridge.kt` lleva el único bucle de consulta, que comparten la actividad, el servicio, el tile y el provider.
 
 ## Tipografías
 

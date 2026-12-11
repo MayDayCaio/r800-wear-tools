@@ -43,20 +43,30 @@ Shows the most urgent session (status and title). A tap opens the app on it.
 
 ## Reading the state from another app
 
-A read-only content provider lets another app on the watch (the launcher) show Claude's state.
+A read-only content provider lets another app on the watch (the launcher) show Claude's state: its mascot can tell a session asking for permission, a Mac out of reach and a turn that just finished.
 
 | | |
 |---|---|
 | URI | `content://dev.caio.claudewatch.state/urgent` |
 | Permission | `dev.caio.claudewatch.permission.READ_STATE` (protection level `normal`: declare it with `<uses-permission>`) |
-| Columns | `title` (text), `status` (text: `waiting`, `working`, `idle`, `unknown`) |
-| Rows | One row for the most urgent session. No row when there is no live session, the bridge is not configured, or the Mac cannot be reached |
+| Rows | Every live session (`ended` ones left out), most urgent first in the app's own order (open permission requests, waiting, working, idle, unknown), at most 8. The first row is the most urgent session. No rows unless the bridge answered |
+| Columns | see below; a projection is honoured |
+| Cursor extra `link` | `online` (the bridge answered), `unreachable` (a bridge is configured but the Mac did not answer), `unconfigured` (never provisioned, or its key was refused). Absent while the app has not tried yet. Read it with `cursor.getExtras()` |
+
+| Column | Type | Value |
+|---|---|---|
+| `title` | text | The session's title on one line; `Sesión sin título` when it has none (never the project) |
+| `status` | text | The bridge's wire value: `waiting`, `working`, `idle`, `unknown` |
+| `pending_seconds` | integer or null | Whole seconds left on an open permission request, 1 to 86400, worked out from the bridge's expiry and the Mac's clock at query time; null without an open request, never 0 or negative |
+| `idle_seconds` | integer or null | On an `idle` row, seconds since the app saw that session go from `working` or `waiting` to `idle` (the bridge's `updatedAt` of the first idle state it saw); null when it did not see it (for example the turn ended while nothing was polling, or the session may have run another turn between two reads that the app could not follow), and on every other row. A wrong guess is never sent: unknown is null. The launcher does not read it yet; a later change will map `idle_seconds < 180` to its `DONE` mascot |
+
+With no projection, all four columns come in that order. With one, the known columns asked for come in the order asked, once each, and unknown names are ignored; when none is known, the four come anyway. Selection and sort order are ignored. Readers that ask only for `title` and `status`, or read them by name, work as before.
 
 On Android 11 the reader also needs `<queries><provider android:authorities="dev.caio.claudewatch.state" /></queries>`.
 
-Only those two values leave the app: no session ids, messages, projects or tokens. The projection, selection and sort order are ignored. A query can take a few seconds because it may ask the bridge, so call it off the main thread. The provider notifies the URI when the summary changes while alerts are on.
+A query can take a few seconds because it may ask the bridge, so call it off the main thread. The provider notifies the URI whenever what it would return changes while the app polls the bridge, that is while the app is on screen or alerts are on: a session that changes status, a new or answered permission request, a turn that ends, the Mac lost or back. Watching starts with one notification of the current state. Changes to anything not exposed (what a session is doing, its project, its messages) do not notify. Nothing polls for it, and a countdown running down is not a change: a reader counts `pending_seconds` down itself from the moment it read it.
 
-The permission is `normal` because the launcher and this app are debug builds signed with different keys, so a signature permission would not work. Any app installed on the watch can request it.
+**Privacy.** The permission is `normal` because the launcher and this app are debug builds signed with different keys, so a signature permission would not work. That means any app installed on the watch can request it and read the provider. So only what the launcher's mascot needs leaves the app: the four columns and the `link` extra. No session ids, projects, activity, messages, commands, paths or tokens, and the title never falls back to the project name.
 
 ## Screenshots without a watch
 
@@ -64,7 +74,7 @@ The permission is `normal` because the launcher and this app are debug builds si
 
 ## Code
 
-Decisions live in pure Kotlin with JUnit tests: `Model.kt` (protocol parsing), `Logic.kt` (order, urgency, labels, countdown, what to notify, polling pace), `Signing.kt` (the request signature, with the protocol's test vector pinned in `SigningTest`), `BridgeClient.kt` (HTTP, tested against a fake bridge on 127.0.0.1) and `ConfigStore.kt`. `Round.kt` has the geometry of the round screen (how much a line must shrink to stay inside the rim) and the page that uses it. `Bridge.kt` owns the single poll loop shared by the activity, the service, the tile and the provider.
+Decisions live in pure Kotlin with JUnit tests: `Model.kt` (protocol parsing), `Logic.kt` (order, urgency, labels, countdown, what to notify, polling pace, what other apps may read), `Signing.kt` (the request signature, with the protocol's test vector pinned in `SigningTest`), `BridgeClient.kt` (HTTP, tested against a fake bridge on 127.0.0.1) and `ConfigStore.kt`. `Round.kt` has the geometry of the round screen (how much a line must shrink to stay inside the rim) and the page that uses it. `Bridge.kt` owns the single poll loop shared by the activity, the service, the tile and the provider.
 
 ## Fonts
 

@@ -233,7 +233,7 @@ class AlertService : Service() {
             if (glance != lastGlance) {
                 lastGlance = glance
                 TileService.getUpdater(this).requestUpdate(ClaudeTileService::class.java)
-                contentResolver.notifyChange(StateProvider.URI, null)
+                // StateProvider readers are told by Bridge itself, also while only the app is open.
             }
             // A stale state says nothing new; what is posted stays until the Mac is back.
             val current = ui.state?.takeIf { ui.link == Link.ONLINE } ?: return@collect

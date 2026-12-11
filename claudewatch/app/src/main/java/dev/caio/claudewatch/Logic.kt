@@ -2,6 +2,10 @@ package dev.caio.claudewatch
 
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** State of the link to the bridge, as the app shows it. */
 enum class Link { CONNECTING, ONLINE, NOT_CONFIGURED, UNAUTHORIZED, UNREACHABLE }
@@ -300,7 +304,7 @@ fun promptResultText(reply: Reply<Unit>): String = when (reply) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// One-glance summary (tile) and the row other apps may read (provider)
+// One-glance summary (tile) and what other apps may read (provider)
 // ---------------------------------------------------------------------------------------------
 
 /** What fits on a tile: two lines, whether it wants attention, and the session a tap opens. */
@@ -314,13 +318,152 @@ fun glance(link: Link, state: BridgeState?, now: Long): Glance {
     return Glance(displayTitle(session), statusLine(session, now), session.id, needsUser(session))
 }
 
-/** The only data that leaves the app: title and wire status of the most urgent session. */
-data class PublicRow(val title: String, val status: String)
+// What other apps may read. The provider is open to any app holding a normal-level permission,
+// so only what the launcher's mascot needs leaves the app: a title, the wire status, the seconds
+// left on an open permission request, the seconds since a turn ended, and whether the Mac answers.
+// Never ids, projects, activity, messages, commands, paths or tokens.
 
-fun publicRow(link: Link, state: BridgeState?, now: Long): PublicRow? {
-    if (link != Link.ONLINE) return null
-    val session = mostUrgent(state, now) ?: return null
-    return PublicRow(displayTitle(session), session.status.wire)
+/** Most rows the provider returns: the launcher keeps eight. */
+const val PUBLIC_MAX_ROWS = 8
+
+/** Longest countdown the provider sends; readers ignore anything above it. */
+const val PUBLIC_MAX_PENDING_SECONDS = 86_400L
+
+/** Column names of the provider, in their default order. */
+object PublicColumns {
+    const val TITLE = "title"
+    const val STATUS = "status"
+    const val PENDING_SECONDS = "pending_seconds"
+    const val IDLE_SECONDS = "idle_seconds"
+    const val EXTRA_LINK = "link"
+    val ALL = listOf(TITLE, STATUS, PENDING_SECONDS, IDLE_SECONDS)
+}
+
+/** Value of the cursor's `link` extra. */
+enum class PublicLink(val wire: String) {
+    /** The bridge answered; the rows are current. */
+    ONLINE("online"),
+    /** A bridge is configured but the Mac could not be reached. */
+    UNREACHABLE("unreachable"),
+    /** No usable bridge configuration: never provisioned, or its key was refused. */
+    UNCONFIGURED("unconfigured"),
+}
+
+/**
+ * One public row. Times are absolute (the Mac's clock, Unix seconds), so the value does not change
+ * by itself as time passes; the seconds are worked out when the provider is queried.
+ */
+data class PublicSession(
+    val title: String,
+    val status: String,
+    /** Expiry of the open permission request; null without one. */
+    val pendingExpiresAt: Long?,
+    /** When the app saw this idle session's turn end; null when it does not know. */
+    val idleSince: Long?,
+) {
+    /** Whole seconds left on the open request, 1..[PUBLIC_MAX_PENDING_SECONDS]; null once expired. */
+    fun pendingSeconds(now: Long): Long? =
+        pendingExpiresAt?.let { it - now }?.takeIf { it > 0 }?.coerceAtMost(PUBLIC_MAX_PENDING_SECONDS)
+
+    /** Seconds since the turn ended, never negative; null when unknown. */
+    fun idleSeconds(now: Long): Long? = idleSince?.let { max(0L, now - it) }
+}
+
+/** Everything the provider says: the link and the rows, most urgent first. */
+data class PublicState(val link: PublicLink?, val sessions: List<PublicSession>)
+
+/** The title for other apps: one line, and never the project as a fallback. */
+private fun publicTitle(session: Session): String = session.title.trim().replace(WHITESPACE, " ").ifEmpty { Texts.UNTITLED }
+
+/**
+ * What the provider exposes for [link] and [state] at [now]. Rows only while the bridge answers:
+ * live sessions in the app's urgency order, at most [PUBLIC_MAX_ROWS]. [idleSince] comes from
+ * [trackIdleSince].
+ */
+fun publicState(link: Link, state: BridgeState?, now: Long, idleSince: Map<String, Long> = emptyMap()): PublicState {
+    val publicLink = when (link) {
+        Link.ONLINE -> PublicLink.ONLINE
+        Link.UNREACHABLE -> PublicLink.UNREACHABLE
+        Link.NOT_CONFIGURED, Link.UNAUTHORIZED -> PublicLink.UNCONFIGURED
+        Link.CONNECTING -> null
+    }
+    if (link != Link.ONLINE || state == null) return PublicState(publicLink, emptyList())
+    val rows = sortSessions(state.sessions, now)
+        .asSequence()
+        .filter { it.status != Status.ENDED }
+        .take(PUBLIC_MAX_ROWS)
+        .map { session ->
+            PublicSession(
+                title = publicTitle(session),
+                status = session.status.wire,
+                pendingExpiresAt = session.livePending(now)?.expiresAt,
+                idleSince = idleSince[session.id]?.takeIf { session.status == Status.IDLE },
+            )
+        }
+        .toList()
+    return PublicState(publicLink, rows)
+}
+
+/**
+ * When each idle session's turn ended, as far as the app saw it: a session that was working or
+ * waiting in [previous] and is idle in [current] is recorded at its bridge `updatedAt` (the
+ * state's server time when that is missing). A time in [known] is kept only while the session was
+ * already idle in [previous] and still is, so later bumps of `updatedAt` do not move it; anything
+ * no longer idle is forgotten.
+ *
+ * [continuous] says whether [current] directly follows [previous], with no change in between
+ * that the app could have missed (a long-poll answer to the previous seq). When it does not (a
+ * plain read after a gap, a provider query while nothing polls) the session may have run a whole
+ * new turn unseen, so a kept time also needs the session's `updatedAt` unchanged; otherwise the
+ * time is dropped as unknown rather than reported too old. A turn that ended while the app was
+ * not looking is only known if the earlier state was kept.
+ */
+fun trackIdleSince(
+    previous: BridgeState?,
+    current: BridgeState,
+    known: Map<String, Long>,
+    continuous: Boolean = true,
+): Map<String, Long> {
+    val before = previous?.sessions?.associateBy { it.id }.orEmpty()
+    val result = HashMap<String, Long>()
+    for (session in current.sessions) {
+        if (session.status != Status.IDLE) continue
+        val old = before[session.id] ?: continue
+        when (old.status) {
+            Status.IDLE -> {
+                val kept = known[session.id] ?: continue
+                if (continuous || session.updatedAt == old.updatedAt) result[session.id] = kept
+            }
+            Status.WORKING, Status.WAITING ->
+                result[session.id] = session.updatedAt.takeIf { it > 0L } ?: current.serverTime
+            else -> Unit
+        }
+    }
+    return result
+}
+
+/**
+ * The provider's state as [ui] moves, emitted only when it changes. [now] gives the Mac's clock
+ * for a value. Times are absolute, so a countdown running down or [BridgeUi.receivedAtMs] moving
+ * is not a change, and neither is anything the provider does not expose (activity, project,
+ * `updatedAt` bumps). The current value comes first, as with any [StateFlow].
+ */
+fun publicChanges(ui: Flow<BridgeUi>, now: (BridgeUi) -> Long): Flow<PublicState> =
+    ui.map { publicState(it.link, it.state, now(it), it.idleSince) }.distinctUntilChanged()
+
+/** Requested known columns in the requested order, once each; the default set when none is known. */
+fun publicColumns(projection: Array<out String>?): List<String> =
+    projection.orEmpty().filter { it in PublicColumns.ALL }.distinct().ifEmpty { PublicColumns.ALL }
+
+/** The values of [session] for [columns], at [now]. */
+fun publicValues(session: PublicSession, columns: List<String>, now: Long): List<Any?> = columns.map { column ->
+    when (column) {
+        PublicColumns.TITLE -> session.title
+        PublicColumns.STATUS -> session.status
+        PublicColumns.PENDING_SECONDS -> session.pendingSeconds(now)
+        PublicColumns.IDLE_SECONDS -> session.idleSeconds(now)
+        else -> null
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

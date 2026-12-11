@@ -202,14 +202,14 @@ class LogicTest {
     }
 
     @Test
-    fun `public row carries only title and wire status of the most urgent session`() {
-        assertEquals(
-            PublicRow("Login", "waiting"),
-            publicRow(Link.ONLINE, state(session("i", Status.IDLE), session("w", Status.WAITING, title = "Login")), NOW),
-        )
-        assertNull(publicRow(Link.ONLINE, state(session("e", Status.ENDED)), NOW))
-        assertNull(publicRow(Link.UNREACHABLE, state(session("w", Status.WAITING)), NOW))
-        assertNull(publicRow(Link.ONLINE, null, NOW))
+    fun `the first public row is still the most urgent session's title and wire status`() {
+        val first = publicState(
+            Link.ONLINE, state(session("i", Status.IDLE), session("w", Status.WAITING, title = "Login")), NOW,
+        ).sessions.first()
+        assertEquals("Login" to "waiting", first.title to first.status)
+        assertEquals(emptyList<PublicSession>(), publicState(Link.ONLINE, state(session("e", Status.ENDED)), NOW).sessions)
+        assertEquals(emptyList<PublicSession>(), publicState(Link.UNREACHABLE, state(session("w", Status.WAITING)), NOW).sessions)
+        assertEquals(emptyList<PublicSession>(), publicState(Link.ONLINE, null, NOW).sessions)
     }
 
     @Test
