@@ -103,7 +103,8 @@ state.night             // true from 23:00 to 07:00 (isNight(time))
 - `MascotMood` (one for all sessions, by priority): `UNREACHABLE` (link) · `NONE` (no session) ·
   `ASKING` (a permission request still open) · `WAITING` · `WORKING` · `DONE` (a turn ended less than 3 min ago,
   `CLAUDE_DONE_WINDOW`) · `IDLE`.
-- In ambient nothing is read: the state is the last one seen before the screen dimmed.
+- In ambient the provider is read only on the minute tick, and only while the mood is `ASKING`,
+  `WAITING`, `WORKING` or `DONE` (`MascotMood.staleInAmbient`); quiet moods keep the last state seen.
 
 What claudewatch sends (its README has the full contract):
 
@@ -171,9 +172,11 @@ and the ambient contours are written to `screenshots/mascot/` by `:core:testDebu
 
 The owner can put their own art in Tic's place, for personal use: a pack is a folder on the watch,
 `<getExternalFilesDir(null)>/mascots/<pack>/` = `/sdcard/Android/data/dev.caio.watchlauncher/files/mascots/<pack>/`
-(no permission needed for the app to read it). `adb push` can usually write there without root once
-the launcher has created the folder (open it once first); the platform docs do not guarantee it, and
-it is not yet checked on the watch. The repository ships no
+(no permission needed for the app to read it). The system creates `files/` as 0700, so the launcher
+chmods `files/` and `mascots/` to 2770 when it scans: adb's shell shares their group and can then
+create folders there. Checked on the watch (Android 11): `adb push` straight into the folder fails
+with `remote fchown failed`, while pushing to `/data/local/tmp` and copying with `cp` works; the README
+gives those commands. The repository ships no
 art but Tic; tests generate their own coloured blocks. User guide: "Custom mascot packs" in the
 repository's README.
 
@@ -194,7 +197,7 @@ repository's README.
   (memory only). An LRU cache of 4 MB holds decoded frames. One pose may take at most half of it once
   decoded: frames that would take more are shrunk (logged once), so every pose stays cacheable. The
   drawing holds the strips on screen too, so the worst case is about the cache plus one evicted strip
-  per box on screen (2 MB each). A file changed by adb push is decoded again after the next scan. GIFs go through `GifDecoder` (pure Kotlin): `ImageDecoder` gives only a GIF's
+  per box on screen (2 MB each). A file changed through adb is decoded again after the next scan. GIFs go through `GifDecoder` (pure Kotlin): `ImageDecoder` gives only a GIF's
   first frame, `AnimatedImageDrawable` cannot pick a frame, and `Movie` returns null under Robolectric.
 - Choice: SharedPreferences `launcher`, key `mascot` = `"tic"` (`MASCOT_TIC`) or a pack's folder name;
   `resolveMascotChoice`, `mascotChoices`, `nextMascotChoice` (Tic first, then packs by folder name;

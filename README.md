@@ -92,9 +92,11 @@ One folder per pack, in the launcher's app folder on the watch:
 Open the launcher once after installing it, so the system creates its folder, then copy the pack:
 
 ```sh
-adb shell mkdir -p /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack
-adb push ./mypack/. /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack/
+adb push ./mypack /data/local/tmp/
+adb shell "mkdir -p /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack && cp /data/local/tmp/mypack/* /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack/ && rm -r /data/local/tmp/mypack"
 ```
+
+A direct `adb push` into that folder fails on Android 11 (`remote fchown failed`), so the pack goes through `/data/local/tmp` and is copied with `cp`.
 
 Long-press the home screen to open the style switcher; the page after the styles is **Mascota**: tap it to go from Tic to each pack found. The packs are read again each time the switcher opens and each time the home screen comes back.
 

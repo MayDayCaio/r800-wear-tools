@@ -89,6 +89,15 @@ data class ClaudeSession(
     }
 }
 
+/**
+ * True when what this mood shows can stop being true on its own (a request answered, a turn
+ * ended, a party over), so ambient mode re-reads the provider on its minute tick. Quiet moods
+ * are not re-read in ambient, to keep the screen-off cost at zero.
+ */
+val MascotMood.staleInAmbient: Boolean
+    get() = this == MascotMood.ASKING || this == MascotMood.WAITING ||
+        this == MascotMood.WORKING || this == MascotMood.DONE
+
 /** How long a finished turn is celebrated. */
 val CLAUDE_DONE_WINDOW: Duration = Duration.ofMinutes(3)
 

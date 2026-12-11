@@ -92,9 +92,11 @@ Uma pasta por pacote, na pasta do app no relógio:
 Abra o launcher uma vez depois de instalá-lo, para que o sistema crie a pasta dele, e copie o pacote:
 
 ```sh
-adb shell mkdir -p /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack
-adb push ./mypack/. /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack/
+adb push ./mypack /data/local/tmp/
+adb shell "mkdir -p /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack && cp /data/local/tmp/mypack/* /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack/ && rm -r /data/local/tmp/mypack"
 ```
+
+Um `adb push` direto para essa pasta falha no Android 11 (`remote fchown failed`), então o pacote passa por `/data/local/tmp` e é copiado com `cp`.
 
 Toque e segure a tela inicial para abrir o seletor de estilos; a página depois dos estilos é **Mascota**: toque nela para passar do Tic a cada pacote encontrado. Os pacotes são lidos de novo sempre que o seletor abre e sempre que a tela inicial volta.
 

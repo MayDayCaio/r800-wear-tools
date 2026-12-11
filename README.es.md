@@ -92,9 +92,11 @@ Una carpeta por paquete, en la carpeta de la app en el reloj:
 Abre el launcher una vez después de instalarlo, para que el sistema cree su carpeta, y copia el paquete:
 
 ```sh
-adb shell mkdir -p /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack
-adb push ./mypack/. /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack/
+adb push ./mypack /data/local/tmp/
+adb shell "mkdir -p /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack && cp /data/local/tmp/mypack/* /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack/ && rm -r /data/local/tmp/mypack"
 ```
+
+Un `adb push` directo a esa carpeta falla en Android 11 (`remote fchown failed`), así que el paquete pasa por `/data/local/tmp` y se copia con `cp`.
 
 Mantén pulsada la pantalla de inicio para abrir el selector de estilos; la página que sigue a los estilos es **Mascota**: tócala para pasar de Tic a cada paquete encontrado. Los paquetes se vuelven a leer cada vez que se abre el selector y cada vez que vuelve la pantalla de inicio.
 

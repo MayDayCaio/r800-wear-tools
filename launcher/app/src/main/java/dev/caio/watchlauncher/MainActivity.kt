@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.system.ErrnoException
+import android.system.Os
+import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -217,9 +220,25 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun mascotFolder(): File? = try {
-        getExternalFilesDir(null)?.let { File(it, MASCOT_PACKS_FOLDER) }?.also { it.mkdirs() }
+        getExternalFilesDir(null)?.let { files ->
+            File(files, MASCOT_PACKS_FOLDER).also {
+                it.mkdirs()
+                // The system makes files/ 0700, which shuts adb's shell out even though it shares
+                // the folder's group; give that group access so packs can be copied in.
+                openToGroup(files)
+                openToGroup(it)
+            }
+        }
     } catch (e: SecurityException) {
         null
+    }
+
+    private fun openToGroup(dir: File) {
+        try {
+            Os.chmod(dir.path, GROUP_SHARED_DIR)
+        } catch (e: ErrnoException) {
+            Log.w("MascotPacks", "cannot open ${dir.name} to its group: ${e.message}")
+        }
     }
 
     private fun requestMissingPermissions() {
@@ -272,3 +291,6 @@ private class GuardedLifecycleObserver(private val inner: DefaultLifecycleObserv
     override fun onStop(owner: LifecycleOwner) = guarded { inner.onStop(owner) }
     override fun onDestroy(owner: LifecycleOwner) = guarded { inner.onDestroy(owner) }
 }
+
+/** rwxrws---: owner and group may enter and write; new entries keep the folder's group. */
+private val GROUP_SHARED_DIR = "2770".toInt(8)

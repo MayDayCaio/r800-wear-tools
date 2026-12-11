@@ -41,7 +41,8 @@ import java.time.ZonedDateTime
  *   [SLOW_REFRESH_MILLIS] (weather additionally keeps its own 30 minute budget);
  * - the Claude sessions are read from the companion app when the home shows, whenever its
  *   provider says they changed, and every [CLAUDE_REFRESH_MILLIS] in case it did not say.
- * While stopped or ambient nothing runs: no timers, no receivers, no sensor listener.
+ * While stopped or ambient nothing runs: no timers, no receivers, no sensor listener. The one
+ * exception: an ambient minute tick re-reads the Claude sessions while one is busy or asking.
  *
  * Create one per process with the application context and drive it from the activity lifecycle.
  * All functions must be called on the main thread.
@@ -107,9 +108,18 @@ class LauncherRepository(context: Context) {
         applyActive()
     }
 
-    /** Call on each ambient update (about once a minute) so the clock keeps moving in ambient. */
+    /**
+     * Call on each ambient update (about once a minute) so the clock keeps moving in ambient.
+     * While a Claude session is busy or asking it also re-reads the companion once, so a
+     * request answered on the Mac does not stay on the dim screen.
+     */
     fun onAmbientTick() {
         _state.update { withClock(it, ZonedDateTime.now()) }
+        if (!started || !_state.value.mascotMood.staleInAmbient) return
+        scope.launch {
+            val read = withContext(Dispatchers.IO) { claude.read() }
+            _state.update { it.withClaude(read, Instant.now()) }
+        }
     }
 
     /** Re-reads every source now, e.g. after a permission was granted. No-op while not visible. */

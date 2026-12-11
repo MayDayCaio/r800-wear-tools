@@ -177,6 +177,16 @@ class ClaudeTest {
         assertEquals(MascotMood.WORKING, state(row("a", "working", "idle_seconds" to "10")).mood(at))
     }
 
+    @Test fun ambientRereadsOnlyWhileSomethingCanGoStale() {
+        assertTrue(MascotMood.ASKING.staleInAmbient)
+        assertTrue(MascotMood.WAITING.staleInAmbient)
+        assertTrue(MascotMood.WORKING.staleInAmbient)
+        assertTrue(MascotMood.DONE.staleInAmbient)
+        assertFalse(MascotMood.IDLE.staleInAmbient)
+        assertFalse(MascotMood.NONE.staleInAmbient)
+        assertFalse(MascotMood.UNREACHABLE.staleInAmbient)
+    }
+
     // --- night and the launcher state ---------------------------------------------------------
 
     @Test fun nightIsFromElevenToSeven() {
