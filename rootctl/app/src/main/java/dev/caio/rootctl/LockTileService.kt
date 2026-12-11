@@ -19,16 +19,36 @@ import kotlin.concurrent.thread
 /** Tile state, kept apart from Android types so it can be unit tested. */
 enum class TileState { LOCKED, OPEN, NO_SHELL }
 
-/** What a tap does: lock when open, open when locked, nothing without a shell. */
+/** What the button offers: lock when open, open when locked, nothing without a shell. */
 fun tileTapLocks(state: TileState): Boolean? = when (state) {
     TileState.OPEN -> true
     TileState.LOCKED -> false
     TileState.NO_SHELL -> null
 }
 
+const val TILE_LOCK_ID = "lock"
+const val TILE_UNLOCK_ID = "unlock"
+const val TILE_REFRESH_ID = "refresh"
+
+/** The button id says what the user saw on it, so the tap means that and nothing else. */
+fun tileButtonId(state: TileState): String = when (tileTapLocks(state)) {
+    true -> TILE_LOCK_ID
+    false -> TILE_UNLOCK_ID
+    null -> TILE_REFRESH_ID
+}
+
+/** What a clicked id does: true locks, false unlocks, null (refresh, no tap, unknown id) only reads. */
+fun tileClickLocks(clickedId: String?): Boolean? = when (clickedId) {
+    TILE_LOCK_ID -> true
+    TILE_UNLOCK_ID -> false
+    else -> null
+}
+
 /**
- * Tile with the network root state and one button to flip it. A tap reloads the tile
- * (LoadAction); the request carries the clicked id, and the toggle runs before the new layout.
+ * Tile with the network root state and one button to change it. A tap reloads the tile
+ * (LoadAction); the request carries the clicked id, and the action runs before the new layout.
+ * The tile on screen can be minutes old, so the action comes from the id of the button the
+ * user tapped, never from the state read now: "Lock" on a stale tile must not unlock.
  */
 class LockTileService : TileService() {
 
@@ -36,8 +56,7 @@ class LockTileService : TileService() {
         CallbackToFutureAdapter.getFuture { completer ->
             thread(name = "lock-tile") {
                 try {
-                    val tapped = requestParams.currentState.lastClickableId == TOGGLE_ID
-                    completer.set(tile(readAndMaybeToggle(tapped)))
+                    completer.set(tile(applyTap(requestParams.currentState.lastClickableId)))
                 } catch (e: Throwable) {
                     completer.setException(e)
                 }
@@ -53,22 +72,23 @@ class LockTileService : TileService() {
             "lock-tile-resources"
         }
 
-    private fun readAndMaybeToggle(tapped: Boolean): TileState {
+    private fun applyTap(clickedId: String?): TileState {
         val lock = NetworkLock()
-        val state = try {
-            if (lock.isLocked()) TileState.LOCKED else TileState.OPEN
-        } catch (e: Exception) {
-            return TileState.NO_SHELL
-        }
-        if (!tapped) return state
-        return try {
-            when (tileTapLocks(state)) {
-                true -> { lock.lock(); TileState.LOCKED }
-                false -> { lock.unlock(); if (lock.isLocked()) TileState.LOCKED else TileState.OPEN }
-                null -> state
+        try {
+            when (tileClickLocks(clickedId)) {
+                true -> lock.lock()
+                false -> lock.unlock()
+                // No tap or "Refresh": put the lock back if the user chose it and it is missing
+                // (after a reboot, when the boot worker has not got in yet).
+                null -> lock.applyIfWanted()
             }
         } catch (e: Exception) {
-            state
+            // The read below shows what is really in place.
+        }
+        return try {
+            if (lock.isLocked()) TileState.LOCKED else TileState.OPEN
+        } catch (e: Exception) {
+            TileState.NO_SHELL
         }
     }
 
@@ -99,7 +119,7 @@ class LockTileService : TileService() {
                     )
                     .setClickable(
                         ModifiersBuilders.Clickable.Builder()
-                            .setId(TOGGLE_ID)
+                            .setId(tileButtonId(state))
                             .setOnClick(ActionBuilders.LoadAction.Builder().build())
                             .build(),
                     )
@@ -139,10 +159,10 @@ class LockTileService : TileService() {
             .build()
 
     private companion object {
-        const val TOGGLE_ID = "toggle"
         const val RESOURCES_VERSION = "1"
 
-        // Refresh every 5 minutes so a change from the Mac app shows up.
+        // Refresh every 5 minutes so a change from the Mac app shows up, and so the stored
+        // choice is applied again if the boot worker has not managed to.
         const val FRESHNESS_MS = 5 * 60 * 1000L
     }
 }

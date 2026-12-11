@@ -7,7 +7,9 @@ package dev.caio.rootctl
  *
  * The state lives on the watch, in a root-only folder, so this app and the Mac app
  * share it: [DIR]/locked holds 1 or 0 and the boot worker re-applies it.
- * Every script is one line because it is typed into the telnet shell.
+ * Every script is one line because it is typed into the telnet shell, and has no single
+ * quotes because the Mac app wraps it in them. LOCK and UNLOCK must stay the same text as
+ * the Mac app's (relojbar RootShell.swift); the tests of both apps pin it.
  */
 object LockScript {
     const val DIR = "/data/misc/reloj"
@@ -23,17 +25,38 @@ object LockScript {
     /** Exit code 0 only when the DROP rule is in place for IPv4 and IPv6. */
     const val CHECK = "iptables -w -C $DROP 2>/dev/null && ip6tables -w -C $DROP 2>/dev/null"
 
-    /** Exceptions are inserted last so they sit above the DROP rule. */
-    const val LOCK =
-        "mkdir -p $DIR; chmod 700 $DIR; echo 1 > $DIR/locked; " +
-            "for t in iptables ip6tables; do $CLEAR_ACCEPT; \$t -w -C $DROP 2>/dev/null || \$t -w -I $DROP; done; " +
+    /**
+     * Runs [body] alone: both apps, the tile and the boot worker type scripts into the same
+     * watch, and each script is several steps. The lock is held on fd 9 until the subshell
+     * ends, and the subshell keeps the exit code of the last command of [body].
+     * Without `flock` the body still runs, unserialised as before. Never nest two guards:
+     * the inner one would wait for the outer one forever.
+     */
+    private const val GUARD_OPEN = "mkdir -p $DIR; chmod 700 $DIR; ( flock -x 9 2>/dev/null; "
+    private const val GUARD_CLOSE = " ) 9>$DIR/.lk"
+
+    /** Puts the rules in place. Exceptions are inserted last so they sit above the DROP rule. */
+    private const val APPLY_RULES =
+        "for t in iptables ip6tables; do $CLEAR_ACCEPT; \$t -w -C $DROP 2>/dev/null || \$t -w -I $DROP; done; " +
             "for ip in \$(cat $DIR/trusted 2>/dev/null); do iptables -w -I INPUT -s \$ip -p tcp --dport 23 -j ACCEPT; done; " +
             CHECK
 
+    const val LOCK = GUARD_OPEN + "echo 1 > $DIR/locked; " + APPLY_RULES + GUARD_CLOSE
+
     const val UNLOCK =
-        "mkdir -p $DIR; chmod 700 $DIR; echo 0 > $DIR/locked; " +
+        GUARD_OPEN + "echo 0 > $DIR/locked; " +
             "for t in iptables ip6tables; do $CLEAR_ACCEPT; " +
-            "while \$t -w -D $DROP 2>/dev/null; do :; done; while \$t -w -D $LEGACY 2>/dev/null; do :; done; done; true"
+            "while \$t -w -D $DROP 2>/dev/null; do :; done; while \$t -w -D $LEGACY 2>/dev/null; do :; done; done; true" +
+            GUARD_CLOSE
+
+    /**
+     * Applies the stored choice: puts the rules back when the user chose to lock and they
+     * are missing (after a reboot). The choice is read under the same lock as UNLOCK, so an
+     * unlock that runs at the same time is never reverted. Exit code 0 unless it had to
+     * apply the rules and they are not in place afterwards.
+     */
+    const val APPLY_WANTED =
+        GUARD_OPEN + "if [ \"\$(cat $DIR/locked 2>/dev/null)\" = 1 ]; then $CHECK || { $APPLY_RULES; }; fi" + GUARD_CLOSE
 
     /** Prints 1 when the user chose to lock. */
     const val WANTED = "cat $DIR/locked 2>/dev/null"
@@ -56,6 +79,12 @@ class NetworkLock(private val shell: RootShell = RootShell()) {
     fun lock() {
         val r = shell.run(LockScript.LOCK)
         if (r.exitCode != 0) throw java.io.IOException("lock failed: ${r.stdout}")
+    }
+
+    /** Re-applies the lock when the stored choice says so. Throws when that fails. */
+    fun applyIfWanted() {
+        val r = shell.run(LockScript.APPLY_WANTED)
+        if (r.exitCode != 0) throw java.io.IOException("apply failed: ${r.stdout}")
     }
 
     fun unlock() {

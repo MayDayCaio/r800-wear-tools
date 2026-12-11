@@ -74,7 +74,45 @@ import Testing
     // Re-applies the lock only when the stored choice is "locked".
     @Test func trustCommandReappliesLockWhenLocked() {
         let c = RootShell.trustCommand(ip: "10.0.0.1", trusted: true)!
-        #expect(c.contains("if [ \"$(cat /data/misc/reloj/locked 2>/dev/null)\" = 1 ]; then \(RootShell.lockCommand); fi"))
+        #expect(c.contains("if [ \"$(cat /data/misc/reloj/locked 2>/dev/null)\" = 1 ]; then \(RootShell.applyRules); fi; true"))
+    }
+
+    // Both apps type these into the same watch, so every script that changes the rules runs
+    // under one lock file. The exact text is pinned here and in the watch app's tests
+    // (NetworkLockRuleTest.lockAndUnlockAreSerialisedAndMatchTheMacApp): the two must stay identical.
+    @Test func lockScriptsMatchTheWatchApp() {
+        let r = "INPUT ! -i lo -p tcp --dport 23 -j DROP"
+        let clear = "$t -w -S INPUT | grep -e \"--dport 23 -j ACCEPT\" | sed \"s/^-A /-D /\" | while read -r r; do $t -w $r; done"
+        #expect(RootShell.lockCommand ==
+            "mkdir -p /data/misc/reloj; chmod 700 /data/misc/reloj; ( flock -x 9 2>/dev/null; "
+            + "echo 1 > /data/misc/reloj/locked; "
+            + "for t in iptables ip6tables; do \(clear); "
+            + "$t -w -C \(r) 2>/dev/null || $t -w -I \(r); done; "
+            + "for ip in $(cat /data/misc/reloj/trusted 2>/dev/null); do "
+            + "iptables -w -I INPUT -s $ip -p tcp --dport 23 -j ACCEPT; done; "
+            + "iptables -w -C \(r) 2>/dev/null && ip6tables -w -C \(r) 2>/dev/null"
+            + " ) 9>/data/misc/reloj/.lk")
+        #expect(RootShell.unlockCommand ==
+            "mkdir -p /data/misc/reloj; chmod 700 /data/misc/reloj; ( flock -x 9 2>/dev/null; "
+            + "echo 0 > /data/misc/reloj/locked; "
+            + "for t in iptables ip6tables; do \(clear); "
+            + "while $t -w -D \(r) 2>/dev/null; do :; done; "
+            + "while $t -w -D INPUT -i wlan0 -p tcp --dport 23 -j DROP 2>/dev/null; do :; done; done; true"
+            + " ) 9>/data/misc/reloj/.lk")
+    }
+
+    // Editing the exceptions and re-applying the rules is one critical section. The guard is
+    // taken once: a second one inside it would wait for the first forever.
+    @Test func trustCommandTakesTheLockOnce() {
+        for trusted in [true, false] {
+            let c = RootShell.trustCommand(ip: "10.0.0.1", trusted: trusted)!
+            #expect(c.hasPrefix("mkdir -p /data/misc/reloj; chmod 700 /data/misc/reloj; ( flock -x 9 2>/dev/null; "))
+            #expect(c.hasSuffix(" ) 9>/data/misc/reloj/.lk"))
+            #expect(c.components(separatedBy: "flock").count == 2)
+            #expect(c.components(separatedBy: "9>").count == 2)
+            #expect(!c.contains("\n"))
+            #expect(!c.contains("'"))
+        }
     }
 
     @Test func subnetHostsExcludeSelf() {

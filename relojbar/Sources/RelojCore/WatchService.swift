@@ -148,6 +148,18 @@ public struct WatchService: Sendable {
                            storage: AdbParsers.freeStorage(await storage.text), trusted: t)
     }
 
+    /// Status for the background poll. adb forgets its TCP devices when its server restarts
+    /// (a Mac restart, a watch reboot, a long absence), so an offline watch gets one plain
+    /// `adb connect` to the known address and a second look.
+    /// Not `connect(_:)`: that one restarts the adb server and waits on auth failures, which
+    /// on every poll would drop other devices whenever the watch is simply away.
+    public func statusReconnecting(of c: WatchConnection) async -> WatchStatus {
+        let first = await status(of: c)
+        if first.online { return first }
+        let r = AdbParsers.classifyConnect((await adb.run(["connect", c.serial], timeout: 10)).combinedText)
+        return r.isSuccess ? await status(of: c) : first
+    }
+
     /// This Mac's Tailscale IPv4, if Tailscale is installed and up.
     public func ownTailscaleIP() async -> String? {
         guard let ts = Self.tailscaleCLI() else { return nil }

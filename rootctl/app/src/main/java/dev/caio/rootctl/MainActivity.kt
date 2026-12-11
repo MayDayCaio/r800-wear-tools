@@ -70,7 +70,8 @@ private fun RootScreen() {
             // (e.g. right after a reboot, before the boot worker ran), apply them now.
             val lock = NetworkLock()
             val actual = if (ok) try {
-                if (lock.isWanted() && !lock.isLocked()) lock.lock()
+                // One script, so an unlock from the Mac in between is not reverted.
+                try { lock.applyIfWanted() } catch (e: Exception) { /* the read below shows the real state */ }
                 lock.isLocked()
             } catch (e: Exception) { null } else null
             val trusted = if (ok) try { lock.trusted() } catch (e: Exception) { emptyList() } else emptyList()

@@ -12,6 +12,8 @@ public enum RootShell {
     // in a root-only folder, so both apps and the watch's boot worker share it.
     // Port 23 is dropped on every interface but loopback (Wi-Fi and the Tailscale tun),
     // except from the IPv4 addresses in DIR/trusted. One line each: they are typed into telnet.
+    // No single quotes: adbShellArgument wraps the line in them. lockCommand and unlockCommand
+    // must stay the same text as the watch app's LOCK and UNLOCK; the tests of both apps pin it.
     public static let dir = "/data/misc/reloj"
     static let rule = "INPUT ! -i lo -p tcp --dport 23 -j DROP"
     /// Rule of older versions, which only covered Wi-Fi. Removed on unlock.
@@ -19,18 +21,30 @@ public enum RootShell {
     static let clearAccept =
         "$t -w -S INPUT | grep -e \"--dport 23 -j ACCEPT\" | sed \"s/^-A /-D /\" | while read -r r; do $t -w $r; done"
     public static let checkCommand = "iptables -w -C \(rule) 2>/dev/null && ip6tables -w -C \(rule) 2>/dev/null"
-    public static let lockCommand =
-        "mkdir -p \(dir); chmod 700 \(dir); echo 1 > \(dir)/locked; "
-        + "for t in iptables ip6tables; do \(clearAccept); $t -w -C \(rule) 2>/dev/null || $t -w -I \(rule); done; "
+
+    /// Runs `body` alone: both apps, the watch's tile and its boot worker type scripts into the
+    /// same watch, and each script is several steps. The lock is held on fd 9 until the subshell
+    /// ends, and the subshell keeps the exit code of the last command of `body`.
+    /// Without `flock` the body still runs, unserialised as before. Never nest two guards:
+    /// the inner one would wait for the outer one forever.
+    static func guarded(_ body: String) -> String {
+        "mkdir -p \(dir); chmod 700 \(dir); ( flock -x 9 2>/dev/null; \(body) ) 9>\(dir)/.lk"
+    }
+
+    /// Puts the rules in place. Exceptions are inserted last so they sit above the DROP rule.
+    static let applyRules =
+        "for t in iptables ip6tables; do \(clearAccept); $t -w -C \(rule) 2>/dev/null || $t -w -I \(rule); done; "
         + "for ip in $(cat \(dir)/trusted 2>/dev/null); do iptables -w -I INPUT -s $ip -p tcp --dport 23 -j ACCEPT; done; "
         + checkCommand
-    public static let unlockCommand =
-        "mkdir -p \(dir); chmod 700 \(dir); echo 0 > \(dir)/locked; "
+    public static let lockCommand = guarded("echo 1 > \(dir)/locked; " + applyRules)
+    public static let unlockCommand = guarded(
+        "echo 0 > \(dir)/locked; "
         + "for t in iptables ip6tables; do \(clearAccept); "
-        + "while $t -w -D \(rule) 2>/dev/null; do :; done; while $t -w -D \(legacyRule) 2>/dev/null; do :; done; done; true"
+        + "while $t -w -D \(rule) 2>/dev/null; do :; done; while $t -w -D \(legacyRule) 2>/dev/null; do :; done; done; true")
     public static let trustedCommand = "cat \(dir)/trusted 2>/dev/null"
 
     /// Adds or removes one IPv4 address from the exceptions and re-applies the lock if it is on.
+    /// The edit and the re-apply share one guard, so a lock or unlock cannot run in between.
     /// nil for anything that is not a plain dotted IPv4 address (the value goes into a shell line).
     public static func trustCommand(ip: String, trusted: Bool) -> String? {
         guard isIPv4(ip) else { return nil }
@@ -38,8 +52,8 @@ public enum RootShell {
         let edit = trusted
             ? "grep -qx \(ip) \(f) 2>/dev/null || echo \(ip) >> \(f)"
             : "grep -vx \(ip) \(f) > \(f).n 2>/dev/null; mv \(f).n \(f)"
-        return "mkdir -p \(dir); chmod 700 \(dir); \(edit); chmod 600 \(f); "
-            + "if [ \"$(cat \(dir)/locked 2>/dev/null)\" = 1 ]; then \(lockCommand); fi; true"
+        return guarded("\(edit); chmod 600 \(f); "
+            + "if [ \"$(cat \(dir)/locked 2>/dev/null)\" = 1 ]; then \(applyRules); fi; true")
     }
 
     static func isIPv4(_ s: String) -> Bool {

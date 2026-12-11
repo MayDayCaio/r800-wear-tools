@@ -60,23 +60,38 @@ final class AppModel {
         }
     }
 
+    /// Bumped by every user action, so a poll that was already waiting can tell its result is old.
+    private var generation = 0
+    /// True while a poll is waiting for the watch; the two poll loops do not overlap.
+    private var refreshing = false
+
     private func run(_ label: String? = nil, _ work: () async -> Void) async {
         guard !busy else { return }
         busy = true
+        generation += 1
         if let label { message = label }
         await work()
         busy = false
     }
 
     func refresh() async {
-        guard !busy else { return }
+        guard !busy, !refreshing else { return }
         if connection == nil { connection = service.lastIP.map { WatchConnection(serial: "\($0):\(WatchService.port)", ip: $0) } }
         guard let c = connection else { status = nil; return }
-        let s = await service.status(of: c)
+        refreshing = true
+        defer { refreshing = false }
+        let gen = generation
+        let s = await service.statusReconnecting(of: c)
+        // A user action started (or is still running) since this poll began: it wrote newer
+        // state, and it may have restarted adb under this poll. Drop the result.
+        guard gen == generation, !busy, connection == c else { return }
         status = s
-        if ownIP == nil { ownIP = await service.ownTailscaleIP() }
         track(online: s.online)
         if !s.online { message = "Reloj sin conexión." } else if message == "Reloj sin conexión." { message = nil }
+        if ownIP == nil {
+            let ip = await service.ownTailscaleIP()
+            if ownIP == nil { ownIP = ip }
+        }
     }
 
     func connect() async {
