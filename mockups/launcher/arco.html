@@ -1,0 +1,208 @@
+<style>
+.dir-arco .watch{width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden;position:relative;flex:none}
+.dir-arco .watch svg{position:absolute;inset:0;width:360px;height:360px;display:block}
+.dir-arco .trk{fill:none;stroke:#11131c;stroke-width:10}
+.dir-arco .day{fill:none;stroke-width:10}
+.dir-arco .day.gone{stroke:#5a3d10}
+.dir-arco .day.left{stroke:url(#arco-dusk)}
+.dir-arco .w3 .day.left{stroke:url(#arco-dusk3)}
+.dir-arco .day.dim{stroke:#3a280c;stroke-width:4}
+.dir-arco .w2 .trk{stroke-width:4;stroke:#0e1018}
+.dir-arco .sunend{stroke:#ff8a3d;stroke-width:1.5}
+.dir-arco .tk{stroke:#3b3e4f;stroke-width:1}
+.dir-arco .tk.maj{stroke:#8f93a8;stroke-width:1.5}
+.dir-arco .ev{fill:none;stroke:#f4f1ea;stroke-width:6;stroke-linecap:round}
+.dir-arco .ev.past{stroke:#343746}
+.dir-arco .ev.next{stroke:#ffb21e;stroke-width:8}
+.dir-arco .ev.sel{stroke:#ffb21e;stroke-width:8}
+.dir-arco .rem{fill:#000;stroke:#f4f1ea;stroke-width:1.5}
+.dir-arco .rem.past{stroke:#343746}
+.dir-arco .hl{font:13px ui-monospace,Menlo,monospace;fill:#6d7186;text-anchor:middle;letter-spacing:.5px}
+.dir-arco .now{stroke:#fff4d6;stroke-width:2;stroke-linecap:round}
+.dir-arco .now.ghost{stroke:#6d7186;stroke-width:1.5;stroke-dasharray:2 4}
+.dir-arco .nowdot{fill:#fff4d6;stroke:#000;stroke-width:2}
+.dir-arco .nowdot.ghost{fill:#8f93a8}
+.dir-arco .span{fill:none;stroke:#fff4d6;stroke-width:2;stroke-dasharray:1 5;stroke-linecap:round}
+.dir-arco .det{stroke:#8f93a8;stroke-width:1}
+.dir-arco .scr{stroke:#ffb21e;stroke-width:2;stroke-linecap:round}
+.dir-arco .handle{fill:#000;stroke:#ffb21e;stroke-width:2.5}
+.dir-arco .handle-in{fill:#ffb21e}
+.dir-arco .t{text-anchor:middle;fill:#f4f1ea}
+.dir-arco .mono{font:13px ui-monospace,Menlo,monospace;letter-spacing:1.2px}
+.dir-arco .mono.dim{fill:#8f93a8}
+.dir-arco .mono.amb{fill:#ffb21e}
+.dir-arco .clock{font:500 66px "Cormorant Garamond",Georgia,serif;letter-spacing:-1px}
+.dir-arco .title{font:italic 500 30px "Cormorant Garamond",Georgia,serif}
+.dir-arco .rule{stroke:#2a2d3a;stroke-width:1}
+.dir-arco .orbit{fill:none;stroke:#1b1d28;stroke-width:1;stroke-dasharray:1 6}
+.dir-arco .app>circle{fill:#0b0d15;stroke:#2a2d3a;stroke-width:1}
+.dir-arco .app g{fill:none;stroke:#b9b7c9;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.dir-arco .app .f{fill:#b9b7c9;stroke:none}
+.dir-arco .app .o{stroke-width:1.1}
+.dir-arco .app.on>circle{fill:#2a1600;stroke:#ffb21e;stroke-width:2}
+.dir-arco .app.on g{stroke:#ffb21e}
+.dir-arco .notch{fill:#ffb21e}
+.dir-arco .pill{fill:#0b0d15;stroke:#3b3e4f;stroke-width:1}
+</style>
+<section class="dir dir-arco">
+<h2>Arco del día</h2>
+<p class="pitch">El día entero es un anillo de 24 horas pegado al bisel —luz, ahora, agenda y recordatorios— y el centro dice qué viene; girar el bisel recorre las horas y una pulsación abre el anillo de apps.</p>
+<div class="row">
+<figure><div class="watch"><svg class="w1" viewBox="0 0 360 360" role="img" aria-label="Inicio: anillo de 24 horas con luz de día, ahora y agenda">
+<defs><linearGradient id="arco-dusk" gradientUnits="userSpaceOnUse" x1="336" y1="123" x2="346" y2="171"><stop offset="0" stop-color="#ffb21e"/><stop offset="1" stop-color="#ff6b3d"/></linearGradient></defs>
+<circle class="trk" cx="180" cy="180" r="166"/>
+<path class="day gone" d="M47.4 80.1A166 166 0 0 1 336.0 123.2"/>
+<path class="day left" d="M336.0 123.2A166 166 0 0 1 345.8 171.3"/>
+<line class="sunend" x1="53.8" y1="84.9" x2="41.0" y2="75.3"/>
+<line class="sunend" x1="337.8" y1="171.7" x2="353.8" y2="170.9"/>
+<line class="tk maj" x1="180.0" y1="332.0" x2="180.0" y2="338.0"/>
+<line class="tk" x1="140.7" y1="326.8" x2="139.6" y2="330.7"/>
+<line class="tk" x1="104.0" y1="311.6" x2="102.0" y2="315.1"/>
+<line class="tk" x1="72.5" y1="287.5" x2="69.7" y2="290.3"/>
+<line class="tk" x1="48.4" y1="256.0" x2="44.9" y2="258.0"/>
+<line class="tk" x1="33.2" y1="219.3" x2="29.3" y2="220.4"/>
+<line class="tk maj" x1="28.0" y1="180.0" x2="22.0" y2="180.0"/>
+<line class="tk" x1="33.2" y1="140.7" x2="29.3" y2="139.6"/>
+<line class="tk" x1="48.4" y1="104.0" x2="44.9" y2="102.0"/>
+<line class="tk" x1="72.5" y1="72.5" x2="69.7" y2="69.7"/>
+<line class="tk" x1="104.0" y1="48.4" x2="102.0" y2="44.9"/>
+<line class="tk" x1="140.7" y1="33.2" x2="139.6" y2="29.3"/>
+<line class="tk maj" x1="180.0" y1="28.0" x2="180.0" y2="22.0"/>
+<line class="tk" x1="219.3" y1="33.2" x2="220.4" y2="29.3"/>
+<line class="tk" x1="256.0" y1="48.4" x2="258.0" y2="44.9"/>
+<line class="tk" x1="287.5" y1="72.5" x2="290.3" y2="69.7"/>
+<line class="tk" x1="311.6" y1="104.0" x2="315.1" y2="102.0"/>
+<line class="tk" x1="326.8" y1="140.7" x2="330.7" y2="139.6"/>
+<line class="tk maj" x1="332.0" y1="180.0" x2="338.0" y2="180.0"/>
+<line class="tk" x1="326.8" y1="219.3" x2="330.7" y2="220.4"/>
+<line class="tk" x1="311.6" y1="256.0" x2="315.1" y2="258.0"/>
+<line class="tk" x1="287.5" y1="287.5" x2="290.3" y2="290.3"/>
+<line class="tk" x1="256.0" y1="311.6" x2="258.0" y2="315.1"/>
+<line class="tk" x1="219.3" y1="326.8" x2="220.4" y2="330.7"/>
+<path class="ev past" d="M91.1 64.2A146 146 0 0 1 98.9 58.6"/>
+<path class="ev past" d="M142.2 39.0A146 146 0 0 1 180.0 34.0"/>
+<path class="ev past" d="M253.0 53.6A146 146 0 0 1 283.2 76.8"/>
+<path class="ev next" d="M324.8 160.9A146 146 0 0 1 325.7 189.5"/>
+<path class="ev" d="M295.8 268.9A146 146 0 0 1 253.0 306.4"/>
+<rect class="rem past" x="213.3" y="34.5" width="9" height="9" transform="rotate(60.0 217.8 39.0)"/>
+<rect class="rem" x="318.7" y="204.0" width="9" height="9" transform="rotate(146.2 323.2 208.5)"/>
+<text class="hl" x="180.0" y="57.5">12</text>
+<text class="hl" x="307.0" y="184.5">18</text>
+<text class="hl" x="180.0" y="311.5">00</text>
+<text class="hl" x="53.0" y="184.5">06</text>
+<line class="now" x1="309.7" y1="132.8" x2="346.3" y2="119.5"/>
+<circle class="nowdot" cx="336.0" cy="123.2" r="5.5"/>
+<text class="t mono dim" x="180" y="100">VIE 11 DIC · 8 °C</text>
+<text class="t clock" x="180" y="162">16:40</text>
+<line class="rule" x1="150" y1="178" x2="210" y2="178"/>
+<text class="t mono amb" x="180" y="201">SIGUIENTE · 50 MIN</text>
+<text class="t title" x="180" y="232">Demo sprint</text>
+<text class="t mono dim" x="180" y="254">17:30 · Sala Retiro</text>
+<text class="t mono dim" x="180" y="284">68 min de luz</text>
+</svg></div><figcaption>Inicio: mediodía arriba, ámbar la luz que queda, el centro dice lo siguiente.</figcaption></figure>
+<figure><div class="watch"><svg class="w2" viewBox="0 0 360 360" role="img" aria-label="Apps: diez iconos en anillo, Tiempo seleccionado">
+<circle class="trk" cx="180" cy="180" r="166"/>
+<path class="day dim" d="M47.4 80.1A166 166 0 0 1 345.8 171.3"/>
+<circle class="nowdot" cx="336.0" cy="123.2" r="4.5"/>
+<circle class="orbit" cx="180" cy="180" r="112"/>
+<g class="app on"><circle cx="180.0" cy="68.0" r="29"/><g transform="translate(167.0 55.0) scale(1.0833)"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></g></g>
+<g class="app"><circle cx="245.8" cy="89.4" r="26"/><g transform="translate(232.8 76.4) scale(1.0833)"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/><circle cx="15" cy="15" r="1.3" class="f"/></g></g>
+<g class="app"><circle cx="286.5" cy="145.4" r="26"/><g transform="translate(273.5 132.4) scale(1.0833)"><path d="M6.5 17.5v-6a5.5 5.5 0 0 1 11 0v6M4.5 17.5h15M10.3 20.5a1.9 1.9 0 0 0 3.4 0M12 3.5V6"/></g></g>
+<g class="app"><circle cx="286.5" cy="214.6" r="26"/><g transform="translate(273.5 201.6) scale(1.0833)"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M10 3.5h4M12 3.5v3M18 7l1.3-1.3"/></g></g>
+<g class="app"><circle cx="245.8" cy="270.6" r="26"/><g transform="translate(232.8 257.6) scale(1.0833)"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></g></g>
+<g class="app"><circle cx="180.0" cy="292.0" r="26"/><g transform="translate(167.0 279.0) scale(1.0833)"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4M8.6 3.7l6.8 16.6M15.4 3.7L8.6 20.3"/></g></g>
+<g class="app"><circle cx="114.2" cy="270.6" r="26"/><g transform="translate(101.2 257.6) scale(1.0833)"><circle cx="5.5" cy="5.5" r="1.9" class="o"/><circle cx="12" cy="5.5" r="1.9" class="o"/><circle cx="18.5" cy="5.5" r="1.9" class="o"/><circle cx="5.5" cy="12" r="1.9" class="f"/><circle cx="12" cy="12" r="1.9" class="f"/><circle cx="18.5" cy="12" r="1.9" class="f"/><circle cx="5.5" cy="18.5" r="1.9" class="o"/><circle cx="12" cy="18.5" r="1.9" class="f"/><circle cx="18.5" cy="18.5" r="1.9" class="o"/></g></g>
+<g class="app"><circle cx="73.5" cy="214.6" r="26"/><g transform="translate(60.5 201.6) scale(1.0833)"><path d="M9.5 4L7.5 20M16.5 4l-2 16M4.5 9.5h16M3.5 15h16"/></g></g>
+<g class="app"><circle cx="73.5" cy="145.4" r="26"/><g transform="translate(60.5 132.4) scale(1.0833)"><path d="M6.5 4.2v15.6a.8.8 0 0 0 1.2.7l12.6-7.8a.8.8 0 0 0 0-1.4L7.7 3.5a.8.8 0 0 0-1.2.7z"/></g></g>
+<g class="app"><circle cx="114.2" cy="89.4" r="26"/><g transform="translate(101.2 76.4) scale(1.0833)"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.3"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></g>
+<path class="notch" d="M180 40l-6 -9h12z"/>
+<text class="t mono dim" x="180" y="152">16:40</text>
+<text class="t title" x="180" y="188">Tiempo</text>
+<text class="t mono amb" x="180" y="212">8 °C · despejado</text>
+</svg></div><figcaption>Apps: una pulsación; el bisel mueve la selección, toque para abrir.</figcaption></figure>
+<figure><div class="watch"><svg class="w3" viewBox="0 0 360 360" role="img" aria-label="Bisel girado hasta las 20:30: Cena con Lucía">
+<defs><linearGradient id="arco-dusk3" gradientUnits="userSpaceOnUse" x1="336" y1="123" x2="346" y2="171"><stop offset="0" stop-color="#ffb21e"/><stop offset="1" stop-color="#ff6b3d"/></linearGradient></defs>
+<circle class="trk" cx="180" cy="180" r="166"/>
+<path class="day gone" d="M47.4 80.1A166 166 0 0 1 336.0 123.2"/>
+<path class="day left" d="M336.0 123.2A166 166 0 0 1 345.8 171.3"/>
+<line class="sunend" x1="53.8" y1="84.9" x2="41.0" y2="75.3"/>
+<line class="sunend" x1="337.8" y1="171.7" x2="353.8" y2="170.9"/>
+<line class="tk maj" x1="180.0" y1="332.0" x2="180.0" y2="338.0"/>
+<line class="tk" x1="140.7" y1="326.8" x2="139.6" y2="330.7"/>
+<line class="tk" x1="104.0" y1="311.6" x2="102.0" y2="315.1"/>
+<line class="tk" x1="72.5" y1="287.5" x2="69.7" y2="290.3"/>
+<line class="tk" x1="48.4" y1="256.0" x2="44.9" y2="258.0"/>
+<line class="tk" x1="33.2" y1="219.3" x2="29.3" y2="220.4"/>
+<line class="tk maj" x1="28.0" y1="180.0" x2="22.0" y2="180.0"/>
+<line class="tk" x1="33.2" y1="140.7" x2="29.3" y2="139.6"/>
+<line class="tk" x1="48.4" y1="104.0" x2="44.9" y2="102.0"/>
+<line class="tk" x1="72.5" y1="72.5" x2="69.7" y2="69.7"/>
+<line class="tk" x1="104.0" y1="48.4" x2="102.0" y2="44.9"/>
+<line class="tk" x1="140.7" y1="33.2" x2="139.6" y2="29.3"/>
+<line class="tk maj" x1="180.0" y1="28.0" x2="180.0" y2="22.0"/>
+<line class="tk" x1="219.3" y1="33.2" x2="220.4" y2="29.3"/>
+<line class="tk" x1="256.0" y1="48.4" x2="258.0" y2="44.9"/>
+<line class="tk" x1="287.5" y1="72.5" x2="290.3" y2="69.7"/>
+<line class="tk" x1="311.6" y1="104.0" x2="315.1" y2="102.0"/>
+<line class="tk" x1="326.8" y1="140.7" x2="330.7" y2="139.6"/>
+<line class="tk maj" x1="332.0" y1="180.0" x2="338.0" y2="180.0"/>
+<line class="tk" x1="326.8" y1="219.3" x2="330.7" y2="220.4"/>
+<line class="tk" x1="311.6" y1="256.0" x2="315.1" y2="258.0"/>
+<line class="tk" x1="287.5" y1="287.5" x2="290.3" y2="290.3"/>
+<line class="tk" x1="256.0" y1="311.6" x2="258.0" y2="315.1"/>
+<line class="tk" x1="219.3" y1="326.8" x2="220.4" y2="330.7"/>
+<path class="ev past" d="M91.1 64.2A146 146 0 0 1 98.9 58.6"/>
+<path class="ev past" d="M142.2 39.0A146 146 0 0 1 180.0 34.0"/>
+<path class="ev past" d="M253.0 53.6A146 146 0 0 1 283.2 76.8"/>
+<path class="ev" d="M324.8 160.9A146 146 0 0 1 325.7 189.5"/>
+<path class="ev sel" d="M295.8 268.9A146 146 0 0 1 253.0 306.4"/>
+<rect class="rem past" x="213.3" y="34.5" width="9" height="9" transform="rotate(60.0 217.8 39.0)"/>
+<rect class="rem" x="318.7" y="204.0" width="9" height="9" transform="rotate(146.2 323.2 208.5)"/>
+<text class="hl" x="180.0" y="57.5">12</text>
+<text class="hl" x="307.0" y="184.5">18</text>
+<text class="hl" x="180.0" y="311.5">00</text>
+<text class="hl" x="53.0" y="184.5">06</text>
+<path class="span" d="M336.0 123.2A166 166 0 0 1 311.7 281.1"/>
+<line class="det" x1="346.9" y1="127.4" x2="350.7" y2="126.2"/>
+<line class="det" x1="349.0" y1="134.7" x2="352.9" y2="133.7"/>
+<line class="det" x1="350.9" y1="142.1" x2="354.8" y2="141.3"/>
+<line class="det" x1="352.3" y1="149.6" x2="356.3" y2="148.9"/>
+<line class="det" x1="353.5" y1="157.2" x2="357.5" y2="156.6"/>
+<line class="det" x1="354.3" y1="164.7" x2="358.3" y2="164.4"/>
+<line class="det" x1="354.8" y1="172.4" x2="358.8" y2="172.2"/>
+<line class="det" x1="355.0" y1="180.0" x2="359.0" y2="180.0"/>
+<line class="det" x1="354.8" y1="187.6" x2="358.8" y2="187.8"/>
+<line class="det" x1="354.3" y1="195.3" x2="358.3" y2="195.6"/>
+<line class="det" x1="353.5" y1="202.8" x2="357.5" y2="203.4"/>
+<line class="det" x1="352.3" y1="210.4" x2="356.3" y2="211.1"/>
+<line class="det" x1="350.9" y1="217.9" x2="354.8" y2="218.7"/>
+<line class="det" x1="349.0" y1="225.3" x2="352.9" y2="226.3"/>
+<line class="det" x1="346.9" y1="232.6" x2="350.7" y2="233.8"/>
+<line class="det" x1="344.4" y1="239.9" x2="348.2" y2="241.2"/>
+<line class="det" x1="341.7" y1="247.0" x2="345.4" y2="248.5"/>
+<line class="det" x1="338.6" y1="254.0" x2="342.2" y2="255.6"/>
+<line class="det" x1="335.2" y1="260.8" x2="338.8" y2="262.7"/>
+<line class="det" x1="331.6" y1="267.5" x2="335.0" y2="269.5"/>
+<line class="det" x1="327.6" y1="274.0" x2="331.0" y2="276.2"/>
+<line class="det" x1="323.4" y1="280.4" x2="326.6" y2="282.7"/>
+<line class="det" x1="318.8" y1="286.5" x2="322.0" y2="289.0"/>
+<line class="det" x1="314.1" y1="292.5" x2="317.1" y2="295.1"/>
+<line class="det" x1="309.0" y1="298.2" x2="312.0" y2="300.9"/>
+<line class="det" x1="303.7" y1="303.7" x2="306.6" y2="306.6"/>
+<line class="det" x1="298.2" y1="309.0" x2="300.9" y2="312.0"/>
+<line class="det" x1="292.5" y1="314.1" x2="295.1" y2="317.1"/>
+<line class="det" x1="286.5" y1="318.8" x2="289.0" y2="322.0"/>
+<line class="now ghost" x1="309.7" y1="132.8" x2="346.3" y2="119.5"/>
+<circle class="nowdot ghost" cx="336.0" cy="123.2" r="4"/>
+<line class="scr" x1="287.9" y1="262.8" x2="303.8" y2="275.0"/>
+<circle class="handle" cx="311.7" cy="281.1" r="10"/><circle class="handle-in" cx="311.7" cy="281.1" r="3.5"/>
+<text class="t mono amb" x="180" y="100">BISEL · +3 H 50 MIN</text>
+<text class="t clock" x="180" y="156">20:30</text>
+<text class="t title" x="180" y="199">Cena con Lucía</text>
+<text class="t mono dim" x="180" y="222">Casa Dani · hasta 22:00</text>
+<text class="t mono dim" x="180" y="242">de noche · 5 °C</text>
+<rect class="pill" x="118" y="256" width="124" height="48" rx="24"/>
+<text class="t mono" x="180" y="285">AHORA 16:40</text>
+</svg></div><figcaption>Girar el bisel adelanta el día: cada clic, 10 minutos; el centro cuenta esa hora.</figcaption></figure>
+</div>
+</section>

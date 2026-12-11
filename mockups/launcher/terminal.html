@@ -1,0 +1,125 @@
+<style>
+.dir-terminal .watch{width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden;position:relative;color:#f4f1ea;font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1;box-sizing:border-box}
+.dir-terminal .watch *{box-sizing:border-box}
+.dir-terminal .rim{position:absolute;inset:0;width:360px;height:360px;pointer-events:none}
+.dir-terminal .rim text{font-family:ui-monospace,Menlo,monospace;font-size:13px;fill:#4a4d5c;text-anchor:middle;dominant-baseline:central}
+.dir-terminal .rim text.on{fill:#ffb21e;font-weight:700}
+.dir-terminal .col{position:absolute;left:55px;width:250px}
+.dir-terminal .col.narrow{left:65px;width:230px}
+.dir-terminal .dim{color:#8f93a8}
+.dir-terminal .faint{color:#5d6072}
+.dir-terminal .amber{color:#ffb21e}
+.dir-terminal .ok{color:#8fd3a8}
+.dir-terminal .cursor{display:inline-block;width:9px;height:17px;background:#ffb21e;vertical-align:-3px;margin-left:2px}
+
+/* 1 · home */
+.dir-terminal .date{top:30px;text-align:center;color:#8f93a8;letter-spacing:.06em}
+.dir-terminal .time{top:44px;text-align:center;font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-weight:500;font-size:46px;line-height:44px;color:#f4f1ea;letter-spacing:.01em}
+.dir-terminal .next{top:96px;height:48px;padding:6px 0 0 12px;border-left:2px solid #ffb21e}
+.dir-terminal .next b{display:block;font-size:16px;font-weight:600;color:#f4f1ea;white-space:nowrap}
+.dir-terminal .next b i{font-style:normal;color:#ffb21e}
+.dir-terminal .next span{display:block;margin-top:7px;color:#8f93a8}
+.dir-terminal .stat{top:152px;border-top:1px solid #1d1f2a;padding-top:6px}
+.dir-terminal .stat div{display:grid;grid-template-columns:62px 1fr;height:23px;align-items:center;white-space:nowrap}
+.dir-terminal .stat div>span:first-child{color:#5d6072}
+.dir-terminal .prompt-home{top:276px;text-align:center;color:#5d6072}
+
+/* 2 · apps */
+.dir-terminal .prompt{top:38px;height:24px;display:flex;align-items:center;justify-content:space-between;font-size:15px;padding:0 10px}
+.dir-terminal .list{top:66px}
+.dir-terminal .cmd{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 22px;font-size:15px;position:relative;white-space:nowrap}
+.dir-terminal .cmd em{font-style:normal;font-size:13px;color:#8f93a8}
+.dir-terminal .cmd.f1{opacity:.42}
+.dir-terminal .cmd.f2{opacity:.72}
+.dir-terminal .cmd.sel{background:#15110a;border-radius:6px;color:#fff4d6;font-weight:600}
+.dir-terminal .cmd.sel::before{content:"›";position:absolute;left:7px;top:14px;color:#ffb21e;font-size:17px}
+.dir-terminal .cmd.sel em{color:#ffb21e;font-weight:400}
+
+/* 3 · filter + detail */
+.dir-terminal .card{top:68px;height:150px;background:#15110a;border-radius:8px;padding:0 10px}
+.dir-terminal .card .cmd{padding:0 0 0 12px;height:40px;background:none}
+.dir-terminal .card .cmd.sel::before{left:-3px;top:10px}
+.dir-terminal .card p{margin:0 0 0 12px;height:20px;color:#b9b7c9;white-space:nowrap}
+.dir-terminal .card p.dim{color:#8f93a8}
+.dir-terminal .acts{display:flex;gap:8px;margin-top:8px}
+.dir-terminal .acts span{flex:1;height:48px;border-radius:6px;display:flex;align-items:center;justify-content:center;border:1px solid #3a3320;color:#b9b7c9}
+.dir-terminal .acts span.go{background:#ffb21e;border-color:#ffb21e;color:#2a1600;font-weight:700}
+.dir-terminal .rest{top:220px}
+.dir-terminal .foot{top:274px;text-align:center;color:#5d6072}
+</style>
+<section class="dir dir-terminal">
+  <h2>Terminal</h2>
+  <p class="pitch">Tu día como seis líneas de estado en monoespaciada; al girar el bisel escribes la inicial en el prompt y la lista de apps se filtra sola.</p>
+  <div class="row">
+
+    <figure>
+      <div class="watch">
+        <svg class="rim" viewBox="0 0 360 360" aria-hidden="true">
+          <path d="M31 94 A172 172 0 0 1 302.5 59.2" fill="none" stroke="#2a2c3a" stroke-width="2"/>
+          <path d="M302.5 59.2 A172 172 0 0 1 329 94" fill="none" stroke="#ffb21e" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="302.5" cy="59.2" r="4" fill="#ffb21e"/>
+        </svg>
+        <div class="col date">vie 11 dic</div>
+        <div class="col time">16:40</div>
+        <div class="col next">
+          <b><i>17:30</i> Retro de sprint</b>
+          <span>en 50 min · Meet</span>
+        </div>
+        <div class="col stat">
+          <div><span>cielo</span><span>9° despejado · <span class="amber">ocaso 17:48</span></span></div>
+          <div><span>bat</span><span>64% · ~11 h</span></div>
+          <div><span>ip</span><span>192.168.1.42 · wifi</span></div>
+          <div><span>root</span><span class="ok">bloqueado</span></div>
+          <div><span>claude</span><span>launcher · hace 22 min</span></div>
+        </div>
+        <div class="col prompt-home"><span class="amber">$</span><span class="cursor"></span> &nbsp;gira: apps</div>
+      </div>
+      <figcaption>Inicio: próxima cita, cielo, batería, IP, root y última sesión de Claude Code</figcaption>
+    </figure>
+
+    <figure>
+      <div class="watch">
+        <svg class="rim" viewBox="0 0 360 360" aria-hidden="true">
+          <circle cx="180" cy="180" r="175" fill="none" stroke="#1d1f2a" stroke-width="2"/>
+          <path d="M303.7 56.3 A175 175 0 0 1 349 134.7" fill="none" stroke="#ffb21e" stroke-width="3" stroke-linecap="round"/>
+          <text x="180" y="20">a</text><text class="on" x="318.6" y="100">c</text><text x="318.6" y="260">m</text>
+          <text x="180" y="340">p</text><text x="41.4" y="260">r</text><text x="41.4" y="100">t</text>
+        </svg>
+        <div class="col narrow prompt"><span><span class="amber">$</span> c<span class="cursor"></span></span><span class="faint" style="font-size:13px">5/10</span></div>
+        <div class="col narrow list">
+          <div class="cmd f1"><span>alarma</span><em>07:30</em></div>
+          <div class="cmd f2"><span>claude</span><em>hace 22 min</em></div>
+          <div class="cmd sel"><span>cronómetro</span><em>00:00</em></div>
+          <div class="cmd f2"><span>mapas</span><em></em></div>
+          <div class="cmd f1"><span>play store</span><em>2 pend.</em></div>
+        </div>
+      </div>
+      <figcaption>Apps como comandos: cada clic del bisel baja una línea; el aro marca la inicial</figcaption>
+    </figure>
+
+    <figure>
+      <div class="watch">
+        <svg class="rim" viewBox="0 0 360 360" aria-hidden="true">
+          <circle cx="180" cy="180" r="175" fill="none" stroke="#1d1f2a" stroke-width="2"/>
+          <path d="M134.7 349 A175 175 0 0 1 11 134.7" fill="none" stroke="#a05a40" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/>
+          <path d="M11 134.7 A175 175 0 0 1 56.3 56.3" fill="none" stroke="#ffb21e" stroke-width="3" stroke-linecap="round"/>
+          <text x="180" y="20">a</text><text x="318.6" y="100">c</text><text x="318.6" y="260">m</text>
+          <text x="180" y="340">p</text><text x="41.4" y="260">r</text><text class="on" x="41.4" y="100">t</text>
+        </svg>
+        <div class="col narrow prompt"><span><span class="amber">$</span> t<span class="cursor"></span></span><span class="faint" style="font-size:13px">2/10</span></div>
+        <div class="col narrow card">
+          <div class="cmd sel"><span>tailscale</span><em>up</em></div>
+          <p>100.84.12.7</p>
+          <p class="dim">3 pares · mac-caio 12 ms</p>
+          <div class="acts"><span class="go">abrir</span><span>desconectar</span></div>
+        </div>
+        <div class="col narrow rest">
+          <div class="cmd f2"><span>tiempo</span><em>9° despejado</em></div>
+        </div>
+        <div class="col foot">botón atrás: borrar</div>
+      </div>
+      <figcaption>Giro rápido hasta la «t»: quedan dos; al parar, el comando abre su detalle</figcaption>
+    </figure>
+
+  </div>
+</section>

@@ -11,8 +11,8 @@ android {
         applicationId = "dev.caio.watchlauncher"
         minSdk = 30
         targetSdk = 30
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildFeatures {
@@ -26,8 +26,13 @@ android {
 }
 
 dependencies {
+    implementation(project(":core"))
+    // Every home style is its own module; register new ones in StyleRegistry.kt as well.
+    implementation(project(":style-tarjetas"))
+    implementation(project(":style-constelacion"))
+    implementation(project(":style-dial"))
+    implementation(project(":style-terminal"))
+    implementation(project(":style-atlas"))
     implementation("androidx.activity:activity-compose:1.10.1")
-    implementation("androidx.wear.compose:compose-material3:1.5.0")
-    implementation("androidx.wear.compose:compose-foundation:1.5.0")
     testImplementation("junit:junit:4.13.2")
 }

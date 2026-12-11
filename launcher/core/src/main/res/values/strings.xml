@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="core_event_untitled">(sin título)</string>
+    <string name="core_weather_clear">despejado</string>
+    <string name="core_weather_mostly_clear">poco nuboso</string>
+    <string name="core_weather_partly_cloudy">nubes y claros</string>
+    <string name="core_weather_overcast">nublado</string>
+    <string name="core_weather_fog">niebla</string>
+    <string name="core_weather_drizzle">llovizna</string>
+    <string name="core_weather_rain">lluvia</string>
+    <string name="core_weather_snow">nieve</string>
+    <string name="core_weather_showers">chubascos</string>
+    <string name="core_weather_thunderstorm">tormenta</string>
+</resources>

@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Apps</string>
-    <string name="no_apps">No apps found</string>
+    <string name="switcher_title">ESTILO</string>
+    <string name="switcher_current">en uso</string>
+    <string name="switcher_permissions">Permisos</string>
+    <string name="switcher_permissions_hint">calendario y pasos</string>
+    <string name="launch_failed">No se pudo abrir %1$s</string>
 </resources>

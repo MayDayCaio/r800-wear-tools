@@ -1,0 +1,126 @@
+<style>
+.dir-tarjetas .watch{width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden;position:relative;color:#f4f1ea;font-family:system-ui,sans-serif;box-sizing:border-box}
+.dir-tarjetas .watch *{box-sizing:border-box}
+.dir-tarjetas .serif{font-family:"Cormorant Garamond",Georgia,serif}
+.dir-tarjetas .mono{font-family:ui-monospace,Menlo,monospace;font-size:13px;letter-spacing:.02em}
+.dir-tarjetas .muted{color:#8f93a8}
+.dir-tarjetas .amber{color:#ffb21e}
+.dir-tarjetas .overlay{position:absolute;inset:0;pointer-events:none}
+.dir-tarjetas .card{position:absolute;border-radius:28px;background:linear-gradient(180deg,#0d1433 0%,#070b1d 100%);border:1px solid rgba(185,183,201,.16);padding:13px 18px}
+.dir-tarjetas .card.focus{border-color:rgba(255,178,30,.55);box-shadow:0 0 0 1px rgba(255,178,30,.12),0 0 28px rgba(255,138,61,.10)}
+.dir-tarjetas .card.far{opacity:.5;border-radius:24px}
+.dir-tarjetas .card.near{opacity:.85;border-radius:26px}
+.dir-tarjetas .line{display:flex;justify-content:space-between;align-items:baseline;white-space:nowrap}
+.dir-tarjetas .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ffb21e;margin-right:7px;vertical-align:1px}
+.dir-tarjetas .clock{font-family:"Cormorant Garamond",Georgia,serif;font-size:60px;line-height:58px;font-weight:300;letter-spacing:-.01em;margin-top:2px}
+.dir-tarjetas .event{font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-size:23px;line-height:26px;white-space:nowrap}
+.dir-tarjetas .now{left:44px;top:60px;width:272px;height:156px}
+.dir-tarjetas .wx{left:52px;top:224px;width:256px;height:62px;display:flex;align-items:center;gap:10px;padding:0 18px}
+.dir-tarjetas .wx .t{font-family:"Cormorant Garamond",Georgia,serif;font-size:24px;flex:1;white-space:nowrap}
+.dir-tarjetas .wx .t i{font-size:19px;color:#b9b7c9}
+.dir-tarjetas .body{left:84px;top:294px;width:192px;height:64px;padding:10px 0 0;text-align:center}
+.dir-tarjetas .gone{left:86px;top:28px;width:188px;height:54px;padding:22px 0 0;text-align:center;opacity:.45;border-radius:24px}
+.dir-tarjetas .gone .event{font-size:17px;line-height:20px}
+.dir-tarjetas .detail{left:34px;top:90px;width:292px;height:184px;padding:13px 20px}
+.dir-tarjetas .big{display:flex;align-items:center;gap:14px;margin-top:4px}
+.dir-tarjetas .big .deg{font-family:"Cormorant Garamond",Georgia,serif;font-size:58px;line-height:56px;font-weight:300}
+.dir-tarjetas .big .event{font-size:22px;line-height:24px}
+.dir-tarjetas .daylight{display:block;margin-top:6px}
+.dir-tarjetas .hours{margin-top:7px;color:#b9b7c9}
+.dir-tarjetas .under{left:74px;top:284px;width:212px;height:70px;padding:11px 0 0;text-align:center}
+.dir-tarjetas .head{position:absolute;left:0;right:0;top:32px;text-align:center}
+.dir-tarjetas .head .name{font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-size:27px;line-height:30px;margin-top:2px}
+.dir-tarjetas .tile{position:absolute;width:60px;height:60px;border-radius:50%;background:#0a1028;border:1px solid rgba(185,183,201,.18);color:#b9b7c9;display:flex;align-items:center;justify-content:center}
+.dir-tarjetas .tile svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.dir-tarjetas .tile.sel{background:#2a1600;border:1.5px solid #ffb21e;color:#fff1c9;transform:scale(1.12);box-shadow:0 0 22px rgba(255,138,61,.28)}
+.dir-tarjetas .tile .live{position:absolute;right:6px;top:6px;width:8px;height:8px;border-radius:50%;background:#7fd6a0;border:2px solid #000}
+.dir-tarjetas .hint{position:absolute;left:0;right:0;top:304px;text-align:center}
+</style>
+<section class="dir dir-tarjetas">
+  <h2>Pila de tarjetas</h2>
+  <p class="pitch">Una pila vertical de tarjetas que responde «¿cómo va mi día?» de un vistazo: arriba siempre está el ahora, y el bisel baja tarjeta a tarjeta (tiempo, cuerpo, avisos) hasta llegar a las apps.</p>
+  <div class="row">
+
+    <figure>
+      <div class="watch">
+        <div class="card focus now">
+          <div class="line mono"><span class="amber"><span class="dot"></span>AHORA</span><span class="muted">vie 11 dic</span></div>
+          <div class="clock">16:40</div>
+          <div class="event">Revisión de sprint</div>
+          <div class="mono muted" style="margin-top:3px">17:00 · en 20 min</div>
+        </div>
+        <div class="card near wx">
+          <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#ffb21e" stroke-width="1.4" stroke-linecap="round"><circle cx="13" cy="13" r="4.5"/><path d="M13 2.5v3M13 20.5v3M2.5 13h3M20.5 13h3M5.6 5.6l2.1 2.1M18.3 18.3l2.1 2.1M5.6 20.4l2.1-2.1M18.3 7.7l2.1-2.1"/></svg>
+          <span class="t">9° <i>despejado</i></span>
+          <span class="mono amber">↓ 17:48</span>
+        </div>
+        <div class="card far body"><span class="mono">78 % · 6.412 pasos</span></div>
+        <svg class="overlay" viewBox="0 0 360 360">
+          <path d="M330.1 100.2A170 170 0 0 1 330.1 259.8" fill="none" stroke="rgba(185,183,201,.22)" stroke-width="4" stroke-linecap="round"/>
+          <path d="M330.1 100.2A170 170 0 0 1 343.4 133.1" fill="none" stroke="#ffb21e" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <figcaption>Inicio: la tarjeta «ahora» con hora y próxima cita; debajo asoman tiempo y cuerpo.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="watch">
+        <div class="head">
+          <div class="mono muted">APPS · 5 / 10</div>
+          <div class="name">Tailscale</div>
+        </div>
+        <!-- fila 1 -->
+        <div class="tile" style="left:78px;top:98px" title="Agenda"><svg viewBox="0 0 26 26"><rect x="4" y="5.5" width="18" height="16" rx="2.5"/><path d="M4 10.5h18M9 3v4M17 3v4"/></svg></div>
+        <div class="tile" style="left:150px;top:98px" title="Tiempo"><svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="4.5"/><path d="M13 2.5v3M13 20.5v3M2.5 13h3M20.5 13h3M5.6 5.6l2.1 2.1M18.3 18.3l2.1 2.1M5.6 20.4l2.1-2.1M18.3 7.7l2.1-2.1"/></svg></div>
+        <div class="tile" style="left:222px;top:98px" title="Claude"><svg viewBox="0 0 26 26"><path d="M13 3v20M3 13h20M5.9 5.9l14.2 14.2M20.1 5.9L5.9 20.1M8.2 3.9l9.6 18.2M3.9 17.8l18.2-9.6"/></svg></div>
+        <!-- fila 2 -->
+        <div class="tile" style="left:42px;top:166px" title="Root"><svg viewBox="0 0 26 26"><path d="M10 4L8 22M18 4l-2 18M4.5 9.5h18M3.5 16.5h18"/></svg></div>
+        <div class="tile sel" style="left:114px;top:166px" title="Tailscale"><svg viewBox="0 0 26 26"><g fill="currentColor" stroke="none"><circle cx="6" cy="13" r="2.4"/><circle cx="13" cy="13" r="2.4"/><circle cx="20" cy="13" r="2.4"/><circle cx="13" cy="20" r="2.4"/><circle cx="6" cy="6" r="2.4" opacity=".35"/><circle cx="13" cy="6" r="2.4" opacity=".35"/><circle cx="20" cy="6" r="2.4" opacity=".35"/><circle cx="6" cy="20" r="2.4" opacity=".35"/><circle cx="20" cy="20" r="2.4" opacity=".35"/></g></svg><span class="live"></span></div>
+        <div class="tile" style="left:186px;top:166px" title="Cronómetro"><svg viewBox="0 0 26 26"><circle cx="13" cy="14.5" r="8"/><path d="M13 14.5V9.5M10.5 3h5M13 3v3.5M19.5 7l1.5-1.5"/></svg></div>
+        <div class="tile" style="left:258px;top:166px" title="Alarma"><svg viewBox="0 0 26 26"><path d="M6.5 19v-6.5a6.5 6.5 0 0 1 13 0V19M4.5 19h17M11 22.5h4M13 3.5V6"/></svg></div>
+        <!-- fila 3 -->
+        <div class="tile" style="left:78px;top:234px" title="Mapas"><svg viewBox="0 0 26 26"><path d="M13 23s-7-7-7-12.5a7 7 0 0 1 14 0C20 16 13 23 13 23z"/><circle cx="13" cy="10.5" r="2.5"/></svg></div>
+        <div class="tile" style="left:150px;top:234px" title="Play Store"><svg viewBox="0 0 26 26"><path d="M7 4.5v17l14-8.5z"/></svg></div>
+        <div class="tile" style="left:222px;top:234px" title="Ajustes"><svg viewBox="0 0 26 26"><path d="M4 8h9M18 8h4M4 18h4M13 18h9"/><circle cx="15.5" cy="8" r="2.5"/><circle cx="10.5" cy="18" r="2.5"/></svg></div>
+        <div class="hint mono muted">pulsa para abrir</div>
+        <svg class="overlay" viewBox="0 0 360 360">
+          <path d="M330.1 100.2A170 170 0 0 1 330.1 259.8" fill="none" stroke="rgba(185,183,201,.22)" stroke-width="4" stroke-linecap="round"/>
+          <path d="M343.4 226.9A170 170 0 0 1 330.1 259.8" fill="none" stroke="#ffb21e" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <figcaption>Apps: la última tarjeta. El bisel mueve el foco y el nombre se lee arriba.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="watch">
+        <div class="card gone"><div class="event">17:00 · Revisión de sprint</div></div>
+        <div class="card focus detail">
+          <div class="line mono"><span class="amber"><span class="dot"></span>TIEMPO · Madrid</span><span class="muted">2 / 5</span></div>
+          <div class="big">
+            <span class="deg">9°</span>
+            <span><span class="event">Despejado</span><br><span class="mono muted">mín 3° · 8 km/h</span></span>
+          </div>
+          <svg class="daylight" width="252" height="18" viewBox="0 0 252 18">
+            <line x1="2" y1="9" x2="250" y2="9" stroke="rgba(185,183,201,.3)" stroke-width="1"/>
+            <line x1="2" y1="9" x2="220" y2="9" stroke="#ffb21e" stroke-width="1.5"/>
+            <line x1="250" y1="4" x2="250" y2="14" stroke="#ff6b3d" stroke-width="1.5"/>
+            <circle cx="220" cy="9" r="5" fill="#ffb21e"/>
+            <circle cx="220" cy="9" r="8" fill="none" stroke="rgba(255,178,30,.35)"/>
+          </svg>
+          <div class="line mono"><span class="amber">ocaso 17:48</span><span class="muted">queda 1 h 08</span></div>
+          <div class="line mono hours"><span>17h 8°</span><span>18h 6°</span><span>19h 5°</span><span>20h 4°</span></div>
+        </div>
+        <div class="card far under"><span class="mono">78 % · 6.412 pasos</span></div>
+        <svg class="overlay" viewBox="0 0 360 360">
+          <defs><marker id="tj-arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffb21e"/></marker></defs>
+          <circle cx="180" cy="180" r="176" fill="none" stroke="rgba(185,183,201,.4)" stroke-width="5" stroke-dasharray="1.5 9.96"/>
+          <path d="M210.4 7.7A175 175 0 0 1 292.5 45.9" fill="none" stroke="#ffb21e" stroke-width="3" stroke-linecap="round" marker-end="url(#tj-arrow)"/>
+          <path d="M330.1 100.2A170 170 0 0 1 330.1 259.8" fill="none" stroke="rgba(185,183,201,.22)" stroke-width="4" stroke-linecap="round"/>
+          <path d="M342.6 130.3A170 170 0 0 1 349.4 165.2" fill="none" stroke="#ffb21e" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <figcaption>Un clic de bisel: «ahora» se pliega arriba y Tiempo se abre con la luz que queda.</figcaption>
+    </figure>
+
+  </div>
+</section>

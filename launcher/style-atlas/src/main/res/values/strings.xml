@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="style_atlas_name">Atlas con pestañas</string>
+
+    <!-- Tab rail -->
+    <string name="style_atlas_tab_hoy">Hoy</string>
+    <string name="style_atlas_tab_agenda">Agenda</string>
+    <string name="style_atlas_tab_salud">Salud</string>
+    <string name="style_atlas_tab_apps">Apps</string>
+    <string name="style_atlas_tab_claude">Claude</string>
+
+    <!-- Hoy -->
+    <string name="style_atlas_no_calendar">Sin agenda</string>
+    <string name="style_atlas_free">Nada pendiente</string>
+    <string name="style_atlas_grant">Toca para dar permiso</string>
+    <string name="style_atlas_missing">—</string>
+
+    <!-- Agenda -->
+    <string name="style_atlas_agenda_title">Próximas 24 h</string>
+    <string name="style_atlas_agenda_no_access">Sin acceso a la agenda.</string>
+    <string name="style_atlas_agenda_no_provider">El calendario del reloj no responde.</string>
+    <string name="style_atlas_agenda_free">Nada en las próximas 24 h.</string>
+    <string name="style_atlas_all_day">todo el día</string>
+
+    <!-- Salud -->
+    <string name="style_atlas_salud_title">Salud</string>
+    <string name="style_atlas_steps">PASOS</string>
+    <string name="style_atlas_steps_today">hoy</string>
+    <string name="style_atlas_steps_empty">Sin datos del sensor todavía.</string>
+    <string name="style_atlas_light">LUZ</string>
+    <string name="style_atlas_light_day">de luz · ocaso %1$s</string>
+    <string name="style_atlas_light_dawn">para amanecer · %1$s</string>
+    <string name="style_atlas_light_night">De noche</string>
+    <string name="style_atlas_light_night_since">ocaso a las %1$s</string>
+    <string name="style_atlas_light_empty">Sin datos de luz.</string>
+    <string name="style_atlas_weather">TIEMPO</string>
+    <string name="style_atlas_weather_empty">Sin previsión reciente.</string>
+    <string name="style_atlas_weather_rain">Lluvia probable a las %1$s</string>
+
+    <!-- Apps -->
+    <string name="style_atlas_apps_frequent">Apps frecuentes</string>
+    <string name="style_atlas_apps_title">Apps</string>
+    <string name="style_atlas_apps_all">Todas las apps</string>
+    <string name="style_atlas_apps_back">Volver</string>
+    <string name="style_atlas_apps_switcher">Cambiar estilo</string>
+    <string name="style_atlas_apps_empty">Aún no hay apps cargadas.</string>
+
+    <!-- Claude -->
+    <string name="style_atlas_claude_title">Claude Code</string>
+    <string name="style_atlas_claude_none">Sin sesión</string>
+    <string name="style_atlas_claude_none_sub">El puente con el Mac aún no envía datos.</string>
+    <string name="style_atlas_tech_vpn">VPN</string>
+    <string name="style_atlas_tech_wifi">WIFI</string>
+    <string name="style_atlas_tech_root">ROOT</string>
+    <string name="style_atlas_tech_vpn_down">sin túnel</string>
+    <string name="style_atlas_tech_wifi_down">sin red</string>
+    <string name="style_atlas_tech_root_locked">cerrado</string>
+    <string name="style_atlas_tech_root_open">ABIERTO</string>
+    <string name="style_atlas_tech_root_unknown">sin respuesta</string>
+</resources>

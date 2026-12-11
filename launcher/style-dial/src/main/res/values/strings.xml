@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="style_dial_name">Dial</string>
+
+    <!-- Home, index on "Hoy" -->
+    <string name="style_dial_today">Hoy</string>
+    <string name="style_dial_no_light">sin datos de luz</string>
+    <string name="style_dial_now">ahora</string>
+    <string name="style_dial_all_day">hoy</string>
+    <string name="style_dial_free">nada pendiente</string>
+    <string name="style_dial_no_calendar">agenda no disponible</string>
+    <string name="style_dial_calendar_permission">agenda sin permiso</string>
+    <string name="style_dial_calendar_permission_tap">agenda sin permiso · toca</string>
+    <string name="style_dial_until">hasta las %1$s</string>
+    <string name="style_dial_no_weather">sin datos del tiempo</string>
+    <string name="style_dial_rain_at">lluvia a las %1$s</string>
+    <string name="style_dial_rain_now">lluvia ahora</string>
+    <string name="style_dial_max_min">máx %1$s · mín %2$s</string>
+    <string name="style_dial_no_battery">batería sin dato</string>
+    <string name="style_dial_charging">carga</string>
+
+    <!-- Apps on the dial -->
+    <string name="style_dial_open">Abrir</string>
+    <string name="style_dial_never_opened">sin abrir todavía</string>
+    <string name="style_dial_opened_once">abierta 1 vez</string>
+    <string name="style_dial_opened_times">abierta %1$s veces</string>
+    <string name="style_dial_tunnel_up">túnel activo</string>
+    <string name="style_dial_tunnel_down">túnel caído</string>
+    <string name="style_dial_root_locked">root bloqueado</string>
+    <string name="style_dial_root_open">root abierto a la red</string>
+    <string name="style_dial_root_unknown">root sin respuesta</string>
+    <string name="style_dial_no_wifi">sin wifi</string>
+    <string name="style_dial_no_session">sin sesión reciente</string>
+    <string name="style_dial_no_steps">sin datos de pasos</string>
+
+    <!-- Style switcher entry -->
+    <string name="style_dial_styles">Estilos</string>
+    <string name="style_dial_styles_hint">cambiar de aspecto</string>
+    <string name="style_dial_styles_current">ahora · Dial</string>
+    <string name="style_dial_choose">Elegir</string>
+
+    <!-- Position on the ring: "3/12" -->
+    <string name="style_dial_position">%1$d/%2$d</string>
+
+    <!-- Accessibility -->
+    <string name="style_dial_a11y_ring">Dial de apps: gira el bisel o desliza para elegir, toca para abrir</string>
+</resources>

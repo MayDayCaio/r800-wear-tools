@@ -3,17 +3,11 @@
 
     <uses-feature android:name="android.hardware.type.watch" />
 
-    <!-- Android 11+ hides other apps unless the launcher declares what it looks for. -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-    </queries>
+    <!-- Permissions and <queries> come merged from :core, which owns the data sources. -->
 
     <application
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        android:theme="@style/LauncherTheme">
 
         <meta-data
             android:name="com.google.android.wearable.standalone"

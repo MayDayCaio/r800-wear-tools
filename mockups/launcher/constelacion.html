@@ -1,0 +1,186 @@
+<style>
+.dir-constelacion .watch{width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden;position:relative}
+.dir-constelacion .watch svg{display:block;width:360px;height:360px}
+.dir-constelacion .serif{font-family:"Cormorant Garamond",Georgia,serif}
+.dir-constelacion .mono{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.dir-constelacion .sans{font-family:system-ui,sans-serif;font-size:13px}
+.dir-constelacion .chalk{fill:#f4f1ea}
+.dir-constelacion .soft{fill:#b9b7c9}
+.dir-constelacion .dim{fill:#8f93a8}
+.dir-constelacion .amber{fill:#ffb21e}
+.dir-constelacion .time{font-size:86px;font-weight:500;letter-spacing:-1px}
+.dir-constelacion .lead{font-size:21px;font-style:italic;font-weight:500}
+.dir-constelacion .event{font-size:24px;font-style:italic;font-weight:500}
+.dir-constelacion .name{font-size:30px;font-style:italic;font-weight:500}
+.dir-constelacion .kicker{letter-spacing:.14em}
+.dir-constelacion .line{fill:none;stroke:#b9b7c9;stroke-width:.8;opacity:.38}
+.dir-constelacion .line-on{fill:none;stroke:#ffb21e;stroke-width:1;opacity:.75}
+.dir-constelacion .grid{fill:none;stroke:#23273a;stroke-width:1}
+.dir-constelacion .rim{fill:none;stroke:#3a3f58;stroke-width:1}
+.dir-constelacion .ticks{fill:none;stroke:#8f93a8;stroke-width:7;stroke-dasharray:1.5 43.53}
+.dir-constelacion .day{fill:none;stroke:#ffb21e;stroke-width:3;stroke-linecap:round}
+.dir-constelacion .meridian{stroke:#ffb21e;stroke-width:1;stroke-dasharray:2 5;opacity:.55}
+.dir-constelacion .reticle{fill:none;stroke:#ffb21e;stroke-width:1.5}
+.dir-constelacion .star{fill:#f4f1ea}
+.dir-constelacion .halo{fill:#f4f1ea;opacity:.13}
+.dir-constelacion .bg{fill:#b9b7c9;opacity:.4}
+.dir-constelacion .horizon{fill:none;stroke:#3a3f58;stroke-width:1}
+</style>
+
+<section class="dir dir-constelacion">
+  <h2>Constelación</h2>
+  <p class="pitch">El mismo cielo de la Carta celeste: de un vistazo, la luz que queda y tu próxima cita; al girar el bisel el cielo rota y cada app es una estrella —más brillante y más cerca del polo cuanto más la usas— que al cruzar el meridiano te dice su nombre y un dato vivo.</p>
+  <div class="row">
+
+    <!-- 1 · Inicio -->
+    <figure>
+      <div class="watch">
+        <svg viewBox="0 0 360 360" role="img" aria-label="Inicio: 16:40, queda 1 h 08 de luz, próxima cita 17:30">
+          <!-- fondo de estrellas -->
+          <g class="bg">
+            <circle cx="62" cy="128" r="1"/><circle cx="84" cy="236" r="1.2"/><circle cx="296" cy="92" r="1"/>
+            <circle cx="282" cy="214" r="1"/><circle cx="140" cy="300" r=".9"/><circle cx="236" cy="312" r="1.1"/>
+            <circle cx="50" cy="190" r=".9"/><circle cx="150" cy="44" r=".9"/><circle cx="306" cy="198" r=".8"/>
+          </g>
+          <!-- anillo de 24 h: mediodía arriba -->
+          <circle class="rim" cx="180" cy="180" r="170"/>
+          <path class="day" d="M44.2 77.7 A170 170 0 0 1 349.8 171.1"/>
+          <circle cx="339.8" cy="121.9" r="11" fill="#ffb21e" opacity=".18"/>
+          <circle cx="339.8" cy="121.9" r="5.5" fill="#ffb21e"/>
+          <text class="mono dim" x="180" y="34" text-anchor="middle">12</text>
+          <text class="mono dim" x="180" y="338" text-anchor="middle">00</text>
+          <!-- citas de hoy como estrellas en su hora -->
+          <path class="line" d="M105 50.1 L218.8 35.1 L328.7 160.4 L309.9 255"/>
+          <circle class="star" cx="105" cy="50.1" r="2" opacity=".45"/>
+          <circle class="star" cx="218.8" cy="35.1" r="2" opacity=".45"/>
+          <circle cx="328.7" cy="160.4" r="9" fill="#ffb21e" opacity=".2"/>
+          <circle cx="328.7" cy="160.4" r="4" fill="#ffb21e"/>
+          <circle class="star" cx="309.9" cy="255" r="2.6"/>
+          <!-- el día -->
+          <text class="mono soft kicker" x="180" y="80" text-anchor="middle">VIE 11 DIC</text>
+          <text class="serif chalk time" x="180" y="154" text-anchor="middle">16:40</text>
+          <text class="serif amber lead" x="180" y="184" text-anchor="middle">queda 1 h 08 de luz</text>
+          <line x1="160" y1="203" x2="200" y2="203" stroke="#3a3f58" stroke-width="1"/>
+          <text class="serif chalk event" x="180" y="232" text-anchor="middle">Revisión de sprint</text>
+          <text class="mono soft" x="180" y="253" text-anchor="middle">17:30 · en 50 min</text>
+          <text class="mono dim" x="180" y="292" text-anchor="middle">9° · 62 % · 4.812 pasos</text>
+        </svg>
+      </div>
+      <figcaption>Inicio: la franja ámbar es la luz del día, el sol va por las 16:40 y las citas de hoy son estrellas en su hora.</figcaption>
+    </figure>
+
+    <!-- 2 · Cielo de apps -->
+    <figure>
+      <div class="watch">
+        <svg viewBox="0 0 360 360" role="img" aria-label="Cielo de apps con Agenda seleccionada">
+          <defs><clipPath id="cst-clip2"><path d="M0 0H360V246Q180 232 0 246Z"/></clipPath></defs>
+          <circle class="ticks" cx="180" cy="180" r="174" opacity=".5"/>
+          <g clip-path="url(#cst-clip2)">
+            <circle class="grid" cx="180" cy="140" r="50"/>
+            <circle class="grid" cx="180" cy="140" r="92"/>
+            <circle class="grid" cx="180" cy="140" r="130"/>
+            <g class="bg">
+              <circle cx="60" cy="120" r="1"/><circle cx="150" cy="118" r=".9"/><circle cx="210" cy="160" r="1"/>
+              <circle cx="300" cy="140" r="1"/><circle cx="170" cy="220" r=".9"/><circle cx="212" cy="52" r=".9"/>
+              <circle cx="44" cy="180" r=".8"/><circle cx="318" cy="210" r=".8"/><circle cx="276" cy="118" r=".8"/>
+            </g>
+            <!-- constelaciones -->
+            <path class="line-on" d="M180 90 L133 70.4 L84.6 89.3"/>
+            <path class="line" d="M231.2 112.8 L257.3 70.4"/>
+            <path class="line" d="M125.9 177.9 L88.4 148 L87 212.6 Z"/>
+            <path class="line" d="M234 204.3 L286 196.3"/>
+            <!-- meridiano y polo -->
+            <line class="meridian" x1="180" y1="140" x2="180" y2="14"/>
+            <path d="M176 140H184M180 136V144" stroke="#8f93a8" stroke-width="1"/>
+            <!-- Día -->
+            <circle class="halo" cx="180" cy="90" r="11"/><circle class="star" cx="180" cy="90" r="4.6"/>
+            <circle class="reticle" cx="180" cy="90" r="17"/>
+            <circle class="halo" cx="133" cy="70.4" r="7"/><circle class="star" cx="133" cy="70.4" r="3"/>
+            <circle class="star" cx="84.6" cy="89.3" r="2.4"/>
+            <text class="sans chalk" x="133" y="56" text-anchor="middle">Alarma</text>
+            <text class="sans chalk" x="85" y="110" text-anchor="middle">Cronómetro</text>
+            <!-- Fuera -->
+            <circle class="halo" cx="231.2" cy="112.8" r="9"/><circle class="star" cx="231.2" cy="112.8" r="4"/>
+            <circle class="star" cx="257.3" cy="70.4" r="2.4"/>
+            <text class="sans dim" x="242" y="118">Tiempo</text>
+            <text class="sans dim" x="257" y="57" text-anchor="middle">Mapas</text>
+            <!-- Taller -->
+            <circle class="halo" cx="125.9" cy="177.9" r="8.5"/><circle class="star" cx="125.9" cy="177.9" r="3.6"/>
+            <circle class="halo" cx="88.4" cy="148" r="7"/><circle class="star" cx="88.4" cy="148" r="3"/>
+            <circle class="star" cx="87" cy="212.6" r="2"/>
+            <text class="sans dim" x="126" y="198" text-anchor="middle">Claude</text>
+            <text class="sans dim" x="88" y="135" text-anchor="middle">Tailscale</text>
+            <text class="sans dim" x="96" y="217">Root</text>
+            <!-- Sistema -->
+            <circle class="star" cx="234" cy="204.3" r="2.6"/>
+            <circle class="star" cx="286" cy="196.3" r="1.8" opacity=".8"/>
+            <text class="sans dim" x="234" y="224" text-anchor="middle">Ajustes</text>
+            <text class="sans dim" x="286" y="183" text-anchor="middle">Play Store</text>
+          </g>
+          <path class="horizon" d="M0 246Q180 232 360 246"/>
+          <path d="M174 6L186 6L180 16Z" fill="#ffb21e"/>
+          <!-- estrella seleccionada -->
+          <text class="mono dim kicker" x="180" y="264" text-anchor="middle">DÍA · 16:40</text>
+          <text class="serif chalk name" x="180" y="291" text-anchor="middle">Agenda</text>
+          <text class="mono amber" x="180" y="312" text-anchor="middle">17:30 Revisión · en 50 min</text>
+        </svg>
+      </div>
+      <figcaption>Cielo de apps: cuatro constelaciones (Día, Fuera, Taller, Sistema); la que cruza el meridiano se nombra bajo el horizonte. Toca para abrir.</figcaption>
+    </figure>
+
+    <!-- 3 · Girando el bisel -->
+    <figure>
+      <div class="watch">
+        <svg viewBox="0 0 360 360" role="img" aria-label="El bisel gira el cielo hasta Tailscale">
+          <defs>
+            <clipPath id="cst-clip3"><path d="M0 0H360V246Q180 232 0 246Z"/></clipPath>
+            <g id="cst-sky3">
+              <circle cx="180" cy="48" r="3.4"/><circle cx="147" cy="82.8" r="3.6"/><circle cx="115.7" cy="41" r="2"/>
+              <circle cx="229.8" cy="144.4" r="4.6"/><circle cx="253.5" cy="99.3" r="3"/><circle cx="238.8" cy="49.4" r="2.4"/>
+              <circle cx="202.7" cy="193.4" r="4"/><circle cx="242.6" cy="223.1" r="2.4"/>
+              <circle cx="111.2" cy="188.2" r="2.6"/><circle cx="114.6" cy="240.6" r="1.8"/>
+            </g>
+          </defs>
+          <!-- bisel: muescas a medio paso y sentido del giro -->
+          <circle class="ticks" cx="180" cy="180" r="174" opacity=".5" transform="rotate(7 180 180)"/>
+          <path d="M238.8 18.4A172 172 0 0 1 320.9 81.3" fill="none" stroke="#ffb21e" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M325.5 88L325.6 78L316.6 84.3Z" fill="#ffb21e"/>
+          <g clip-path="url(#cst-clip3)">
+            <circle class="grid" cx="180" cy="140" r="50"/>
+            <circle class="grid" cx="180" cy="140" r="92"/>
+            <circle class="grid" cx="180" cy="140" r="130"/>
+            <!-- estelas del giro -->
+            <use href="#cst-sky3" class="star" opacity=".12" transform="rotate(-18 180 140)"/>
+            <use href="#cst-sky3" class="star" opacity=".2" transform="rotate(-12 180 140)"/>
+            <use href="#cst-sky3" class="star" opacity=".34" transform="rotate(-6 180 140)"/>
+            <!-- constelaciones -->
+            <path class="line-on" d="M147 82.8 L180 48 L115.7 41 Z"/>
+            <path class="line" d="M229.8 144.4 L253.5 99.3 L238.8 49.4"/>
+            <path class="line" d="M202.7 193.4 L242.6 223.1"/>
+            <path class="line" d="M111.2 188.2 L114.6 240.6"/>
+            <line class="meridian" x1="180" y1="140" x2="180" y2="14"/>
+            <path d="M176 140H184M180 136V144" stroke="#8f93a8" stroke-width="1"/>
+            <use href="#cst-sky3" class="star"/>
+            <circle class="halo" cx="180" cy="48" r="10"/>
+            <circle class="reticle" cx="180" cy="48" r="17"/>
+            <circle class="halo" cx="229.8" cy="144.4" r="11"/>
+            <text class="sans chalk" x="138" y="100" text-anchor="end">Claude</text>
+            <text class="sans chalk" x="116" y="62" text-anchor="middle">Root</text>
+            <text class="sans dim" x="242" y="149">Agenda</text>
+            <text class="sans dim" x="263" y="104">Alarma</text>
+            <text class="sans dim" x="239" y="70" text-anchor="middle">Cronómetro</text>
+            <text class="sans dim" x="203" y="214" text-anchor="middle">Tiempo</text>
+            <text class="sans dim" x="111" y="208" text-anchor="middle">Ajustes</text>
+          </g>
+          <path class="horizon" d="M0 246Q180 232 360 246"/>
+          <path d="M174 6L186 6L180 16Z" fill="#ffb21e"/>
+          <text class="mono dim kicker" x="180" y="264" text-anchor="middle">TALLER · 16:40</text>
+          <text class="serif chalk name" x="180" y="291" text-anchor="middle">Tailscale</text>
+          <text class="mono amber" x="180" y="312" text-anchor="middle">conectado · 3 nodos · 12 ms</text>
+        </svg>
+      </div>
+      <figcaption>Girando el bisel: el cielo rota un paso por estrella; Tailscale llega al meridiano y enseña su estado sin abrir la app.</figcaption>
+    </figure>
+
+  </div>
+</section>

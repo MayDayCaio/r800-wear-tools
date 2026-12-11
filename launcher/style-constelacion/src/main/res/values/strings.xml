@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="style_constelacion_name">Constelación</string>
+
+    <!-- Constellations of the apps sky -->
+    <string name="style_constelacion_group_dia">Día</string>
+    <string name="style_constelacion_group_fuera">Fuera</string>
+    <string name="style_constelacion_group_taller">Taller</string>
+    <string name="style_constelacion_group_sistema">Sistema</string>
+
+    <!-- The star that opens the style switcher -->
+    <string name="style_constelacion_switcher">Estilos</string>
+    <string name="style_constelacion_switch_style">cambiar de estilo</string>
+
+    <!-- Ring labels -->
+    <string name="style_constelacion_noon">12</string>
+    <string name="style_constelacion_midnight">00</string>
+
+    <!-- Home: agenda -->
+    <string name="style_constelacion_no_calendar">sin agenda</string>
+    <string name="style_constelacion_tap_to_allow">toca para dar permiso</string>
+    <string name="style_constelacion_calendar_unavailable">calendario no disponible</string>
+    <string name="style_constelacion_free">nada pendiente</string>
+    <string name="style_constelacion_next_24h">en las próximas 24 h</string>
+    <string name="style_constelacion_all_day">todo el día</string>
+    <string name="style_constelacion_now_until">ahora · hasta las %s</string>
+    <string name="style_constelacion_tomorrow">mañana</string>
+
+    <!-- Home: empty states -->
+    <string name="style_constelacion_no_light">sin datos de luz</string>
+    <string name="style_constelacion_no_day_data">sin datos del día</string>
+    <string name="style_constelacion_no_steps">sin pasos</string>
+
+    <!-- Live datum of the selected star -->
+    <string name="style_constelacion_no_weather">sin datos del tiempo</string>
+    <string name="style_constelacion_tunnel_up">conectado</string>
+    <string name="style_constelacion_tunnel_down">sin túnel</string>
+    <string name="style_constelacion_root_locked">root cerrado</string>
+    <string name="style_constelacion_root_open">root abierto en la red</string>
+    <string name="style_constelacion_root_unknown">root no responde</string>
+    <string name="style_constelacion_no_claude">sin sesión</string>
+    <string name="style_constelacion_battery">batería %s</string>
+    <string name="style_constelacion_charging">cargando</string>
+    <string name="style_constelacion_no_battery">batería sin datos</string>
+    <string name="style_constelacion_never_opened">sin abrir aún</string>
+    <string name="style_constelacion_opened_once">abierta 1 vez</string>
+    <string name="style_constelacion_opened_many">abierta %d veces</string>
+
+    <!-- Accessibility -->
+    <string name="style_constelacion_a11y_open_sky">Ver el cielo de apps</string>
+    <string name="style_constelacion_a11y_allow">Dar permiso</string>
+    <string name="style_constelacion_a11y_open">Abrir</string>
+</resources>

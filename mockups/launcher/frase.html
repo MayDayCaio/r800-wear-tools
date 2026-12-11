@@ -1,0 +1,111 @@
+<style>
+.dir-frase .watch{width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden;position:relative;color:#f4f1ea;font-family:"Cormorant Garamond",Georgia,serif;box-sizing:border-box}
+.dir-frase .watch *{box-sizing:border-box;margin:0;padding:0}
+.dir-frase .mono{font-family:ui-monospace,Menlo,monospace;font-size:13px;letter-spacing:.08em;color:#8f93a8;text-transform:uppercase}
+.dir-frase .amber{color:#ffb21e}
+.dir-frase .rim{position:absolute;inset:0;width:360px;height:360px;pointer-events:none}
+
+/* 1 · home */
+.dir-frase .home-time{position:absolute;top:46px;left:0;right:0;text-align:center;font-family:ui-monospace,Menlo,monospace;font-size:22px;letter-spacing:.06em;color:#f4f1ea}
+.dir-frase .home-date{position:absolute;top:76px;left:0;right:0;text-align:center}
+.dir-frase .home-phrase{position:absolute;top:112px;left:52px;right:52px;height:150px;display:flex;flex-direction:column;justify-content:center;text-align:center;font-style:italic;font-weight:500;font-size:37px;line-height:1.08;letter-spacing:-.005em}
+.dir-frase .home-phrase span{display:block}
+.dir-frase .home-phrase .second{color:#b9b7c9;margin-top:8px}
+.dir-frase .home-rule{position:absolute;top:278px;left:164px;width:32px;height:1px;background:#a05a40}
+.dir-frase .home-foot{position:absolute;top:290px;left:0;right:0;text-align:center}
+
+/* 2 · tres apps del momento */
+.dir-frase .ctx-head{position:absolute;top:44px;left:0;right:0;text-align:center}
+.dir-frase .ctx-list{position:absolute;top:76px;left:0;right:0;list-style:none}
+.dir-frase .ctx-list li{height:62px;padding:6px 60px 0 66px;position:relative;border-top:1px solid #1c1f2e}
+.dir-frase .ctx-list li:first-child{border-top-color:transparent}
+.dir-frase .ctx-name{display:block;font-style:italic;font-weight:500;font-size:29px;line-height:30px;color:#b9b7c9}
+.dir-frase .ctx-why{display:block;margin-top:2px;text-transform:none;letter-spacing:.02em}
+.dir-frase .ctx-list .on .ctx-name{color:#f4f1ea}
+.dir-frase .ctx-list .on .ctx-why{color:#ffb21e}
+.dir-frase .ctx-list .on::before{content:"";position:absolute;left:46px;top:14px;width:2px;height:36px;background:#ffb21e;border-radius:1px}
+.dir-frase .ctx-foot{position:absolute;top:278px;left:0;right:0;text-align:center}
+
+/* 3 · lista completa con el bisel */
+.dir-frase .idx{position:absolute;left:72px;right:60px;white-space:nowrap;font-weight:500}
+.dir-frase .idx-2{top:58px;font-size:18px;line-height:24px;color:#565a70}
+.dir-frase .idx-1{top:94px;font-size:25px;line-height:30px;color:#8f93a8}
+.dir-frase .idx-0{top:132px;height:76px;font-style:italic;font-size:52px;line-height:56px;color:#f4f1ea}
+.dir-frase .idx-0 small{display:block;margin-top:-2px;font-style:normal;text-transform:none;letter-spacing:.02em;color:#ffb21e}
+.dir-frase .idx-1b{top:222px;font-size:25px;line-height:30px;color:#8f93a8}
+.dir-frase .idx-2b{top:262px;font-size:18px;line-height:24px;color:#565a70}
+.dir-frase .idx-letter{position:absolute;left:40px;top:150px;width:22px;text-align:center;color:#ffb21e}
+.dir-frase .idx-count{position:absolute;top:298px;left:0;right:0;text-align:center}
+</style>
+
+<section class="dir dir-frase">
+  <h2>Una frase</h2>
+  <p class="pitch">El reloj te resume el día en una sola frase en cursiva, sin iconos ni cifras sueltas; gira el bisel un paso y aparecen las tres apps que tocan ahora, sigue girando y recorres la lista entera como un índice.</p>
+
+  <div class="row">
+
+    <figure>
+      <div class="watch">
+        <div class="home-time">16:40</div>
+        <div class="home-date mono">vie 11 dic</div>
+        <p class="home-phrase">
+          <span>Reunión a las <span class="amber" style="display:inline">17:30</span>.</span>
+          <span class="second">Lloverá al salir.</span>
+        </p>
+        <div class="home-rule"></div>
+        <div class="home-foot mono">anochece 17:48</div>
+      </div>
+      <figcaption>Inicio: la hora y una frase que resume lo que queda de día.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="watch">
+        <svg class="rim" viewBox="0 0 360 360" aria-hidden="true">
+          <g stroke="#3a3e52" stroke-width="2" stroke-linecap="round">
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(-8 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(8 180 180)"/>
+          </g>
+          <line x1="342" y1="180" x2="354" y2="180" stroke="#ffb21e" stroke-width="2.5" stroke-linecap="round" transform="rotate(-24 180 180)"/>
+        </svg>
+        <div class="ctx-head mono">16:40 · para ahora</div>
+        <ul class="ctx-list">
+          <li class="on"><span class="ctx-name">Agenda</span><span class="ctx-why mono">Reunión en 50 min</span></li>
+          <li><span class="ctx-name">Tiempo</span><span class="ctx-why mono">Lluvia desde las 18</span></li>
+          <li><span class="ctx-name">Mapas</span><span class="ctx-why mono">22 min hasta casa</span></li>
+        </ul>
+        <div class="ctx-foot mono">gira · todas</div>
+      </div>
+      <figcaption>Un paso de bisel: tres apps elegidas por el momento, cada una con su porqué.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="watch">
+        <svg class="rim" viewBox="0 0 360 360" aria-hidden="true">
+          <g stroke="#3a3e52" stroke-width="2" stroke-linecap="round">
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(-36 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(-28 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(-20 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(-4 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(4 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(12 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(20 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(28 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(36 180 180)"/>
+          </g>
+          <line x1="340" y1="180" x2="354" y2="180" stroke="#ffb21e" stroke-width="2.5" stroke-linecap="round" transform="rotate(-12 180 180)"/>
+          <path d="M 318 96 A 162 162 0 0 1 333 128" fill="none" stroke="#a05a40" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M 333 128 l -9 -3 M 333 128 l 2 -9" fill="none" stroke="#a05a40" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <div class="idx idx-2">Ajustes</div>
+        <div class="idx idx-1">Alarma</div>
+        <div class="idx-letter mono">C</div>
+        <div class="idx idx-0">Claude<small class="mono">toca o pulsa para abrir</small></div>
+        <div class="idx idx-1b">Cronómetro</div>
+        <div class="idx idx-2b">Mapas</div>
+        <div class="idx-count mono">4 de 10</div>
+      </div>
+      <figcaption>Girando: la lista completa pasa como un índice y el nombre centrado crece.</figcaption>
+    </figure>
+
+  </div>
+</section>

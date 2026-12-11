@@ -1,0 +1,922 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Launcher: seis direcciones</title>
+<style>
+body{margin:0;background:#0b0c0f;color:#d8d5cc;font-family:system-ui,sans-serif;padding:24px 16px 64px}
+h1{font:italic 500 34px "Cormorant Garamond",Georgia,serif;margin:0 0 4px;text-align:center}
+.lead{text-align:center;color:#8b8a84;margin:0 0 32px;font-size:14px}
+section.dir{max-width:1200px;margin:0 auto 56px;padding-top:24px;border-top:1px solid #23252b}
+section.dir>h2{font:italic 500 28px "Cormorant Garamond",Georgia,serif;margin:0 0 6px;color:#f1ede2}
+section.dir>h2::before{content:attr(data-n) " · ";color:#e0a43a;font:500 14px ui-monospace,Menlo,monospace;vertical-align:middle}
+.pitch{color:#a9a69c;margin:0 0 20px;max-width:70ch;font-size:15px;line-height:1.45}
+.row{display:flex;gap:28px;flex-wrap:wrap;justify-content:center}
+figure{margin:0;width:360px}
+figcaption{text-align:center;color:#8b8a84;font-size:13px;margin-top:10px}
+.watch{box-shadow:0 0 0 10px #17181c,0 0 0 12px #2b2d33}
+@media(max-width:420px){figure{zoom:.85}}
+</style></head><body>
+<h1>Launcher: seis direcciones</h1><p class="lead">Datos de ejemplo · viernes 11 de diciembre, 16:40 · pantalla redonda de 360 px</p>
+<style>
+.dir-arco .watch{width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden;position:relative;flex:none}
+.dir-arco .watch svg{position:absolute;inset:0;width:360px;height:360px;display:block}
+.dir-arco .trk{fill:none;stroke:#11131c;stroke-width:10}
+.dir-arco .day{fill:none;stroke-width:10}
+.dir-arco .day.gone{stroke:#5a3d10}
+.dir-arco .day.left{stroke:url(#arco-dusk)}
+.dir-arco .w3 .day.left{stroke:url(#arco-dusk3)}
+.dir-arco .day.dim{stroke:#3a280c;stroke-width:4}
+.dir-arco .w2 .trk{stroke-width:4;stroke:#0e1018}
+.dir-arco .sunend{stroke:#ff8a3d;stroke-width:1.5}
+.dir-arco .tk{stroke:#3b3e4f;stroke-width:1}
+.dir-arco .tk.maj{stroke:#8f93a8;stroke-width:1.5}
+.dir-arco .ev{fill:none;stroke:#f4f1ea;stroke-width:6;stroke-linecap:round}
+.dir-arco .ev.past{stroke:#343746}
+.dir-arco .ev.next{stroke:#ffb21e;stroke-width:8}
+.dir-arco .ev.sel{stroke:#ffb21e;stroke-width:8}
+.dir-arco .rem{fill:#000;stroke:#f4f1ea;stroke-width:1.5}
+.dir-arco .rem.past{stroke:#343746}
+.dir-arco .hl{font:13px ui-monospace,Menlo,monospace;fill:#6d7186;text-anchor:middle;letter-spacing:.5px}
+.dir-arco .now{stroke:#fff4d6;stroke-width:2;stroke-linecap:round}
+.dir-arco .now.ghost{stroke:#6d7186;stroke-width:1.5;stroke-dasharray:2 4}
+.dir-arco .nowdot{fill:#fff4d6;stroke:#000;stroke-width:2}
+.dir-arco .nowdot.ghost{fill:#8f93a8}
+.dir-arco .span{fill:none;stroke:#fff4d6;stroke-width:2;stroke-dasharray:1 5;stroke-linecap:round}
+.dir-arco .det{stroke:#8f93a8;stroke-width:1}
+.dir-arco .scr{stroke:#ffb21e;stroke-width:2;stroke-linecap:round}
+.dir-arco .handle{fill:#000;stroke:#ffb21e;stroke-width:2.5}
+.dir-arco .handle-in{fill:#ffb21e}
+.dir-arco .t{text-anchor:middle;fill:#f4f1ea}
+.dir-arco .mono{font:13px ui-monospace,Menlo,monospace;letter-spacing:1.2px}
+.dir-arco .mono.dim{fill:#8f93a8}
+.dir-arco .mono.amb{fill:#ffb21e}
+.dir-arco .clock{font:500 66px "Cormorant Garamond",Georgia,serif;letter-spacing:-1px}
+.dir-arco .title{font:italic 500 30px "Cormorant Garamond",Georgia,serif}
+.dir-arco .rule{stroke:#2a2d3a;stroke-width:1}
+.dir-arco .orbit{fill:none;stroke:#1b1d28;stroke-width:1;stroke-dasharray:1 6}
+.dir-arco .app>circle{fill:#0b0d15;stroke:#2a2d3a;stroke-width:1}
+.dir-arco .app g{fill:none;stroke:#b9b7c9;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.dir-arco .app .f{fill:#b9b7c9;stroke:none}
+.dir-arco .app .o{stroke-width:1.1}
+.dir-arco .app.on>circle{fill:#2a1600;stroke:#ffb21e;stroke-width:2}
+.dir-arco .app.on g{stroke:#ffb21e}
+.dir-arco .notch{fill:#ffb21e}
+.dir-arco .pill{fill:#0b0d15;stroke:#3b3e4f;stroke-width:1}
+</style>
+<section class="dir dir-arco">
+<h2 data-n="1">Arco del día</h2>
+<p class="pitch">El día entero es un anillo de 24 horas pegado al bisel —luz, ahora, agenda y recordatorios— y el centro dice qué viene; girar el bisel recorre las horas y una pulsación abre el anillo de apps.</p>
+<div class="row">
+<figure><div class="watch"><svg class="w1" viewBox="0 0 360 360" role="img" aria-label="Inicio: anillo de 24 horas con luz de día, ahora y agenda">
+<defs><linearGradient id="arco-dusk" gradientUnits="userSpaceOnUse" x1="336" y1="123" x2="346" y2="171"><stop offset="0" stop-color="#ffb21e"/><stop offset="1" stop-color="#ff6b3d"/></linearGradient></defs>
+<circle class="trk" cx="180" cy="180" r="166"/>
+<path class="day gone" d="M47.4 80.1A166 166 0 0 1 336.0 123.2"/>
+<path class="day left" d="M336.0 123.2A166 166 0 0 1 345.8 171.3"/>
+<line class="sunend" x1="53.8" y1="84.9" x2="41.0" y2="75.3"/>
+<line class="sunend" x1="337.8" y1="171.7" x2="353.8" y2="170.9"/>
+<line class="tk maj" x1="180.0" y1="332.0" x2="180.0" y2="338.0"/>
+<line class="tk" x1="140.7" y1="326.8" x2="139.6" y2="330.7"/>
+<line class="tk" x1="104.0" y1="311.6" x2="102.0" y2="315.1"/>
+<line class="tk" x1="72.5" y1="287.5" x2="69.7" y2="290.3"/>
+<line class="tk" x1="48.4" y1="256.0" x2="44.9" y2="258.0"/>
+<line class="tk" x1="33.2" y1="219.3" x2="29.3" y2="220.4"/>
+<line class="tk maj" x1="28.0" y1="180.0" x2="22.0" y2="180.0"/>
+<line class="tk" x1="33.2" y1="140.7" x2="29.3" y2="139.6"/>
+<line class="tk" x1="48.4" y1="104.0" x2="44.9" y2="102.0"/>
+<line class="tk" x1="72.5" y1="72.5" x2="69.7" y2="69.7"/>
+<line class="tk" x1="104.0" y1="48.4" x2="102.0" y2="44.9"/>
+<line class="tk" x1="140.7" y1="33.2" x2="139.6" y2="29.3"/>
+<line class="tk maj" x1="180.0" y1="28.0" x2="180.0" y2="22.0"/>
+<line class="tk" x1="219.3" y1="33.2" x2="220.4" y2="29.3"/>
+<line class="tk" x1="256.0" y1="48.4" x2="258.0" y2="44.9"/>
+<line class="tk" x1="287.5" y1="72.5" x2="290.3" y2="69.7"/>
+<line class="tk" x1="311.6" y1="104.0" x2="315.1" y2="102.0"/>
+<line class="tk" x1="326.8" y1="140.7" x2="330.7" y2="139.6"/>
+<line class="tk maj" x1="332.0" y1="180.0" x2="338.0" y2="180.0"/>
+<line class="tk" x1="326.8" y1="219.3" x2="330.7" y2="220.4"/>
+<line class="tk" x1="311.6" y1="256.0" x2="315.1" y2="258.0"/>
+<line class="tk" x1="287.5" y1="287.5" x2="290.3" y2="290.3"/>
+<line class="tk" x1="256.0" y1="311.6" x2="258.0" y2="315.1"/>
+<line class="tk" x1="219.3" y1="326.8" x2="220.4" y2="330.7"/>
+<path class="ev past" d="M91.1 64.2A146 146 0 0 1 98.9 58.6"/>
+<path class="ev past" d="M142.2 39.0A146 146 0 0 1 180.0 34.0"/>
+<path class="ev past" d="M253.0 53.6A146 146 0 0 1 283.2 76.8"/>
+<path class="ev next" d="M324.8 160.9A146 146 0 0 1 325.7 189.5"/>
+<path class="ev" d="M295.8 268.9A146 146 0 0 1 253.0 306.4"/>
+<rect class="rem past" x="213.3" y="34.5" width="9" height="9" transform="rotate(60.0 217.8 39.0)"/>
+<rect class="rem" x="318.7" y="204.0" width="9" height="9" transform="rotate(146.2 323.2 208.5)"/>
+<text class="hl" x="180.0" y="57.5">12</text>
+<text class="hl" x="307.0" y="184.5">18</text>
+<text class="hl" x="180.0" y="311.5">00</text>
+<text class="hl" x="53.0" y="184.5">06</text>
+<line class="now" x1="309.7" y1="132.8" x2="346.3" y2="119.5"/>
+<circle class="nowdot" cx="336.0" cy="123.2" r="5.5"/>
+<text class="t mono dim" x="180" y="100">VIE 11 DIC · 8 °C</text>
+<text class="t clock" x="180" y="162">16:40</text>
+<line class="rule" x1="150" y1="178" x2="210" y2="178"/>
+<text class="t mono amb" x="180" y="201">SIGUIENTE · 50 MIN</text>
+<text class="t title" x="180" y="232">Demo sprint</text>
+<text class="t mono dim" x="180" y="254">17:30 · Sala Retiro</text>
+<text class="t mono dim" x="180" y="284">68 min de luz</text>
+</svg></div><figcaption>Inicio: mediodía arriba, ámbar la luz que queda, el centro dice lo siguiente.</figcaption></figure>
+<figure><div class="watch"><svg class="w2" viewBox="0 0 360 360" role="img" aria-label="Apps: diez iconos en anillo, Tiempo seleccionado">
+<circle class="trk" cx="180" cy="180" r="166"/>
+<path class="day dim" d="M47.4 80.1A166 166 0 0 1 345.8 171.3"/>
+<circle class="nowdot" cx="336.0" cy="123.2" r="4.5"/>
+<circle class="orbit" cx="180" cy="180" r="112"/>
+<g class="app on"><circle cx="180.0" cy="68.0" r="29"/><g transform="translate(167.0 55.0) scale(1.0833)"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></g></g>
+<g class="app"><circle cx="245.8" cy="89.4" r="26"/><g transform="translate(232.8 76.4) scale(1.0833)"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/><circle cx="15" cy="15" r="1.3" class="f"/></g></g>
+<g class="app"><circle cx="286.5" cy="145.4" r="26"/><g transform="translate(273.5 132.4) scale(1.0833)"><path d="M6.5 17.5v-6a5.5 5.5 0 0 1 11 0v6M4.5 17.5h15M10.3 20.5a1.9 1.9 0 0 0 3.4 0M12 3.5V6"/></g></g>
+<g class="app"><circle cx="286.5" cy="214.6" r="26"/><g transform="translate(273.5 201.6) scale(1.0833)"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M10 3.5h4M12 3.5v3M18 7l1.3-1.3"/></g></g>
+<g class="app"><circle cx="245.8" cy="270.6" r="26"/><g transform="translate(232.8 257.6) scale(1.0833)"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></g></g>
+<g class="app"><circle cx="180.0" cy="292.0" r="26"/><g transform="translate(167.0 279.0) scale(1.0833)"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4M8.6 3.7l6.8 16.6M15.4 3.7L8.6 20.3"/></g></g>
+<g class="app"><circle cx="114.2" cy="270.6" r="26"/><g transform="translate(101.2 257.6) scale(1.0833)"><circle cx="5.5" cy="5.5" r="1.9" class="o"/><circle cx="12" cy="5.5" r="1.9" class="o"/><circle cx="18.5" cy="5.5" r="1.9" class="o"/><circle cx="5.5" cy="12" r="1.9" class="f"/><circle cx="12" cy="12" r="1.9" class="f"/><circle cx="18.5" cy="12" r="1.9" class="f"/><circle cx="5.5" cy="18.5" r="1.9" class="o"/><circle cx="12" cy="18.5" r="1.9" class="f"/><circle cx="18.5" cy="18.5" r="1.9" class="o"/></g></g>
+<g class="app"><circle cx="73.5" cy="214.6" r="26"/><g transform="translate(60.5 201.6) scale(1.0833)"><path d="M9.5 4L7.5 20M16.5 4l-2 16M4.5 9.5h16M3.5 15h16"/></g></g>
+<g class="app"><circle cx="73.5" cy="145.4" r="26"/><g transform="translate(60.5 132.4) scale(1.0833)"><path d="M6.5 4.2v15.6a.8.8 0 0 0 1.2.7l12.6-7.8a.8.8 0 0 0 0-1.4L7.7 3.5a.8.8 0 0 0-1.2.7z"/></g></g>
+<g class="app"><circle cx="114.2" cy="89.4" r="26"/><g transform="translate(101.2 76.4) scale(1.0833)"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.3"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></g>
+<path class="notch" d="M180 40l-6 -9h12z"/>
+<text class="t mono dim" x="180" y="152">16:40</text>
+<text class="t title" x="180" y="188">Tiempo</text>
+<text class="t mono amb" x="180" y="212">8 °C · despejado</text>
+</svg></div><figcaption>Apps: una pulsación; el bisel mueve la selección, toque para abrir.</figcaption></figure>
+<figure><div class="watch"><svg class="w3" viewBox="0 0 360 360" role="img" aria-label="Bisel girado hasta las 20:30: Cena con Lucía">
+<defs><linearGradient id="arco-dusk3" gradientUnits="userSpaceOnUse" x1="336" y1="123" x2="346" y2="171"><stop offset="0" stop-color="#ffb21e"/><stop offset="1" stop-color="#ff6b3d"/></linearGradient></defs>
+<circle class="trk" cx="180" cy="180" r="166"/>
+<path class="day gone" d="M47.4 80.1A166 166 0 0 1 336.0 123.2"/>
+<path class="day left" d="M336.0 123.2A166 166 0 0 1 345.8 171.3"/>
+<line class="sunend" x1="53.8" y1="84.9" x2="41.0" y2="75.3"/>
+<line class="sunend" x1="337.8" y1="171.7" x2="353.8" y2="170.9"/>
+<line class="tk maj" x1="180.0" y1="332.0" x2="180.0" y2="338.0"/>
+<line class="tk" x1="140.7" y1="326.8" x2="139.6" y2="330.7"/>
+<line class="tk" x1="104.0" y1="311.6" x2="102.0" y2="315.1"/>
+<line class="tk" x1="72.5" y1="287.5" x2="69.7" y2="290.3"/>
+<line class="tk" x1="48.4" y1="256.0" x2="44.9" y2="258.0"/>
+<line class="tk" x1="33.2" y1="219.3" x2="29.3" y2="220.4"/>
+<line class="tk maj" x1="28.0" y1="180.0" x2="22.0" y2="180.0"/>
+<line class="tk" x1="33.2" y1="140.7" x2="29.3" y2="139.6"/>
+<line class="tk" x1="48.4" y1="104.0" x2="44.9" y2="102.0"/>
+<line class="tk" x1="72.5" y1="72.5" x2="69.7" y2="69.7"/>
+<line class="tk" x1="104.0" y1="48.4" x2="102.0" y2="44.9"/>
+<line class="tk" x1="140.7" y1="33.2" x2="139.6" y2="29.3"/>
+<line class="tk maj" x1="180.0" y1="28.0" x2="180.0" y2="22.0"/>
+<line class="tk" x1="219.3" y1="33.2" x2="220.4" y2="29.3"/>
+<line class="tk" x1="256.0" y1="48.4" x2="258.0" y2="44.9"/>
+<line class="tk" x1="287.5" y1="72.5" x2="290.3" y2="69.7"/>
+<line class="tk" x1="311.6" y1="104.0" x2="315.1" y2="102.0"/>
+<line class="tk" x1="326.8" y1="140.7" x2="330.7" y2="139.6"/>
+<line class="tk maj" x1="332.0" y1="180.0" x2="338.0" y2="180.0"/>
+<line class="tk" x1="326.8" y1="219.3" x2="330.7" y2="220.4"/>
+<line class="tk" x1="311.6" y1="256.0" x2="315.1" y2="258.0"/>
+<line class="tk" x1="287.5" y1="287.5" x2="290.3" y2="290.3"/>
+<line class="tk" x1="256.0" y1="311.6" x2="258.0" y2="315.1"/>
+<line class="tk" x1="219.3" y1="326.8" x2="220.4" y2="330.7"/>
+<path class="ev past" d="M91.1 64.2A146 146 0 0 1 98.9 58.6"/>
+<path class="ev past" d="M142.2 39.0A146 146 0 0 1 180.0 34.0"/>
+<path class="ev past" d="M253.0 53.6A146 146 0 0 1 283.2 76.8"/>
+<path class="ev" d="M324.8 160.9A146 146 0 0 1 325.7 189.5"/>
+<path class="ev sel" d="M295.8 268.9A146 146 0 0 1 253.0 306.4"/>
+<rect class="rem past" x="213.3" y="34.5" width="9" height="9" transform="rotate(60.0 217.8 39.0)"/>
+<rect class="rem" x="318.7" y="204.0" width="9" height="9" transform="rotate(146.2 323.2 208.5)"/>
+<text class="hl" x="180.0" y="57.5">12</text>
+<text class="hl" x="307.0" y="184.5">18</text>
+<text class="hl" x="180.0" y="311.5">00</text>
+<text class="hl" x="53.0" y="184.5">06</text>
+<path class="span" d="M336.0 123.2A166 166 0 0 1 311.7 281.1"/>
+<line class="det" x1="346.9" y1="127.4" x2="350.7" y2="126.2"/>
+<line class="det" x1="349.0" y1="134.7" x2="352.9" y2="133.7"/>
+<line class="det" x1="350.9" y1="142.1" x2="354.8" y2="141.3"/>
+<line class="det" x1="352.3" y1="149.6" x2="356.3" y2="148.9"/>
+<line class="det" x1="353.5" y1="157.2" x2="357.5" y2="156.6"/>
+<line class="det" x1="354.3" y1="164.7" x2="358.3" y2="164.4"/>
+<line class="det" x1="354.8" y1="172.4" x2="358.8" y2="172.2"/>
+<line class="det" x1="355.0" y1="180.0" x2="359.0" y2="180.0"/>
+<line class="det" x1="354.8" y1="187.6" x2="358.8" y2="187.8"/>
+<line class="det" x1="354.3" y1="195.3" x2="358.3" y2="195.6"/>
+<line class="det" x1="353.5" y1="202.8" x2="357.5" y2="203.4"/>
+<line class="det" x1="352.3" y1="210.4" x2="356.3" y2="211.1"/>
+<line class="det" x1="350.9" y1="217.9" x2="354.8" y2="218.7"/>
+<line class="det" x1="349.0" y1="225.3" x2="352.9" y2="226.3"/>
+<line class="det" x1="346.9" y1="232.6" x2="350.7" y2="233.8"/>
+<line class="det" x1="344.4" y1="239.9" x2="348.2" y2="241.2"/>
+<line class="det" x1="341.7" y1="247.0" x2="345.4" y2="248.5"/>
+<line class="det" x1="338.6" y1="254.0" x2="342.2" y2="255.6"/>
+<line class="det" x1="335.2" y1="260.8" x2="338.8" y2="262.7"/>
+<line class="det" x1="331.6" y1="267.5" x2="335.0" y2="269.5"/>
+<line class="det" x1="327.6" y1="274.0" x2="331.0" y2="276.2"/>
+<line class="det" x1="323.4" y1="280.4" x2="326.6" y2="282.7"/>
+<line class="det" x1="318.8" y1="286.5" x2="322.0" y2="289.0"/>
+<line class="det" x1="314.1" y1="292.5" x2="317.1" y2="295.1"/>
+<line class="det" x1="309.0" y1="298.2" x2="312.0" y2="300.9"/>
+<line class="det" x1="303.7" y1="303.7" x2="306.6" y2="306.6"/>
+<line class="det" x1="298.2" y1="309.0" x2="300.9" y2="312.0"/>
+<line class="det" x1="292.5" y1="314.1" x2="295.1" y2="317.1"/>
+<line class="det" x1="286.5" y1="318.8" x2="289.0" y2="322.0"/>
+<line class="now ghost" x1="309.7" y1="132.8" x2="346.3" y2="119.5"/>
+<circle class="nowdot ghost" cx="336.0" cy="123.2" r="4"/>
+<line class="scr" x1="287.9" y1="262.8" x2="303.8" y2="275.0"/>
+<circle class="handle" cx="311.7" cy="281.1" r="10"/><circle class="handle-in" cx="311.7" cy="281.1" r="3.5"/>
+<text class="t mono amb" x="180" y="100">BISEL · +3 H 50 MIN</text>
+<text class="t clock" x="180" y="156">20:30</text>
+<text class="t title" x="180" y="199">Cena con Lucía</text>
+<text class="t mono dim" x="180" y="222">Casa Dani · hasta 22:00</text>
+<text class="t mono dim" x="180" y="242">de noche · 5 °C</text>
+<rect class="pill" x="118" y="256" width="124" height="48" rx="24"/>
+<text class="t mono" x="180" y="285">AHORA 16:40</text>
+</svg></div><figcaption>Girar el bisel adelanta el día: cada clic, 10 minutos; el centro cuenta esa hora.</figcaption></figure>
+</div>
+</section>
+<style>
+.dir-tarjetas .watch{width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden;position:relative;color:#f4f1ea;font-family:system-ui,sans-serif;box-sizing:border-box}
+.dir-tarjetas .watch *{box-sizing:border-box}
+.dir-tarjetas .serif{font-family:"Cormorant Garamond",Georgia,serif}
+.dir-tarjetas .mono{font-family:ui-monospace,Menlo,monospace;font-size:13px;letter-spacing:.02em}
+.dir-tarjetas .muted{color:#8f93a8}
+.dir-tarjetas .amber{color:#ffb21e}
+.dir-tarjetas .overlay{position:absolute;inset:0;pointer-events:none}
+.dir-tarjetas .card{position:absolute;border-radius:28px;background:linear-gradient(180deg,#0d1433 0%,#070b1d 100%);border:1px solid rgba(185,183,201,.16);padding:13px 18px}
+.dir-tarjetas .card.focus{border-color:rgba(255,178,30,.55);box-shadow:0 0 0 1px rgba(255,178,30,.12),0 0 28px rgba(255,138,61,.10)}
+.dir-tarjetas .card.far{opacity:.5;border-radius:24px}
+.dir-tarjetas .card.near{opacity:.85;border-radius:26px}
+.dir-tarjetas .line{display:flex;justify-content:space-between;align-items:baseline;white-space:nowrap}
+.dir-tarjetas .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ffb21e;margin-right:7px;vertical-align:1px}
+.dir-tarjetas .clock{font-family:"Cormorant Garamond",Georgia,serif;font-size:60px;line-height:58px;font-weight:300;letter-spacing:-.01em;margin-top:2px}
+.dir-tarjetas .event{font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-size:23px;line-height:26px;white-space:nowrap}
+.dir-tarjetas .now{left:44px;top:60px;width:272px;height:156px}
+.dir-tarjetas .wx{left:52px;top:224px;width:256px;height:62px;display:flex;align-items:center;gap:10px;padding:0 18px}
+.dir-tarjetas .wx .t{font-family:"Cormorant Garamond",Georgia,serif;font-size:24px;flex:1;white-space:nowrap}
+.dir-tarjetas .wx .t i{font-size:19px;color:#b9b7c9}
+.dir-tarjetas .body{left:84px;top:294px;width:192px;height:64px;padding:10px 0 0;text-align:center}
+.dir-tarjetas .gone{left:86px;top:28px;width:188px;height:54px;padding:22px 0 0;text-align:center;opacity:.45;border-radius:24px}
+.dir-tarjetas .gone .event{font-size:17px;line-height:20px}
+.dir-tarjetas .detail{left:34px;top:90px;width:292px;height:184px;padding:13px 20px}
+.dir-tarjetas .big{display:flex;align-items:center;gap:14px;margin-top:4px}
+.dir-tarjetas .big .deg{font-family:"Cormorant Garamond",Georgia,serif;font-size:58px;line-height:56px;font-weight:300}
+.dir-tarjetas .big .event{font-size:22px;line-height:24px}
+.dir-tarjetas .daylight{display:block;margin-top:6px}
+.dir-tarjetas .hours{margin-top:7px;color:#b9b7c9}
+.dir-tarjetas .under{left:74px;top:284px;width:212px;height:70px;padding:11px 0 0;text-align:center}
+.dir-tarjetas .head{position:absolute;left:0;right:0;top:32px;text-align:center}
+.dir-tarjetas .head .name{font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-size:27px;line-height:30px;margin-top:2px}
+.dir-tarjetas .tile{position:absolute;width:60px;height:60px;border-radius:50%;background:#0a1028;border:1px solid rgba(185,183,201,.18);color:#b9b7c9;display:flex;align-items:center;justify-content:center}
+.dir-tarjetas .tile svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.dir-tarjetas .tile.sel{background:#2a1600;border:1.5px solid #ffb21e;color:#fff1c9;transform:scale(1.12);box-shadow:0 0 22px rgba(255,138,61,.28)}
+.dir-tarjetas .tile .live{position:absolute;right:6px;top:6px;width:8px;height:8px;border-radius:50%;background:#7fd6a0;border:2px solid #000}
+.dir-tarjetas .hint{position:absolute;left:0;right:0;top:304px;text-align:center}
+</style>
+<section class="dir dir-tarjetas">
+  <h2 data-n="2">Pila de tarjetas</h2>
+  <p class="pitch">Una pila vertical de tarjetas que responde «¿cómo va mi día?» de un vistazo: arriba siempre está el ahora, y el bisel baja tarjeta a tarjeta (tiempo, cuerpo, avisos) hasta llegar a las apps.</p>
+  <div class="row">
+
+    <figure>
+      <div class="watch">
+        <div class="card focus now">
+          <div class="line mono"><span class="amber"><span class="dot"></span>AHORA</span><span class="muted">vie 11 dic</span></div>
+          <div class="clock">16:40</div>
+          <div class="event">Revisión de sprint</div>
+          <div class="mono muted" style="margin-top:3px">17:00 · en 20 min</div>
+        </div>
+        <div class="card near wx">
+          <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#ffb21e" stroke-width="1.4" stroke-linecap="round"><circle cx="13" cy="13" r="4.5"/><path d="M13 2.5v3M13 20.5v3M2.5 13h3M20.5 13h3M5.6 5.6l2.1 2.1M18.3 18.3l2.1 2.1M5.6 20.4l2.1-2.1M18.3 7.7l2.1-2.1"/></svg>
+          <span class="t">9° <i>despejado</i></span>
+          <span class="mono amber">↓ 17:48</span>
+        </div>
+        <div class="card far body"><span class="mono">78 % · 6.412 pasos</span></div>
+        <svg class="overlay" viewBox="0 0 360 360">
+          <path d="M330.1 100.2A170 170 0 0 1 330.1 259.8" fill="none" stroke="rgba(185,183,201,.22)" stroke-width="4" stroke-linecap="round"/>
+          <path d="M330.1 100.2A170 170 0 0 1 343.4 133.1" fill="none" stroke="#ffb21e" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <figcaption>Inicio: la tarjeta «ahora» con hora y próxima cita; debajo asoman tiempo y cuerpo.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="watch">
+        <div class="head">
+          <div class="mono muted">APPS · 5 / 10</div>
+          <div class="name">Tailscale</div>
+        </div>
+        <!-- fila 1 -->
+        <div class="tile" style="left:78px;top:98px" title="Agenda"><svg viewBox="0 0 26 26"><rect x="4" y="5.5" width="18" height="16" rx="2.5"/><path d="M4 10.5h18M9 3v4M17 3v4"/></svg></div>
+        <div class="tile" style="left:150px;top:98px" title="Tiempo"><svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="4.5"/><path d="M13 2.5v3M13 20.5v3M2.5 13h3M20.5 13h3M5.6 5.6l2.1 2.1M18.3 18.3l2.1 2.1M5.6 20.4l2.1-2.1M18.3 7.7l2.1-2.1"/></svg></div>
+        <div class="tile" style="left:222px;top:98px" title="Claude"><svg viewBox="0 0 26 26"><path d="M13 3v20M3 13h20M5.9 5.9l14.2 14.2M20.1 5.9L5.9 20.1M8.2 3.9l9.6 18.2M3.9 17.8l18.2-9.6"/></svg></div>
+        <!-- fila 2 -->
+        <div class="tile" style="left:42px;top:166px" title="Root"><svg viewBox="0 0 26 26"><path d="M10 4L8 22M18 4l-2 18M4.5 9.5h18M3.5 16.5h18"/></svg></div>
+        <div class="tile sel" style="left:114px;top:166px" title="Tailscale"><svg viewBox="0 0 26 26"><g fill="currentColor" stroke="none"><circle cx="6" cy="13" r="2.4"/><circle cx="13" cy="13" r="2.4"/><circle cx="20" cy="13" r="2.4"/><circle cx="13" cy="20" r="2.4"/><circle cx="6" cy="6" r="2.4" opacity=".35"/><circle cx="13" cy="6" r="2.4" opacity=".35"/><circle cx="20" cy="6" r="2.4" opacity=".35"/><circle cx="6" cy="20" r="2.4" opacity=".35"/><circle cx="20" cy="20" r="2.4" opacity=".35"/></g></svg><span class="live"></span></div>
+        <div class="tile" style="left:186px;top:166px" title="Cronómetro"><svg viewBox="0 0 26 26"><circle cx="13" cy="14.5" r="8"/><path d="M13 14.5V9.5M10.5 3h5M13 3v3.5M19.5 7l1.5-1.5"/></svg></div>
+        <div class="tile" style="left:258px;top:166px" title="Alarma"><svg viewBox="0 0 26 26"><path d="M6.5 19v-6.5a6.5 6.5 0 0 1 13 0V19M4.5 19h17M11 22.5h4M13 3.5V6"/></svg></div>
+        <!-- fila 3 -->
+        <div class="tile" style="left:78px;top:234px" title="Mapas"><svg viewBox="0 0 26 26"><path d="M13 23s-7-7-7-12.5a7 7 0 0 1 14 0C20 16 13 23 13 23z"/><circle cx="13" cy="10.5" r="2.5"/></svg></div>
+        <div class="tile" style="left:150px;top:234px" title="Play Store"><svg viewBox="0 0 26 26"><path d="M7 4.5v17l14-8.5z"/></svg></div>
+        <div class="tile" style="left:222px;top:234px" title="Ajustes"><svg viewBox="0 0 26 26"><path d="M4 8h9M18 8h4M4 18h4M13 18h9"/><circle cx="15.5" cy="8" r="2.5"/><circle cx="10.5" cy="18" r="2.5"/></svg></div>
+        <div class="hint mono muted">pulsa para abrir</div>
+        <svg class="overlay" viewBox="0 0 360 360">
+          <path d="M330.1 100.2A170 170 0 0 1 330.1 259.8" fill="none" stroke="rgba(185,183,201,.22)" stroke-width="4" stroke-linecap="round"/>
+          <path d="M343.4 226.9A170 170 0 0 1 330.1 259.8" fill="none" stroke="#ffb21e" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <figcaption>Apps: la última tarjeta. El bisel mueve el foco y el nombre se lee arriba.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="watch">
+        <div class="card gone"><div class="event">17:00 · Revisión de sprint</div></div>
+        <div class="card focus detail">
+          <div class="line mono"><span class="amber"><span class="dot"></span>TIEMPO · Madrid</span><span class="muted">2 / 5</span></div>
+          <div class="big">
+            <span class="deg">9°</span>
+            <span><span class="event">Despejado</span><br><span class="mono muted">mín 3° · 8 km/h</span></span>
+          </div>
+          <svg class="daylight" width="252" height="18" viewBox="0 0 252 18">
+            <line x1="2" y1="9" x2="250" y2="9" stroke="rgba(185,183,201,.3)" stroke-width="1"/>
+            <line x1="2" y1="9" x2="220" y2="9" stroke="#ffb21e" stroke-width="1.5"/>
+            <line x1="250" y1="4" x2="250" y2="14" stroke="#ff6b3d" stroke-width="1.5"/>
+            <circle cx="220" cy="9" r="5" fill="#ffb21e"/>
+            <circle cx="220" cy="9" r="8" fill="none" stroke="rgba(255,178,30,.35)"/>
+          </svg>
+          <div class="line mono"><span class="amber">ocaso 17:48</span><span class="muted">queda 1 h 08</span></div>
+          <div class="line mono hours"><span>17h 8°</span><span>18h 6°</span><span>19h 5°</span><span>20h 4°</span></div>
+        </div>
+        <div class="card far under"><span class="mono">78 % · 6.412 pasos</span></div>
+        <svg class="overlay" viewBox="0 0 360 360">
+          <defs><marker id="tj-arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffb21e"/></marker></defs>
+          <circle cx="180" cy="180" r="176" fill="none" stroke="rgba(185,183,201,.4)" stroke-width="5" stroke-dasharray="1.5 9.96"/>
+          <path d="M210.4 7.7A175 175 0 0 1 292.5 45.9" fill="none" stroke="#ffb21e" stroke-width="3" stroke-linecap="round" marker-end="url(#tj-arrow)"/>
+          <path d="M330.1 100.2A170 170 0 0 1 330.1 259.8" fill="none" stroke="rgba(185,183,201,.22)" stroke-width="4" stroke-linecap="round"/>
+          <path d="M342.6 130.3A170 170 0 0 1 349.4 165.2" fill="none" stroke="#ffb21e" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <figcaption>Un clic de bisel: «ahora» se pliega arriba y Tiempo se abre con la luz que queda.</figcaption>
+    </figure>
+
+  </div>
+</section>
+<style>
+.dir-constelacion .watch{width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden;position:relative}
+.dir-constelacion .watch svg{display:block;width:360px;height:360px}
+.dir-constelacion .serif{font-family:"Cormorant Garamond",Georgia,serif}
+.dir-constelacion .mono{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.dir-constelacion .sans{font-family:system-ui,sans-serif;font-size:13px}
+.dir-constelacion .chalk{fill:#f4f1ea}
+.dir-constelacion .soft{fill:#b9b7c9}
+.dir-constelacion .dim{fill:#8f93a8}
+.dir-constelacion .amber{fill:#ffb21e}
+.dir-constelacion .time{font-size:86px;font-weight:500;letter-spacing:-1px}
+.dir-constelacion .lead{font-size:21px;font-style:italic;font-weight:500}
+.dir-constelacion .event{font-size:24px;font-style:italic;font-weight:500}
+.dir-constelacion .name{font-size:30px;font-style:italic;font-weight:500}
+.dir-constelacion .kicker{letter-spacing:.14em}
+.dir-constelacion .line{fill:none;stroke:#b9b7c9;stroke-width:.8;opacity:.38}
+.dir-constelacion .line-on{fill:none;stroke:#ffb21e;stroke-width:1;opacity:.75}
+.dir-constelacion .grid{fill:none;stroke:#23273a;stroke-width:1}
+.dir-constelacion .rim{fill:none;stroke:#3a3f58;stroke-width:1}
+.dir-constelacion .ticks{fill:none;stroke:#8f93a8;stroke-width:7;stroke-dasharray:1.5 43.53}
+.dir-constelacion .day{fill:none;stroke:#ffb21e;stroke-width:3;stroke-linecap:round}
+.dir-constelacion .meridian{stroke:#ffb21e;stroke-width:1;stroke-dasharray:2 5;opacity:.55}
+.dir-constelacion .reticle{fill:none;stroke:#ffb21e;stroke-width:1.5}
+.dir-constelacion .star{fill:#f4f1ea}
+.dir-constelacion .halo{fill:#f4f1ea;opacity:.13}
+.dir-constelacion .bg{fill:#b9b7c9;opacity:.4}
+.dir-constelacion .horizon{fill:none;stroke:#3a3f58;stroke-width:1}
+</style>
+
+<section class="dir dir-constelacion">
+  <h2 data-n="3">Constelación</h2>
+  <p class="pitch">El mismo cielo de la Carta celeste: de un vistazo, la luz que queda y tu próxima cita; al girar el bisel el cielo rota y cada app es una estrella —más brillante y más cerca del polo cuanto más la usas— que al cruzar el meridiano te dice su nombre y un dato vivo.</p>
+  <div class="row">
+
+    <!-- 1 · Inicio -->
+    <figure>
+      <div class="watch">
+        <svg viewBox="0 0 360 360" role="img" aria-label="Inicio: 16:40, queda 1 h 08 de luz, próxima cita 17:30">
+          <!-- fondo de estrellas -->
+          <g class="bg">
+            <circle cx="62" cy="128" r="1"/><circle cx="84" cy="236" r="1.2"/><circle cx="296" cy="92" r="1"/>
+            <circle cx="282" cy="214" r="1"/><circle cx="140" cy="300" r=".9"/><circle cx="236" cy="312" r="1.1"/>
+            <circle cx="50" cy="190" r=".9"/><circle cx="150" cy="44" r=".9"/><circle cx="306" cy="198" r=".8"/>
+          </g>
+          <!-- anillo de 24 h: mediodía arriba -->
+          <circle class="rim" cx="180" cy="180" r="170"/>
+          <path class="day" d="M44.2 77.7 A170 170 0 0 1 349.8 171.1"/>
+          <circle cx="339.8" cy="121.9" r="11" fill="#ffb21e" opacity=".18"/>
+          <circle cx="339.8" cy="121.9" r="5.5" fill="#ffb21e"/>
+          <text class="mono dim" x="180" y="34" text-anchor="middle">12</text>
+          <text class="mono dim" x="180" y="338" text-anchor="middle">00</text>
+          <!-- citas de hoy como estrellas en su hora -->
+          <path class="line" d="M105 50.1 L218.8 35.1 L328.7 160.4 L309.9 255"/>
+          <circle class="star" cx="105" cy="50.1" r="2" opacity=".45"/>
+          <circle class="star" cx="218.8" cy="35.1" r="2" opacity=".45"/>
+          <circle cx="328.7" cy="160.4" r="9" fill="#ffb21e" opacity=".2"/>
+          <circle cx="328.7" cy="160.4" r="4" fill="#ffb21e"/>
+          <circle class="star" cx="309.9" cy="255" r="2.6"/>
+          <!-- el día -->
+          <text class="mono soft kicker" x="180" y="80" text-anchor="middle">VIE 11 DIC</text>
+          <text class="serif chalk time" x="180" y="154" text-anchor="middle">16:40</text>
+          <text class="serif amber lead" x="180" y="184" text-anchor="middle">queda 1 h 08 de luz</text>
+          <line x1="160" y1="203" x2="200" y2="203" stroke="#3a3f58" stroke-width="1"/>
+          <text class="serif chalk event" x="180" y="232" text-anchor="middle">Revisión de sprint</text>
+          <text class="mono soft" x="180" y="253" text-anchor="middle">17:30 · en 50 min</text>
+          <text class="mono dim" x="180" y="292" text-anchor="middle">9° · 62 % · 4.812 pasos</text>
+        </svg>
+      </div>
+      <figcaption>Inicio: la franja ámbar es la luz del día, el sol va por las 16:40 y las citas de hoy son estrellas en su hora.</figcaption>
+    </figure>
+
+    <!-- 2 · Cielo de apps -->
+    <figure>
+      <div class="watch">
+        <svg viewBox="0 0 360 360" role="img" aria-label="Cielo de apps con Agenda seleccionada">
+          <defs><clipPath id="cst-clip2"><path d="M0 0H360V246Q180 232 0 246Z"/></clipPath></defs>
+          <circle class="ticks" cx="180" cy="180" r="174" opacity=".5"/>
+          <g clip-path="url(#cst-clip2)">
+            <circle class="grid" cx="180" cy="140" r="50"/>
+            <circle class="grid" cx="180" cy="140" r="92"/>
+            <circle class="grid" cx="180" cy="140" r="130"/>
+            <g class="bg">
+              <circle cx="60" cy="120" r="1"/><circle cx="150" cy="118" r=".9"/><circle cx="210" cy="160" r="1"/>
+              <circle cx="300" cy="140" r="1"/><circle cx="170" cy="220" r=".9"/><circle cx="212" cy="52" r=".9"/>
+              <circle cx="44" cy="180" r=".8"/><circle cx="318" cy="210" r=".8"/><circle cx="276" cy="118" r=".8"/>
+            </g>
+            <!-- constelaciones -->
+            <path class="line-on" d="M180 90 L133 70.4 L84.6 89.3"/>
+            <path class="line" d="M231.2 112.8 L257.3 70.4"/>
+            <path class="line" d="M125.9 177.9 L88.4 148 L87 212.6 Z"/>
+            <path class="line" d="M234 204.3 L286 196.3"/>
+            <!-- meridiano y polo -->
+            <line class="meridian" x1="180" y1="140" x2="180" y2="14"/>
+            <path d="M176 140H184M180 136V144" stroke="#8f93a8" stroke-width="1"/>
+            <!-- Día -->
+            <circle class="halo" cx="180" cy="90" r="11"/><circle class="star" cx="180" cy="90" r="4.6"/>
+            <circle class="reticle" cx="180" cy="90" r="17"/>
+            <circle class="halo" cx="133" cy="70.4" r="7"/><circle class="star" cx="133" cy="70.4" r="3"/>
+            <circle class="star" cx="84.6" cy="89.3" r="2.4"/>
+            <text class="sans chalk" x="133" y="56" text-anchor="middle">Alarma</text>
+            <text class="sans chalk" x="85" y="110" text-anchor="middle">Cronómetro</text>
+            <!-- Fuera -->
+            <circle class="halo" cx="231.2" cy="112.8" r="9"/><circle class="star" cx="231.2" cy="112.8" r="4"/>
+            <circle class="star" cx="257.3" cy="70.4" r="2.4"/>
+            <text class="sans dim" x="242" y="118">Tiempo</text>
+            <text class="sans dim" x="257" y="57" text-anchor="middle">Mapas</text>
+            <!-- Taller -->
+            <circle class="halo" cx="125.9" cy="177.9" r="8.5"/><circle class="star" cx="125.9" cy="177.9" r="3.6"/>
+            <circle class="halo" cx="88.4" cy="148" r="7"/><circle class="star" cx="88.4" cy="148" r="3"/>
+            <circle class="star" cx="87" cy="212.6" r="2"/>
+            <text class="sans dim" x="126" y="198" text-anchor="middle">Claude</text>
+            <text class="sans dim" x="88" y="135" text-anchor="middle">Tailscale</text>
+            <text class="sans dim" x="96" y="217">Root</text>
+            <!-- Sistema -->
+            <circle class="star" cx="234" cy="204.3" r="2.6"/>
+            <circle class="star" cx="286" cy="196.3" r="1.8" opacity=".8"/>
+            <text class="sans dim" x="234" y="224" text-anchor="middle">Ajustes</text>
+            <text class="sans dim" x="286" y="183" text-anchor="middle">Play Store</text>
+          </g>
+          <path class="horizon" d="M0 246Q180 232 360 246"/>
+          <path d="M174 6L186 6L180 16Z" fill="#ffb21e"/>
+          <!-- estrella seleccionada -->
+          <text class="mono dim kicker" x="180" y="264" text-anchor="middle">DÍA · 16:40</text>
+          <text class="serif chalk name" x="180" y="291" text-anchor="middle">Agenda</text>
+          <text class="mono amber" x="180" y="312" text-anchor="middle">17:30 Revisión · en 50 min</text>
+        </svg>
+      </div>
+      <figcaption>Cielo de apps: cuatro constelaciones (Día, Fuera, Taller, Sistema); la que cruza el meridiano se nombra bajo el horizonte. Toca para abrir.</figcaption>
+    </figure>
+
+    <!-- 3 · Girando el bisel -->
+    <figure>
+      <div class="watch">
+        <svg viewBox="0 0 360 360" role="img" aria-label="El bisel gira el cielo hasta Tailscale">
+          <defs>
+            <clipPath id="cst-clip3"><path d="M0 0H360V246Q180 232 0 246Z"/></clipPath>
+            <g id="cst-sky3">
+              <circle cx="180" cy="48" r="3.4"/><circle cx="147" cy="82.8" r="3.6"/><circle cx="115.7" cy="41" r="2"/>
+              <circle cx="229.8" cy="144.4" r="4.6"/><circle cx="253.5" cy="99.3" r="3"/><circle cx="238.8" cy="49.4" r="2.4"/>
+              <circle cx="202.7" cy="193.4" r="4"/><circle cx="242.6" cy="223.1" r="2.4"/>
+              <circle cx="111.2" cy="188.2" r="2.6"/><circle cx="114.6" cy="240.6" r="1.8"/>
+            </g>
+          </defs>
+          <!-- bisel: muescas a medio paso y sentido del giro -->
+          <circle class="ticks" cx="180" cy="180" r="174" opacity=".5" transform="rotate(7 180 180)"/>
+          <path d="M238.8 18.4A172 172 0 0 1 320.9 81.3" fill="none" stroke="#ffb21e" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M325.5 88L325.6 78L316.6 84.3Z" fill="#ffb21e"/>
+          <g clip-path="url(#cst-clip3)">
+            <circle class="grid" cx="180" cy="140" r="50"/>
+            <circle class="grid" cx="180" cy="140" r="92"/>
+            <circle class="grid" cx="180" cy="140" r="130"/>
+            <!-- estelas del giro -->
+            <use href="#cst-sky3" class="star" opacity=".12" transform="rotate(-18 180 140)"/>
+            <use href="#cst-sky3" class="star" opacity=".2" transform="rotate(-12 180 140)"/>
+            <use href="#cst-sky3" class="star" opacity=".34" transform="rotate(-6 180 140)"/>
+            <!-- constelaciones -->
+            <path class="line-on" d="M147 82.8 L180 48 L115.7 41 Z"/>
+            <path class="line" d="M229.8 144.4 L253.5 99.3 L238.8 49.4"/>
+            <path class="line" d="M202.7 193.4 L242.6 223.1"/>
+            <path class="line" d="M111.2 188.2 L114.6 240.6"/>
+            <line class="meridian" x1="180" y1="140" x2="180" y2="14"/>
+            <path d="M176 140H184M180 136V144" stroke="#8f93a8" stroke-width="1"/>
+            <use href="#cst-sky3" class="star"/>
+            <circle class="halo" cx="180" cy="48" r="10"/>
+            <circle class="reticle" cx="180" cy="48" r="17"/>
+            <circle class="halo" cx="229.8" cy="144.4" r="11"/>
+            <text class="sans chalk" x="138" y="100" text-anchor="end">Claude</text>
+            <text class="sans chalk" x="116" y="62" text-anchor="middle">Root</text>
+            <text class="sans dim" x="242" y="149">Agenda</text>
+            <text class="sans dim" x="263" y="104">Alarma</text>
+            <text class="sans dim" x="239" y="70" text-anchor="middle">Cronómetro</text>
+            <text class="sans dim" x="203" y="214" text-anchor="middle">Tiempo</text>
+            <text class="sans dim" x="111" y="208" text-anchor="middle">Ajustes</text>
+          </g>
+          <path class="horizon" d="M0 246Q180 232 360 246"/>
+          <path d="M174 6L186 6L180 16Z" fill="#ffb21e"/>
+          <text class="mono dim kicker" x="180" y="264" text-anchor="middle">TALLER · 16:40</text>
+          <text class="serif chalk name" x="180" y="291" text-anchor="middle">Tailscale</text>
+          <text class="mono amber" x="180" y="312" text-anchor="middle">conectado · 3 nodos · 12 ms</text>
+        </svg>
+      </div>
+      <figcaption>Girando el bisel: el cielo rota un paso por estrella; Tailscale llega al meridiano y enseña su estado sin abrir la app.</figcaption>
+    </figure>
+
+  </div>
+</section>
+<style>
+.dir-dial .watch{width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden;position:relative;box-shadow:0 0 0 1px #1a1d2a}
+.dir-dial .watch svg{position:absolute;inset:0;width:360px;height:360px;display:block}
+.dir-dial .tk{fill:none;stroke:#3a3e52;stroke-width:6}
+.dir-dial .tk-maj{stroke:#8f93a8;stroke-width:10}
+.dir-dial .ic{fill:none;stroke:currentColor;color:#62667c;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.dir-dial .ic.on{color:#b9b7c9}
+.dir-dial .ic.sel{color:#ffb21e;stroke-width:1.8}
+.dir-dial .ic.big{color:#f4f1ea;stroke-width:.75}
+.dir-dial .ic.out{color:#62667c;stroke-width:.75}
+.dir-dial .gate path{fill:none;stroke:#ffb21e;stroke-width:1.2;stroke-linecap:round;opacity:.75}
+.dir-dial .gate .idx{fill:#ffb21e;stroke:none;opacity:1}
+.dir-dial text{text-anchor:middle;font-family:ui-monospace,Menlo,monospace;font-size:13px;fill:#b9b7c9}
+.dir-dial .t-dim{fill:#8f93a8;letter-spacing:.12em}
+.dir-dial .t-time{font-family:"Cormorant Garamond",Georgia,serif;font-size:80px;font-weight:500;fill:#f4f1ea;letter-spacing:-.01em}
+.dir-dial .t-name{font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-size:52px;font-weight:500;fill:#f4f1ea}
+.dir-dial .t-it{font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-size:20px;fill:#ffb21e}
+.dir-dial .t-info{font-size:14px;fill:#f4f1ea}
+.dir-dial .t-amb{fill:#ffb21e}
+.dir-dial .rule{stroke:#2a2e40;stroke-width:1}
+.dir-dial .day{fill:none;stroke:#1c2030;stroke-width:2}
+.dir-dial .light{fill:none;stroke:#ffb21e;stroke-width:2.5;stroke-linecap:round}
+.dir-dial .btn{fill:#0d0f18;stroke:#3a3e52;stroke-width:1}
+.dir-dial .pip{fill:#3a3e52}
+.dir-dial .pip.on{fill:#ffb21e}
+.dir-dial .turn{fill:none;stroke:#ffb21e;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<section class="dir dir-dial">
+<h2 data-n="4">Dial</h2>
+<p class="pitch">Un dial de combinación: el bisel gira el aro de apps clic a clic bajo un índice fijo a las 12, y el centro enseña en grande la app elegida con su dato del momento; en reposo el índice descansa en «Hoy», que es tu día de un vistazo.</p>
+<div class="row">
+<figure><div class="watch"><svg viewBox="0 0 360 360" role="img" aria-label="Inicio: la hora y el estado del día">
+<defs>
+<g id="dial-i-hoy"><path d="M-9 4H9M-5 4a5 5 0 0 1 10 0M0-8v3M-8.5-3.5l2.2 2.2M8.5-3.5 6.3-1.3M-4 8H4"/></g>
+<g id="dial-i-tiempo"><path d="M-5.5 2.5a4 4 0 0 1 .6-7.9 5.4 5.4 0 0 1 10.3 1.2 3.4 3.4 0 0 1-.4 6.7zM-4 6l-1 3M0 6l-1 3M4 6 3 9"/></g>
+<g id="dial-i-agenda"><rect x="-7.5" y="-6.5" width="15" height="14" rx="2"/><path d="M-7.5-2h15M-3.5-9v4M3.5-9v4"/><circle cx="3" cy="3" r="1.3" fill="currentColor" stroke="none"/></g>
+<g id="dial-i-claude"><path d="M0-9V9M-9 0H9M-6.4-6.4 6.4 6.4M6.4-6.4-6.4 6.4M-3.4-8.3 3.4 8.3M8.3-3.4-8.3 3.4"/></g>
+<g id="dial-i-mapas"><path d="M0 9.5C-4 4.5-6.5 1.5-6.5-2.5a6.5 6.5 0 0 1 13 0C6.5 1.5 4 4.5 0 9.5z"/><circle cy="-2.5" r="2.2"/></g>
+<g id="dial-i-crono"><circle cy="1.5" r="7.5"/><path d="M-2.5-9.5h5M0-9.5V-6M0 1.5l3.2-3.6"/></g>
+<g id="dial-i-alarma"><path d="M-6.5 5.5c1.5-1.5 1.5-3 1.5-5.5a5 5 0 0 1 10 0c0 2.5 0 4 1.5 5.5zM-1.8 8.5a2 2 0 0 0 3.6 0M0-8v-1.5"/></g>
+<g id="dial-i-tailscale"><g fill="currentColor" stroke="none"><circle cx="-6" cy="0" r="1.9"/><circle cx="0" cy="0" r="1.9"/><circle cx="6" cy="0" r="1.9"/><circle cx="0" cy="6" r="1.9"/></g><circle cx="-6" cy="-6" r="1.5"/><circle cx="0" cy="-6" r="1.5"/><circle cx="6" cy="-6" r="1.5"/><circle cx="-6" cy="6" r="1.5"/><circle cx="6" cy="6" r="1.5"/></g>
+<g id="dial-i-root"><path d="M-3-8-5 8M5-8 3 8M-8-3H8M-8.5 3H7.5"/></g>
+<g id="dial-i-ajustes"><circle r="3"/><circle r="7.6" stroke-dasharray="3.2 2.77" stroke-width="2.6"/></g>
+<g id="dial-i-play"><path d="M-5.5-8.5 8 0-5.5 8.5z"/></g>
+<g id="dial-i-todas"><g fill="currentColor" stroke="none"><circle cx="-6" r="1.7"/><circle r="1.7"/><circle cx="6" r="1.7"/></g></g>
+</defs>
+<circle class="tk" cx="180" cy="180" r="173" pathLength="120" stroke-dasharray="0.14 0.86" transform="rotate(-90 180 180)"/>
+<circle class="tk tk-maj" cx="180" cy="180" r="171" pathLength="12" stroke-dasharray="0.022 0.978" transform="rotate(-75 180 180)"/>
+<use href="#dial-i-hoy" class="ic sel" transform="rotate(0 180 180) translate(180 36) rotate(0)"/>
+<use href="#dial-i-tiempo" class="ic" transform="rotate(30 180 180) translate(180 36) rotate(-30)"/>
+<use href="#dial-i-agenda" class="ic" transform="rotate(60 180 180) translate(180 36) rotate(-60)"/>
+<use href="#dial-i-claude" class="ic" transform="rotate(90 180 180) translate(180 36) rotate(-90)"/>
+<use href="#dial-i-mapas" class="ic" transform="rotate(120 180 180) translate(180 36) rotate(-120)"/>
+<use href="#dial-i-crono" class="ic" transform="rotate(150 180 180) translate(180 36) rotate(-150)"/>
+<use href="#dial-i-alarma" class="ic" transform="rotate(180 180 180) translate(180 36) rotate(-180)"/>
+<use href="#dial-i-tailscale" class="ic" transform="rotate(210 180 180) translate(180 36) rotate(-210)"/>
+<use href="#dial-i-root" class="ic" transform="rotate(240 180 180) translate(180 36) rotate(-240)"/>
+<use href="#dial-i-ajustes" class="ic" transform="rotate(270 180 180) translate(180 36) rotate(-270)"/>
+<use href="#dial-i-play" class="ic" transform="rotate(300 180 180) translate(180 36) rotate(-300)"/>
+<use href="#dial-i-todas" class="ic" transform="rotate(330 180 180) translate(180 36) rotate(-330)"/>
+<g class="gate"><path d="M142.6 57.6 132.6 25.1M217.4 57.6 227.4 25.1M142.6 57.6A128 128 0 0 1 217.4 57.6"/><path class="idx" d="M180 20 173.5 5h13z"/></g>
+<circle class="day" cx="180" cy="180" r="124"/>
+<path class="light" d="M259.7 275A124 124 0 0 1 193 303.3"/>
+<circle cx="259.7" cy="275" r="4" fill="#ffb21e"/>
+<text class="t-dim" x="180" y="108">VIE 11 DIC</text>
+<text class="t-time" x="180" y="178">16:40</text>
+<text class="t-it" x="180" y="206">queda 1 h 08 de luz</text>
+<line class="rule" x1="140" y1="222" x2="220" y2="222"/>
+<text x="180" y="245"><tspan class="t-amb">17:30</tspan> · Revisión PR</text>
+<text x="180" y="265">12° · lluvia a las 18</text>
+<text class="t-dim" x="176" y="288">62 %</text>
+</svg></div><figcaption>Inicio · el índice en «Hoy»: hora, luz que queda, próxima cita, tiempo y batería</figcaption></figure>
+<figure><div class="watch"><svg viewBox="0 0 360 360" role="img" aria-label="Apps: Tiempo seleccionada en el dial">
+<circle class="tk" cx="180" cy="180" r="173" pathLength="120" stroke-dasharray="0.14 0.86" transform="rotate(-120 180 180)"/>
+<circle class="tk tk-maj" cx="180" cy="180" r="171" pathLength="12" stroke-dasharray="0.022 0.978" transform="rotate(-105 180 180)"/>
+<use href="#dial-i-hoy" class="ic on" transform="rotate(-30 180 180) translate(180 36) rotate(30)"/>
+<use href="#dial-i-tiempo" class="ic sel" transform="rotate(0 180 180) translate(180 36) rotate(0)"/>
+<use href="#dial-i-agenda" class="ic on" transform="rotate(30 180 180) translate(180 36) rotate(-30)"/>
+<use href="#dial-i-claude" class="ic on" transform="rotate(60 180 180) translate(180 36) rotate(-60)"/>
+<use href="#dial-i-mapas" class="ic on" transform="rotate(90 180 180) translate(180 36) rotate(-90)"/>
+<use href="#dial-i-crono" class="ic on" transform="rotate(120 180 180) translate(180 36) rotate(-120)"/>
+<use href="#dial-i-alarma" class="ic on" transform="rotate(150 180 180) translate(180 36) rotate(-150)"/>
+<use href="#dial-i-tailscale" class="ic on" transform="rotate(180 180 180) translate(180 36) rotate(-180)"/>
+<use href="#dial-i-root" class="ic on" transform="rotate(210 180 180) translate(180 36) rotate(-210)"/>
+<use href="#dial-i-ajustes" class="ic on" transform="rotate(240 180 180) translate(180 36) rotate(-240)"/>
+<use href="#dial-i-play" class="ic on" transform="rotate(270 180 180) translate(180 36) rotate(-270)"/>
+<use href="#dial-i-todas" class="ic on" transform="rotate(300 180 180) translate(180 36) rotate(-300)"/>
+<g class="gate"><path d="M142.6 57.6 132.6 25.1M217.4 57.6 227.4 25.1M142.6 57.6A128 128 0 0 1 217.4 57.6"/><path class="idx" d="M180 20 173.5 5h13z"/></g>
+<use href="#dial-i-tiempo" class="ic big" transform="translate(180 112) scale(2.3)"/>
+<text class="t-name" x="180" y="184">Tiempo</text>
+<line class="rule" x1="140" y1="198" x2="220" y2="198"/>
+<text class="t-info" x="180" y="220">12° · lluvia a las 18</text>
+<text class="t-dim" x="180" y="240">máx 14° · mín 6°</text>
+<rect class="btn" x="136" y="254" width="88" height="48" rx="24"/>
+<text class="t-info t-amb" x="180" y="283">Abrir</text>
+</svg></div><figcaption>Apps · un clic de bisel y Tiempo cae bajo el índice con su dato en vivo</figcaption></figure>
+<figure><div class="watch"><svg viewBox="0 0 360 360" role="img" aria-label="Giro del bisel: de Tiempo a Agenda">
+<circle class="tk" cx="180" cy="180" r="173" pathLength="120" stroke-dasharray="0.14 0.86" transform="rotate(-142 180 180)"/>
+<circle class="tk tk-maj" cx="180" cy="180" r="171" pathLength="12" stroke-dasharray="0.022 0.978" transform="rotate(-127 180 180)"/>
+<use href="#dial-i-hoy" class="ic on" opacity="0.28" transform="rotate(-46 180 180) translate(180 36) rotate(46)"/>
+<use href="#dial-i-hoy" class="ic on" opacity="0.12" transform="rotate(-40 180 180) translate(180 36) rotate(40)"/>
+<use href="#dial-i-hoy" class="ic on" transform="rotate(-52 180 180) translate(180 36) rotate(52)"/>
+<use href="#dial-i-tiempo" class="ic on" opacity="0.28" transform="rotate(-16 180 180) translate(180 36) rotate(16)"/>
+<use href="#dial-i-tiempo" class="ic on" opacity="0.12" transform="rotate(-10 180 180) translate(180 36) rotate(10)"/>
+<use href="#dial-i-tiempo" class="ic on" transform="rotate(-22 180 180) translate(180 36) rotate(22)"/>
+<use href="#dial-i-agenda" class="ic on" opacity="0.28" transform="rotate(14 180 180) translate(180 36) rotate(-14)"/>
+<use href="#dial-i-agenda" class="ic on" opacity="0.12" transform="rotate(20 180 180) translate(180 36) rotate(-20)"/>
+<use href="#dial-i-agenda" class="ic sel" transform="rotate(8 180 180) translate(180 36) rotate(-8)"/>
+<use href="#dial-i-claude" class="ic on" opacity="0.28" transform="rotate(44 180 180) translate(180 36) rotate(-44)"/>
+<use href="#dial-i-claude" class="ic on" opacity="0.12" transform="rotate(50 180 180) translate(180 36) rotate(-50)"/>
+<use href="#dial-i-claude" class="ic on" transform="rotate(38 180 180) translate(180 36) rotate(-38)"/>
+<use href="#dial-i-mapas" class="ic on" opacity="0.28" transform="rotate(74 180 180) translate(180 36) rotate(-74)"/>
+<use href="#dial-i-mapas" class="ic on" opacity="0.12" transform="rotate(80 180 180) translate(180 36) rotate(-80)"/>
+<use href="#dial-i-mapas" class="ic on" transform="rotate(68 180 180) translate(180 36) rotate(-68)"/>
+<use href="#dial-i-crono" class="ic on" opacity="0.28" transform="rotate(104 180 180) translate(180 36) rotate(-104)"/>
+<use href="#dial-i-crono" class="ic on" opacity="0.12" transform="rotate(110 180 180) translate(180 36) rotate(-110)"/>
+<use href="#dial-i-crono" class="ic on" transform="rotate(98 180 180) translate(180 36) rotate(-98)"/>
+<use href="#dial-i-alarma" class="ic on" opacity="0.28" transform="rotate(134 180 180) translate(180 36) rotate(-134)"/>
+<use href="#dial-i-alarma" class="ic on" opacity="0.12" transform="rotate(140 180 180) translate(180 36) rotate(-140)"/>
+<use href="#dial-i-alarma" class="ic on" transform="rotate(128 180 180) translate(180 36) rotate(-128)"/>
+<use href="#dial-i-tailscale" class="ic on" opacity="0.28" transform="rotate(164 180 180) translate(180 36) rotate(-164)"/>
+<use href="#dial-i-tailscale" class="ic on" opacity="0.12" transform="rotate(170 180 180) translate(180 36) rotate(-170)"/>
+<use href="#dial-i-tailscale" class="ic on" transform="rotate(158 180 180) translate(180 36) rotate(-158)"/>
+<use href="#dial-i-root" class="ic on" opacity="0.28" transform="rotate(194 180 180) translate(180 36) rotate(-194)"/>
+<use href="#dial-i-root" class="ic on" opacity="0.12" transform="rotate(200 180 180) translate(180 36) rotate(-200)"/>
+<use href="#dial-i-root" class="ic on" transform="rotate(188 180 180) translate(180 36) rotate(-188)"/>
+<use href="#dial-i-ajustes" class="ic on" opacity="0.28" transform="rotate(224 180 180) translate(180 36) rotate(-224)"/>
+<use href="#dial-i-ajustes" class="ic on" opacity="0.12" transform="rotate(230 180 180) translate(180 36) rotate(-230)"/>
+<use href="#dial-i-ajustes" class="ic on" transform="rotate(218 180 180) translate(180 36) rotate(-218)"/>
+<use href="#dial-i-play" class="ic on" opacity="0.28" transform="rotate(254 180 180) translate(180 36) rotate(-254)"/>
+<use href="#dial-i-play" class="ic on" opacity="0.12" transform="rotate(260 180 180) translate(180 36) rotate(-260)"/>
+<use href="#dial-i-play" class="ic on" transform="rotate(248 180 180) translate(180 36) rotate(-248)"/>
+<use href="#dial-i-todas" class="ic on" opacity="0.28" transform="rotate(284 180 180) translate(180 36) rotate(-284)"/>
+<use href="#dial-i-todas" class="ic on" opacity="0.12" transform="rotate(290 180 180) translate(180 36) rotate(-290)"/>
+<use href="#dial-i-todas" class="ic on" transform="rotate(278 180 180) translate(180 36) rotate(-278)"/>
+<g class="gate"><path d="M142.6 57.6 132.6 25.1M217.4 57.6 227.4 25.1M142.6 57.6A128 128 0 0 1 217.4 57.6"/><path class="idx" d="M180 20 173.5 5h13z"/></g>
+<path class="turn" d="M248.4 86A116 116 0 0 1 280.5 122M280.5 122l-9.5-3.5M280.5 122l1-10"/>
+<use href="#dial-i-tiempo" class="ic out" opacity=".45" transform="translate(118 122) scale(1.6)"/>
+<use href="#dial-i-agenda" class="ic big" transform="translate(180 112) scale(2.3)"/>
+<text class="t-name" x="180" y="184">Agenda</text>
+<line class="rule" x1="140" y1="198" x2="220" y2="198"/>
+<text class="t-info" x="180" y="220"><tspan class="t-amb">17:30</tspan> · Revisión PR</text>
+<text class="t-dim" x="180" y="240">en 50 min · Meet</text>
+<circle class="pip" cx="125" cy="270" r="2"/><circle class="pip" cx="135" cy="270" r="2"/><circle class="pip on" cx="145" cy="270" r="3.5"/><circle class="pip" cx="155" cy="270" r="2"/><circle class="pip" cx="165" cy="270" r="2"/><circle class="pip" cx="175" cy="270" r="2"/><circle class="pip" cx="185" cy="270" r="2"/><circle class="pip" cx="195" cy="270" r="2"/><circle class="pip" cx="205" cy="270" r="2"/><circle class="pip" cx="215" cy="270" r="2"/><circle class="pip" cx="225" cy="270" r="2"/><circle class="pip" cx="235" cy="270" r="2"/>
+<text class="t-dim" x="180" y="296">3/12</text>
+</svg></div><figcaption>Giro · el aro se desliza hacia Agenda; el centro ya adelanta la cita de las 17:30</figcaption></figure>
+</div>
+</section>
+<style>
+.dir-terminal .watch{width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden;position:relative;color:#f4f1ea;font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1;box-sizing:border-box}
+.dir-terminal .watch *{box-sizing:border-box}
+.dir-terminal .rim{position:absolute;inset:0;width:360px;height:360px;pointer-events:none}
+.dir-terminal .rim text{font-family:ui-monospace,Menlo,monospace;font-size:13px;fill:#4a4d5c;text-anchor:middle;dominant-baseline:central}
+.dir-terminal .rim text.on{fill:#ffb21e;font-weight:700}
+.dir-terminal .col{position:absolute;left:55px;width:250px}
+.dir-terminal .col.narrow{left:65px;width:230px}
+.dir-terminal .dim{color:#8f93a8}
+.dir-terminal .faint{color:#5d6072}
+.dir-terminal .amber{color:#ffb21e}
+.dir-terminal .ok{color:#8fd3a8}
+.dir-terminal .cursor{display:inline-block;width:9px;height:17px;background:#ffb21e;vertical-align:-3px;margin-left:2px}
+
+/* 1 · home */
+.dir-terminal .date{top:30px;text-align:center;color:#8f93a8;letter-spacing:.06em}
+.dir-terminal .time{top:44px;text-align:center;font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-weight:500;font-size:46px;line-height:44px;color:#f4f1ea;letter-spacing:.01em}
+.dir-terminal .next{top:96px;height:48px;padding:6px 0 0 12px;border-left:2px solid #ffb21e}
+.dir-terminal .next b{display:block;font-size:16px;font-weight:600;color:#f4f1ea;white-space:nowrap}
+.dir-terminal .next b i{font-style:normal;color:#ffb21e}
+.dir-terminal .next span{display:block;margin-top:7px;color:#8f93a8}
+.dir-terminal .stat{top:152px;border-top:1px solid #1d1f2a;padding-top:6px}
+.dir-terminal .stat div{display:grid;grid-template-columns:62px 1fr;height:23px;align-items:center;white-space:nowrap}
+.dir-terminal .stat div>span:first-child{color:#5d6072}
+.dir-terminal .prompt-home{top:276px;text-align:center;color:#5d6072}
+
+/* 2 · apps */
+.dir-terminal .prompt{top:38px;height:24px;display:flex;align-items:center;justify-content:space-between;font-size:15px;padding:0 10px}
+.dir-terminal .list{top:66px}
+.dir-terminal .cmd{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 22px;font-size:15px;position:relative;white-space:nowrap}
+.dir-terminal .cmd em{font-style:normal;font-size:13px;color:#8f93a8}
+.dir-terminal .cmd.f1{opacity:.42}
+.dir-terminal .cmd.f2{opacity:.72}
+.dir-terminal .cmd.sel{background:#15110a;border-radius:6px;color:#fff4d6;font-weight:600}
+.dir-terminal .cmd.sel::before{content:"›";position:absolute;left:7px;top:14px;color:#ffb21e;font-size:17px}
+.dir-terminal .cmd.sel em{color:#ffb21e;font-weight:400}
+
+/* 3 · filter + detail */
+.dir-terminal .card{top:68px;height:150px;background:#15110a;border-radius:8px;padding:0 10px}
+.dir-terminal .card .cmd{padding:0 0 0 12px;height:40px;background:none}
+.dir-terminal .card .cmd.sel::before{left:-3px;top:10px}
+.dir-terminal .card p{margin:0 0 0 12px;height:20px;color:#b9b7c9;white-space:nowrap}
+.dir-terminal .card p.dim{color:#8f93a8}
+.dir-terminal .acts{display:flex;gap:8px;margin-top:8px}
+.dir-terminal .acts span{flex:1;height:48px;border-radius:6px;display:flex;align-items:center;justify-content:center;border:1px solid #3a3320;color:#b9b7c9}
+.dir-terminal .acts span.go{background:#ffb21e;border-color:#ffb21e;color:#2a1600;font-weight:700}
+.dir-terminal .rest{top:220px}
+.dir-terminal .foot{top:274px;text-align:center;color:#5d6072}
+</style>
+<section class="dir dir-terminal">
+  <h2 data-n="5">Terminal</h2>
+  <p class="pitch">Tu día como seis líneas de estado en monoespaciada; al girar el bisel escribes la inicial en el prompt y la lista de apps se filtra sola.</p>
+  <div class="row">
+
+    <figure>
+      <div class="watch">
+        <svg class="rim" viewBox="0 0 360 360" aria-hidden="true">
+          <path d="M31 94 A172 172 0 0 1 302.5 59.2" fill="none" stroke="#2a2c3a" stroke-width="2"/>
+          <path d="M302.5 59.2 A172 172 0 0 1 329 94" fill="none" stroke="#ffb21e" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="302.5" cy="59.2" r="4" fill="#ffb21e"/>
+        </svg>
+        <div class="col date">vie 11 dic</div>
+        <div class="col time">16:40</div>
+        <div class="col next">
+          <b><i>17:30</i> Retro de sprint</b>
+          <span>en 50 min · Meet</span>
+        </div>
+        <div class="col stat">
+          <div><span>cielo</span><span>9° despejado · <span class="amber">ocaso 17:48</span></span></div>
+          <div><span>bat</span><span>64% · ~11 h</span></div>
+          <div><span>ip</span><span>192.168.1.42 · wifi</span></div>
+          <div><span>root</span><span class="ok">bloqueado</span></div>
+          <div><span>claude</span><span>launcher · hace 22 min</span></div>
+        </div>
+        <div class="col prompt-home"><span class="amber">$</span><span class="cursor"></span> &nbsp;gira: apps</div>
+      </div>
+      <figcaption>Inicio: próxima cita, cielo, batería, IP, root y última sesión de Claude Code</figcaption>
+    </figure>
+
+    <figure>
+      <div class="watch">
+        <svg class="rim" viewBox="0 0 360 360" aria-hidden="true">
+          <circle cx="180" cy="180" r="175" fill="none" stroke="#1d1f2a" stroke-width="2"/>
+          <path d="M303.7 56.3 A175 175 0 0 1 349 134.7" fill="none" stroke="#ffb21e" stroke-width="3" stroke-linecap="round"/>
+          <text x="180" y="20">a</text><text class="on" x="318.6" y="100">c</text><text x="318.6" y="260">m</text>
+          <text x="180" y="340">p</text><text x="41.4" y="260">r</text><text x="41.4" y="100">t</text>
+        </svg>
+        <div class="col narrow prompt"><span><span class="amber">$</span> c<span class="cursor"></span></span><span class="faint" style="font-size:13px">5/10</span></div>
+        <div class="col narrow list">
+          <div class="cmd f1"><span>alarma</span><em>07:30</em></div>
+          <div class="cmd f2"><span>claude</span><em>hace 22 min</em></div>
+          <div class="cmd sel"><span>cronómetro</span><em>00:00</em></div>
+          <div class="cmd f2"><span>mapas</span><em></em></div>
+          <div class="cmd f1"><span>play store</span><em>2 pend.</em></div>
+        </div>
+      </div>
+      <figcaption>Apps como comandos: cada clic del bisel baja una línea; el aro marca la inicial</figcaption>
+    </figure>
+
+    <figure>
+      <div class="watch">
+        <svg class="rim" viewBox="0 0 360 360" aria-hidden="true">
+          <circle cx="180" cy="180" r="175" fill="none" stroke="#1d1f2a" stroke-width="2"/>
+          <path d="M134.7 349 A175 175 0 0 1 11 134.7" fill="none" stroke="#a05a40" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/>
+          <path d="M11 134.7 A175 175 0 0 1 56.3 56.3" fill="none" stroke="#ffb21e" stroke-width="3" stroke-linecap="round"/>
+          <text x="180" y="20">a</text><text x="318.6" y="100">c</text><text x="318.6" y="260">m</text>
+          <text x="180" y="340">p</text><text x="41.4" y="260">r</text><text class="on" x="41.4" y="100">t</text>
+        </svg>
+        <div class="col narrow prompt"><span><span class="amber">$</span> t<span class="cursor"></span></span><span class="faint" style="font-size:13px">2/10</span></div>
+        <div class="col narrow card">
+          <div class="cmd sel"><span>tailscale</span><em>up</em></div>
+          <p>100.84.12.7</p>
+          <p class="dim">3 pares · mac-caio 12 ms</p>
+          <div class="acts"><span class="go">abrir</span><span>desconectar</span></div>
+        </div>
+        <div class="col narrow rest">
+          <div class="cmd f2"><span>tiempo</span><em>9° despejado</em></div>
+        </div>
+        <div class="col foot">botón atrás: borrar</div>
+      </div>
+      <figcaption>Giro rápido hasta la «t»: quedan dos; al parar, el comando abre su detalle</figcaption>
+    </figure>
+
+  </div>
+</section>
+<style>
+.dir-frase .watch{width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden;position:relative;color:#f4f1ea;font-family:"Cormorant Garamond",Georgia,serif;box-sizing:border-box}
+.dir-frase .watch *{box-sizing:border-box;margin:0;padding:0}
+.dir-frase .mono{font-family:ui-monospace,Menlo,monospace;font-size:13px;letter-spacing:.08em;color:#8f93a8;text-transform:uppercase}
+.dir-frase .amber{color:#ffb21e}
+.dir-frase .rim{position:absolute;inset:0;width:360px;height:360px;pointer-events:none}
+
+/* 1 · home */
+.dir-frase .home-time{position:absolute;top:46px;left:0;right:0;text-align:center;font-family:ui-monospace,Menlo,monospace;font-size:22px;letter-spacing:.06em;color:#f4f1ea}
+.dir-frase .home-date{position:absolute;top:76px;left:0;right:0;text-align:center}
+.dir-frase .home-phrase{position:absolute;top:112px;left:52px;right:52px;height:150px;display:flex;flex-direction:column;justify-content:center;text-align:center;font-style:italic;font-weight:500;font-size:37px;line-height:1.08;letter-spacing:-.005em}
+.dir-frase .home-phrase span{display:block}
+.dir-frase .home-phrase .second{color:#b9b7c9;margin-top:8px}
+.dir-frase .home-rule{position:absolute;top:278px;left:164px;width:32px;height:1px;background:#a05a40}
+.dir-frase .home-foot{position:absolute;top:290px;left:0;right:0;text-align:center}
+
+/* 2 · tres apps del momento */
+.dir-frase .ctx-head{position:absolute;top:44px;left:0;right:0;text-align:center}
+.dir-frase .ctx-list{position:absolute;top:76px;left:0;right:0;list-style:none}
+.dir-frase .ctx-list li{height:62px;padding:6px 60px 0 66px;position:relative;border-top:1px solid #1c1f2e}
+.dir-frase .ctx-list li:first-child{border-top-color:transparent}
+.dir-frase .ctx-name{display:block;font-style:italic;font-weight:500;font-size:29px;line-height:30px;color:#b9b7c9}
+.dir-frase .ctx-why{display:block;margin-top:2px;text-transform:none;letter-spacing:.02em}
+.dir-frase .ctx-list .on .ctx-name{color:#f4f1ea}
+.dir-frase .ctx-list .on .ctx-why{color:#ffb21e}
+.dir-frase .ctx-list .on::before{content:"";position:absolute;left:46px;top:14px;width:2px;height:36px;background:#ffb21e;border-radius:1px}
+.dir-frase .ctx-foot{position:absolute;top:278px;left:0;right:0;text-align:center}
+
+/* 3 · lista completa con el bisel */
+.dir-frase .idx{position:absolute;left:72px;right:60px;white-space:nowrap;font-weight:500}
+.dir-frase .idx-2{top:58px;font-size:18px;line-height:24px;color:#565a70}
+.dir-frase .idx-1{top:94px;font-size:25px;line-height:30px;color:#8f93a8}
+.dir-frase .idx-0{top:132px;height:76px;font-style:italic;font-size:52px;line-height:56px;color:#f4f1ea}
+.dir-frase .idx-0 small{display:block;margin-top:-2px;font-style:normal;text-transform:none;letter-spacing:.02em;color:#ffb21e}
+.dir-frase .idx-1b{top:222px;font-size:25px;line-height:30px;color:#8f93a8}
+.dir-frase .idx-2b{top:262px;font-size:18px;line-height:24px;color:#565a70}
+.dir-frase .idx-letter{position:absolute;left:40px;top:150px;width:22px;text-align:center;color:#ffb21e}
+.dir-frase .idx-count{position:absolute;top:298px;left:0;right:0;text-align:center}
+</style>
+
+<section class="dir dir-frase">
+  <h2 data-n="6">Una frase</h2>
+  <p class="pitch">El reloj te resume el día en una sola frase en cursiva, sin iconos ni cifras sueltas; gira el bisel un paso y aparecen las tres apps que tocan ahora, sigue girando y recorres la lista entera como un índice.</p>
+
+  <div class="row">
+
+    <figure>
+      <div class="watch">
+        <div class="home-time">16:40</div>
+        <div class="home-date mono">vie 11 dic</div>
+        <p class="home-phrase">
+          <span>Reunión a las <span class="amber" style="display:inline">17:30</span>.</span>
+          <span class="second">Lloverá al salir.</span>
+        </p>
+        <div class="home-rule"></div>
+        <div class="home-foot mono">anochece 17:48</div>
+      </div>
+      <figcaption>Inicio: la hora y una frase que resume lo que queda de día.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="watch">
+        <svg class="rim" viewBox="0 0 360 360" aria-hidden="true">
+          <g stroke="#3a3e52" stroke-width="2" stroke-linecap="round">
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(-8 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(8 180 180)"/>
+          </g>
+          <line x1="342" y1="180" x2="354" y2="180" stroke="#ffb21e" stroke-width="2.5" stroke-linecap="round" transform="rotate(-24 180 180)"/>
+        </svg>
+        <div class="ctx-head mono">16:40 · para ahora</div>
+        <ul class="ctx-list">
+          <li class="on"><span class="ctx-name">Agenda</span><span class="ctx-why mono">Reunión en 50 min</span></li>
+          <li><span class="ctx-name">Tiempo</span><span class="ctx-why mono">Lluvia desde las 18</span></li>
+          <li><span class="ctx-name">Mapas</span><span class="ctx-why mono">22 min hasta casa</span></li>
+        </ul>
+        <div class="ctx-foot mono">gira · todas</div>
+      </div>
+      <figcaption>Un paso de bisel: tres apps elegidas por el momento, cada una con su porqué.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="watch">
+        <svg class="rim" viewBox="0 0 360 360" aria-hidden="true">
+          <g stroke="#3a3e52" stroke-width="2" stroke-linecap="round">
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(-36 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(-28 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(-20 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(-4 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(4 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(12 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(20 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(28 180 180)"/>
+            <line x1="346" y1="180" x2="354" y2="180" transform="rotate(36 180 180)"/>
+          </g>
+          <line x1="340" y1="180" x2="354" y2="180" stroke="#ffb21e" stroke-width="2.5" stroke-linecap="round" transform="rotate(-12 180 180)"/>
+          <path d="M 318 96 A 162 162 0 0 1 333 128" fill="none" stroke="#a05a40" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M 333 128 l -9 -3 M 333 128 l 2 -9" fill="none" stroke="#a05a40" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <div class="idx idx-2">Ajustes</div>
+        <div class="idx idx-1">Alarma</div>
+        <div class="idx-letter mono">C</div>
+        <div class="idx idx-0">Claude<small class="mono">toca o pulsa para abrir</small></div>
+        <div class="idx idx-1b">Cronómetro</div>
+        <div class="idx idx-2b">Mapas</div>
+        <div class="idx-count mono">4 de 10</div>
+      </div>
+      <figcaption>Girando: la lista completa pasa como un índice y el nombre centrado crece.</figcaption>
+    </figure>
+
+  </div>
+</section>
+</body></html>

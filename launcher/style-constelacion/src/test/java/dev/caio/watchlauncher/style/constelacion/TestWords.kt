@@ -1,0 +1,38 @@
+package dev.caio.watchlauncher.style.constelacion
+
+/** The Spanish words of strings.xml, repeated here so the pure text functions can be tested without resources. */
+internal fun testWords(): Words = Words(
+    noCalendar = "sin agenda",
+    tapToAllow = "toca para dar permiso",
+    calendarUnavailable = "calendario no disponible",
+    free = "nada pendiente",
+    next24h = "en las próximas 24 h",
+    allDay = "todo el día",
+    nowUntil = "ahora · hasta las %s",
+    tomorrow = "mañana",
+    noLight = "sin datos de luz",
+    noDayData = "sin datos del día",
+    noSteps = "sin pasos",
+    noWeather = "sin datos del tiempo",
+    tunnelUp = "conectado",
+    tunnelDown = "sin túnel",
+    rootLocked = "root cerrado",
+    rootOpen = "root abierto en la red",
+    rootUnknown = "root no responde",
+    noClaude = "sin sesión",
+    battery = "batería %s",
+    charging = "cargando",
+    noBattery = "batería sin datos",
+    switchStyle = "cambiar de estilo",
+    switcherLabel = "Estilos",
+    neverOpened = "sin abrir aún",
+    openedOnce = "abierta 1 vez",
+    openedMany = "abierta %d veces",
+    constellations = mapOf(
+        Constellation.DIA to "Día",
+        Constellation.FUERA to "Fuera",
+        Constellation.TALLER to "Taller",
+        Constellation.SISTEMA to "Sistema",
+    ),
+    condition = { it.name.lowercase() },
+)

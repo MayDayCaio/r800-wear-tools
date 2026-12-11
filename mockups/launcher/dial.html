@@ -1,0 +1,148 @@
+<style>
+.dir-dial .watch{width:360px;height:360px;border-radius:50%;background:#000;overflow:hidden;position:relative;box-shadow:0 0 0 1px #1a1d2a}
+.dir-dial .watch svg{position:absolute;inset:0;width:360px;height:360px;display:block}
+.dir-dial .tk{fill:none;stroke:#3a3e52;stroke-width:6}
+.dir-dial .tk-maj{stroke:#8f93a8;stroke-width:10}
+.dir-dial .ic{fill:none;stroke:currentColor;color:#62667c;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.dir-dial .ic.on{color:#b9b7c9}
+.dir-dial .ic.sel{color:#ffb21e;stroke-width:1.8}
+.dir-dial .ic.big{color:#f4f1ea;stroke-width:.75}
+.dir-dial .ic.out{color:#62667c;stroke-width:.75}
+.dir-dial .gate path{fill:none;stroke:#ffb21e;stroke-width:1.2;stroke-linecap:round;opacity:.75}
+.dir-dial .gate .idx{fill:#ffb21e;stroke:none;opacity:1}
+.dir-dial text{text-anchor:middle;font-family:ui-monospace,Menlo,monospace;font-size:13px;fill:#b9b7c9}
+.dir-dial .t-dim{fill:#8f93a8;letter-spacing:.12em}
+.dir-dial .t-time{font-family:"Cormorant Garamond",Georgia,serif;font-size:80px;font-weight:500;fill:#f4f1ea;letter-spacing:-.01em}
+.dir-dial .t-name{font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-size:52px;font-weight:500;fill:#f4f1ea}
+.dir-dial .t-it{font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-size:20px;fill:#ffb21e}
+.dir-dial .t-info{font-size:14px;fill:#f4f1ea}
+.dir-dial .t-amb{fill:#ffb21e}
+.dir-dial .rule{stroke:#2a2e40;stroke-width:1}
+.dir-dial .day{fill:none;stroke:#1c2030;stroke-width:2}
+.dir-dial .light{fill:none;stroke:#ffb21e;stroke-width:2.5;stroke-linecap:round}
+.dir-dial .btn{fill:#0d0f18;stroke:#3a3e52;stroke-width:1}
+.dir-dial .pip{fill:#3a3e52}
+.dir-dial .pip.on{fill:#ffb21e}
+.dir-dial .turn{fill:none;stroke:#ffb21e;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<section class="dir dir-dial">
+<h2>Dial</h2>
+<p class="pitch">Un dial de combinación: el bisel gira el aro de apps clic a clic bajo un índice fijo a las 12, y el centro enseña en grande la app elegida con su dato del momento; en reposo el índice descansa en «Hoy», que es tu día de un vistazo.</p>
+<div class="row">
+<figure><div class="watch"><svg viewBox="0 0 360 360" role="img" aria-label="Inicio: la hora y el estado del día">
+<defs>
+<g id="dial-i-hoy"><path d="M-9 4H9M-5 4a5 5 0 0 1 10 0M0-8v3M-8.5-3.5l2.2 2.2M8.5-3.5 6.3-1.3M-4 8H4"/></g>
+<g id="dial-i-tiempo"><path d="M-5.5 2.5a4 4 0 0 1 .6-7.9 5.4 5.4 0 0 1 10.3 1.2 3.4 3.4 0 0 1-.4 6.7zM-4 6l-1 3M0 6l-1 3M4 6 3 9"/></g>
+<g id="dial-i-agenda"><rect x="-7.5" y="-6.5" width="15" height="14" rx="2"/><path d="M-7.5-2h15M-3.5-9v4M3.5-9v4"/><circle cx="3" cy="3" r="1.3" fill="currentColor" stroke="none"/></g>
+<g id="dial-i-claude"><path d="M0-9V9M-9 0H9M-6.4-6.4 6.4 6.4M6.4-6.4-6.4 6.4M-3.4-8.3 3.4 8.3M8.3-3.4-8.3 3.4"/></g>
+<g id="dial-i-mapas"><path d="M0 9.5C-4 4.5-6.5 1.5-6.5-2.5a6.5 6.5 0 0 1 13 0C6.5 1.5 4 4.5 0 9.5z"/><circle cy="-2.5" r="2.2"/></g>
+<g id="dial-i-crono"><circle cy="1.5" r="7.5"/><path d="M-2.5-9.5h5M0-9.5V-6M0 1.5l3.2-3.6"/></g>
+<g id="dial-i-alarma"><path d="M-6.5 5.5c1.5-1.5 1.5-3 1.5-5.5a5 5 0 0 1 10 0c0 2.5 0 4 1.5 5.5zM-1.8 8.5a2 2 0 0 0 3.6 0M0-8v-1.5"/></g>
+<g id="dial-i-tailscale"><g fill="currentColor" stroke="none"><circle cx="-6" cy="0" r="1.9"/><circle cx="0" cy="0" r="1.9"/><circle cx="6" cy="0" r="1.9"/><circle cx="0" cy="6" r="1.9"/></g><circle cx="-6" cy="-6" r="1.5"/><circle cx="0" cy="-6" r="1.5"/><circle cx="6" cy="-6" r="1.5"/><circle cx="-6" cy="6" r="1.5"/><circle cx="6" cy="6" r="1.5"/></g>
+<g id="dial-i-root"><path d="M-3-8-5 8M5-8 3 8M-8-3H8M-8.5 3H7.5"/></g>
+<g id="dial-i-ajustes"><circle r="3"/><circle r="7.6" stroke-dasharray="3.2 2.77" stroke-width="2.6"/></g>
+<g id="dial-i-play"><path d="M-5.5-8.5 8 0-5.5 8.5z"/></g>
+<g id="dial-i-todas"><g fill="currentColor" stroke="none"><circle cx="-6" r="1.7"/><circle r="1.7"/><circle cx="6" r="1.7"/></g></g>
+</defs>
+<circle class="tk" cx="180" cy="180" r="173" pathLength="120" stroke-dasharray="0.14 0.86" transform="rotate(-90 180 180)"/>
+<circle class="tk tk-maj" cx="180" cy="180" r="171" pathLength="12" stroke-dasharray="0.022 0.978" transform="rotate(-75 180 180)"/>
+<use href="#dial-i-hoy" class="ic sel" transform="rotate(0 180 180) translate(180 36) rotate(0)"/>
+<use href="#dial-i-tiempo" class="ic" transform="rotate(30 180 180) translate(180 36) rotate(-30)"/>
+<use href="#dial-i-agenda" class="ic" transform="rotate(60 180 180) translate(180 36) rotate(-60)"/>
+<use href="#dial-i-claude" class="ic" transform="rotate(90 180 180) translate(180 36) rotate(-90)"/>
+<use href="#dial-i-mapas" class="ic" transform="rotate(120 180 180) translate(180 36) rotate(-120)"/>
+<use href="#dial-i-crono" class="ic" transform="rotate(150 180 180) translate(180 36) rotate(-150)"/>
+<use href="#dial-i-alarma" class="ic" transform="rotate(180 180 180) translate(180 36) rotate(-180)"/>
+<use href="#dial-i-tailscale" class="ic" transform="rotate(210 180 180) translate(180 36) rotate(-210)"/>
+<use href="#dial-i-root" class="ic" transform="rotate(240 180 180) translate(180 36) rotate(-240)"/>
+<use href="#dial-i-ajustes" class="ic" transform="rotate(270 180 180) translate(180 36) rotate(-270)"/>
+<use href="#dial-i-play" class="ic" transform="rotate(300 180 180) translate(180 36) rotate(-300)"/>
+<use href="#dial-i-todas" class="ic" transform="rotate(330 180 180) translate(180 36) rotate(-330)"/>
+<g class="gate"><path d="M142.6 57.6 132.6 25.1M217.4 57.6 227.4 25.1M142.6 57.6A128 128 0 0 1 217.4 57.6"/><path class="idx" d="M180 20 173.5 5h13z"/></g>
+<circle class="day" cx="180" cy="180" r="124"/>
+<path class="light" d="M259.7 275A124 124 0 0 1 193 303.3"/>
+<circle cx="259.7" cy="275" r="4" fill="#ffb21e"/>
+<text class="t-dim" x="180" y="108">VIE 11 DIC</text>
+<text class="t-time" x="180" y="178">16:40</text>
+<text class="t-it" x="180" y="206">queda 1 h 08 de luz</text>
+<line class="rule" x1="140" y1="222" x2="220" y2="222"/>
+<text x="180" y="245"><tspan class="t-amb">17:30</tspan> · Revisión PR</text>
+<text x="180" y="265">12° · lluvia a las 18</text>
+<text class="t-dim" x="176" y="288">62 %</text>
+</svg></div><figcaption>Inicio · el índice en «Hoy»: hora, luz que queda, próxima cita, tiempo y batería</figcaption></figure>
+<figure><div class="watch"><svg viewBox="0 0 360 360" role="img" aria-label="Apps: Tiempo seleccionada en el dial">
+<circle class="tk" cx="180" cy="180" r="173" pathLength="120" stroke-dasharray="0.14 0.86" transform="rotate(-120 180 180)"/>
+<circle class="tk tk-maj" cx="180" cy="180" r="171" pathLength="12" stroke-dasharray="0.022 0.978" transform="rotate(-105 180 180)"/>
+<use href="#dial-i-hoy" class="ic on" transform="rotate(-30 180 180) translate(180 36) rotate(30)"/>
+<use href="#dial-i-tiempo" class="ic sel" transform="rotate(0 180 180) translate(180 36) rotate(0)"/>
+<use href="#dial-i-agenda" class="ic on" transform="rotate(30 180 180) translate(180 36) rotate(-30)"/>
+<use href="#dial-i-claude" class="ic on" transform="rotate(60 180 180) translate(180 36) rotate(-60)"/>
+<use href="#dial-i-mapas" class="ic on" transform="rotate(90 180 180) translate(180 36) rotate(-90)"/>
+<use href="#dial-i-crono" class="ic on" transform="rotate(120 180 180) translate(180 36) rotate(-120)"/>
+<use href="#dial-i-alarma" class="ic on" transform="rotate(150 180 180) translate(180 36) rotate(-150)"/>
+<use href="#dial-i-tailscale" class="ic on" transform="rotate(180 180 180) translate(180 36) rotate(-180)"/>
+<use href="#dial-i-root" class="ic on" transform="rotate(210 180 180) translate(180 36) rotate(-210)"/>
+<use href="#dial-i-ajustes" class="ic on" transform="rotate(240 180 180) translate(180 36) rotate(-240)"/>
+<use href="#dial-i-play" class="ic on" transform="rotate(270 180 180) translate(180 36) rotate(-270)"/>
+<use href="#dial-i-todas" class="ic on" transform="rotate(300 180 180) translate(180 36) rotate(-300)"/>
+<g class="gate"><path d="M142.6 57.6 132.6 25.1M217.4 57.6 227.4 25.1M142.6 57.6A128 128 0 0 1 217.4 57.6"/><path class="idx" d="M180 20 173.5 5h13z"/></g>
+<use href="#dial-i-tiempo" class="ic big" transform="translate(180 112) scale(2.3)"/>
+<text class="t-name" x="180" y="184">Tiempo</text>
+<line class="rule" x1="140" y1="198" x2="220" y2="198"/>
+<text class="t-info" x="180" y="220">12° · lluvia a las 18</text>
+<text class="t-dim" x="180" y="240">máx 14° · mín 6°</text>
+<rect class="btn" x="136" y="254" width="88" height="48" rx="24"/>
+<text class="t-info t-amb" x="180" y="283">Abrir</text>
+</svg></div><figcaption>Apps · un clic de bisel y Tiempo cae bajo el índice con su dato en vivo</figcaption></figure>
+<figure><div class="watch"><svg viewBox="0 0 360 360" role="img" aria-label="Giro del bisel: de Tiempo a Agenda">
+<circle class="tk" cx="180" cy="180" r="173" pathLength="120" stroke-dasharray="0.14 0.86" transform="rotate(-142 180 180)"/>
+<circle class="tk tk-maj" cx="180" cy="180" r="171" pathLength="12" stroke-dasharray="0.022 0.978" transform="rotate(-127 180 180)"/>
+<use href="#dial-i-hoy" class="ic on" opacity="0.28" transform="rotate(-46 180 180) translate(180 36) rotate(46)"/>
+<use href="#dial-i-hoy" class="ic on" opacity="0.12" transform="rotate(-40 180 180) translate(180 36) rotate(40)"/>
+<use href="#dial-i-hoy" class="ic on" transform="rotate(-52 180 180) translate(180 36) rotate(52)"/>
+<use href="#dial-i-tiempo" class="ic on" opacity="0.28" transform="rotate(-16 180 180) translate(180 36) rotate(16)"/>
+<use href="#dial-i-tiempo" class="ic on" opacity="0.12" transform="rotate(-10 180 180) translate(180 36) rotate(10)"/>
+<use href="#dial-i-tiempo" class="ic on" transform="rotate(-22 180 180) translate(180 36) rotate(22)"/>
+<use href="#dial-i-agenda" class="ic on" opacity="0.28" transform="rotate(14 180 180) translate(180 36) rotate(-14)"/>
+<use href="#dial-i-agenda" class="ic on" opacity="0.12" transform="rotate(20 180 180) translate(180 36) rotate(-20)"/>
+<use href="#dial-i-agenda" class="ic sel" transform="rotate(8 180 180) translate(180 36) rotate(-8)"/>
+<use href="#dial-i-claude" class="ic on" opacity="0.28" transform="rotate(44 180 180) translate(180 36) rotate(-44)"/>
+<use href="#dial-i-claude" class="ic on" opacity="0.12" transform="rotate(50 180 180) translate(180 36) rotate(-50)"/>
+<use href="#dial-i-claude" class="ic on" transform="rotate(38 180 180) translate(180 36) rotate(-38)"/>
+<use href="#dial-i-mapas" class="ic on" opacity="0.28" transform="rotate(74 180 180) translate(180 36) rotate(-74)"/>
+<use href="#dial-i-mapas" class="ic on" opacity="0.12" transform="rotate(80 180 180) translate(180 36) rotate(-80)"/>
+<use href="#dial-i-mapas" class="ic on" transform="rotate(68 180 180) translate(180 36) rotate(-68)"/>
+<use href="#dial-i-crono" class="ic on" opacity="0.28" transform="rotate(104 180 180) translate(180 36) rotate(-104)"/>
+<use href="#dial-i-crono" class="ic on" opacity="0.12" transform="rotate(110 180 180) translate(180 36) rotate(-110)"/>
+<use href="#dial-i-crono" class="ic on" transform="rotate(98 180 180) translate(180 36) rotate(-98)"/>
+<use href="#dial-i-alarma" class="ic on" opacity="0.28" transform="rotate(134 180 180) translate(180 36) rotate(-134)"/>
+<use href="#dial-i-alarma" class="ic on" opacity="0.12" transform="rotate(140 180 180) translate(180 36) rotate(-140)"/>
+<use href="#dial-i-alarma" class="ic on" transform="rotate(128 180 180) translate(180 36) rotate(-128)"/>
+<use href="#dial-i-tailscale" class="ic on" opacity="0.28" transform="rotate(164 180 180) translate(180 36) rotate(-164)"/>
+<use href="#dial-i-tailscale" class="ic on" opacity="0.12" transform="rotate(170 180 180) translate(180 36) rotate(-170)"/>
+<use href="#dial-i-tailscale" class="ic on" transform="rotate(158 180 180) translate(180 36) rotate(-158)"/>
+<use href="#dial-i-root" class="ic on" opacity="0.28" transform="rotate(194 180 180) translate(180 36) rotate(-194)"/>
+<use href="#dial-i-root" class="ic on" opacity="0.12" transform="rotate(200 180 180) translate(180 36) rotate(-200)"/>
+<use href="#dial-i-root" class="ic on" transform="rotate(188 180 180) translate(180 36) rotate(-188)"/>
+<use href="#dial-i-ajustes" class="ic on" opacity="0.28" transform="rotate(224 180 180) translate(180 36) rotate(-224)"/>
+<use href="#dial-i-ajustes" class="ic on" opacity="0.12" transform="rotate(230 180 180) translate(180 36) rotate(-230)"/>
+<use href="#dial-i-ajustes" class="ic on" transform="rotate(218 180 180) translate(180 36) rotate(-218)"/>
+<use href="#dial-i-play" class="ic on" opacity="0.28" transform="rotate(254 180 180) translate(180 36) rotate(-254)"/>
+<use href="#dial-i-play" class="ic on" opacity="0.12" transform="rotate(260 180 180) translate(180 36) rotate(-260)"/>
+<use href="#dial-i-play" class="ic on" transform="rotate(248 180 180) translate(180 36) rotate(-248)"/>
+<use href="#dial-i-todas" class="ic on" opacity="0.28" transform="rotate(284 180 180) translate(180 36) rotate(-284)"/>
+<use href="#dial-i-todas" class="ic on" opacity="0.12" transform="rotate(290 180 180) translate(180 36) rotate(-290)"/>
+<use href="#dial-i-todas" class="ic on" transform="rotate(278 180 180) translate(180 36) rotate(-278)"/>
+<g class="gate"><path d="M142.6 57.6 132.6 25.1M217.4 57.6 227.4 25.1M142.6 57.6A128 128 0 0 1 217.4 57.6"/><path class="idx" d="M180 20 173.5 5h13z"/></g>
+<path class="turn" d="M248.4 86A116 116 0 0 1 280.5 122M280.5 122l-9.5-3.5M280.5 122l1-10"/>
+<use href="#dial-i-tiempo" class="ic out" opacity=".45" transform="translate(118 122) scale(1.6)"/>
+<use href="#dial-i-agenda" class="ic big" transform="translate(180 112) scale(2.3)"/>
+<text class="t-name" x="180" y="184">Agenda</text>
+<line class="rule" x1="140" y1="198" x2="220" y2="198"/>
+<text class="t-info" x="180" y="220"><tspan class="t-amb">17:30</tspan> · Revisión PR</text>
+<text class="t-dim" x="180" y="240">en 50 min · Meet</text>
+<circle class="pip" cx="125" cy="270" r="2"/><circle class="pip" cx="135" cy="270" r="2"/><circle class="pip on" cx="145" cy="270" r="3.5"/><circle class="pip" cx="155" cy="270" r="2"/><circle class="pip" cx="165" cy="270" r="2"/><circle class="pip" cx="175" cy="270" r="2"/><circle class="pip" cx="185" cy="270" r="2"/><circle class="pip" cx="195" cy="270" r="2"/><circle class="pip" cx="205" cy="270" r="2"/><circle class="pip" cx="215" cy="270" r="2"/><circle class="pip" cx="225" cy="270" r="2"/><circle class="pip" cx="235" cy="270" r="2"/>
+<text class="t-dim" x="180" y="296">3/12</text>
+</svg></div><figcaption>Giro · el aro se desliza hacia Agenda; el centro ya adelanta la cita de las 17:30</figcaption></figure>
+</div>
+</section>
