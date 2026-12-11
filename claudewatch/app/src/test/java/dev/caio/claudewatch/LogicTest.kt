@@ -347,4 +347,55 @@ class LogicTest {
         assertFalse(needsUser(session("a", Status.WORKING)))
         assertFalse(needsUser(session("a", Status.IDLE)))
     }
+
+    // --- titles and prose -------------------------------------------------------------------
+
+    @Test
+    fun displayTitleIsOneLine() {
+        assertEquals("Run this exact command", displayTitle(session("a", Status.IDLE).copy(title = "  Run this\n exact   command ")))
+    }
+
+    @Test
+    fun fitWordsKeepsWhatFits() {
+        assertEquals("Arregla el test", fitWords("Arregla el test") { true })
+        assertEquals("", fitWords("   ") { false })
+    }
+
+    @Test
+    fun fitWordsCutsAfterAWholeWord() {
+        val title = "Run this exact shell command and nothing else"
+        assertEquals("Run this exact shell…", fitWords(title) { it.length <= 22 })
+        assertEquals("Run this exact…", fitWords(title) { it.length <= 20 })
+        assertEquals("Run…", fitWords(title) { it.length <= 4 })
+    }
+
+    @Test
+    fun fitWordsLeavesNoPunctuationHangingBeforeTheEllipsis() {
+        assertEquals("Arregla el test…", fitWords("Arregla el test, y luego el otro") { it.length <= 18 })
+        assertEquals("Mira esto…", fitWords("Mira esto: (el fichero) entero") { it.length <= 12 })
+    }
+
+    @Test
+    fun fitWordsGivesBackAWordThatCannotBeCut() {
+        assertEquals("Supercalifragilístico", fitWords("Supercalifragilístico") { false })
+        assertEquals("Supercalifragilístico y más", fitWords("Supercalifragilístico y más") { false })
+    }
+
+    @Test
+    fun plainProseDropsMarkdownMarks() {
+        assertEquals("Hecho. He creado desde-el-reloj.txt.", plainProse("**Hecho.** He creado `desde-el-reloj.txt`."))
+        assertEquals("Resumen\n· uno\n· dos", plainProse("## Resumen\n- uno\n* dos"))
+        assertEquals("Antes\n\nnpm test\n\nDespués", plainProse("Antes\n\n\n```sh\nnpm test\n```\n\n\nDespués"))
+        assertEquals("a_b_c 2 * 3", plainProse("  a_b_c 2 * 3  "))
+        assertEquals("", plainProse("  \n "))
+    }
+
+    @Test
+    fun statusDetailIsWhatGoesWithTheStatus() {
+        assertEquals("Bash", statusDetail(session("a", Status.WORKING, activity = "Bash"), NOW))
+        assertNull(statusDetail(session("a", Status.WORKING), NOW))
+        assertEquals("hace 22 min", statusDetail(session("a", Status.IDLE, NOW - 22 * 60), NOW))
+        assertNull(statusDetail(session("a", Status.WAITING, pending = pending()), NOW))
+        assertNull(statusDetail(session("a", Status.UNKNOWN), NOW))
+    }
 }

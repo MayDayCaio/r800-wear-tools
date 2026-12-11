@@ -24,8 +24,9 @@ El puente habla HTTP sin cifrar y el token nunca viaja: es la clave de una firma
 
 ## Pantallas
 
-- **Sesiones.** Primero la que te espera. Una fila queda en el centro de la pantalla redonda; cada clic del bisel baja una fila, con un toque de vibración.
-- **Sesión.** Estado, título, la acción y después el último mensaje. El bisel lo desplaza. Un mensaje a una sesión que está trabajando dice «La sesión está ocupada»; si el Mac no puede arrancar Claude, «Claude no está disponible en el Mac».
+- **Al abrir la app** con una sesión que pide permiso, va directa a la petición (la que caduca antes), también si la app ya estaba abierta en segundo plano; desde una notificación o el tile va a esa sesión, y a su petición si tiene una. Nunca cambia de pantalla cuando ya has tocado algo, y un mensaje que estabas escribiendo se queda debajo de la petición.
+- **Sesiones.** Primero la que te espera. Una fila queda en el centro de la pantalla redonda, con el estado en una línea propia, el título en dos como mucho (cortado tras una palabra entera) y el proyecto; las filas de arriba y abajo solo muestran su título. Cada clic del bisel baja una fila, con un toque de vibración.
+- **Sesión.** Compuesta para el círculo y centrada: estado, título, la única acción (o una línea que dice por qué no hay) y después el último mensaje. Lo que se desplaza hacia arriba o hacia abajo se estrecha con la pantalla en vez de cortarse, y la última línea puede subir hasta el centro. El bisel lo desplaza. Un mensaje a una sesión que está trabajando dice «La sesión está ocupada»; si el Mac no puede arrancar Claude, «Claude no está disponible en el Mac».
 - **Permiso.** La herramienta, lo que quiere hacer y el tiempo que queda dando la vuelta al borde. «Denegar» y «Permitir» miden lo mismo: permitir ejecuta una orden en el Mac y no se puede deshacer, así que no es más fácil de acertar. Los dos ignoran los toques durante los primeros 0,6 s, para que un toque dirigido a la pantalla anterior no responda por ti. Denegar no pide confirmación. Si se acaba el tiempo: «Caducó: decide en el Mac». El reloj nunca permite por su cuenta. La petición se ve entera y se desplaza (con el dedo o con el bisel). «Permitir» solo aparece cuando el reloj puede enseñarlo todo: una petición de `Bash`, `Write`, `Edit`, `MultiEdit` o `NotebookEdit` que el puente marca como `complete` (el resumen es la orden o la ruta entera). En el resto solo está «Denegar», en el mismo sitio, y la nota «Permitir: en el Mac» donde iría el otro botón. Una respuesta que llega cuando el puente ya ha soltado la petición dice «Caducó: decide en el Mac».
 - **Mensaje**, solo para una sesión en reposo. Dictado si el reloj tiene reconocimiento de voz, el teclado del sistema si no, y cuatro respuestas de un toque. Siempre lees el texto antes de enviarlo.
 - **Estados vacíos y de error.** Dicen qué pasa y qué hacer: «Abre Reloj en el Mac y pulsa Conectar».
@@ -57,9 +58,13 @@ Solo salen esos dos valores: ni identificadores, ni mensajes, ni proyectos, ni t
 
 El permiso es `normal` porque el launcher y esta app son compilaciones debug firmadas con claves distintas, y un permiso de firma no funcionaría. Cualquier app instalada en el reloj puede pedirlo.
 
+## Capturas sin reloj
+
+`./gradlew testDebugUnitTest` también dibuja todas las pantallas y estados fuera del reloj (Roborazzi sobre los gráficos nativos de Robolectric, con las fuentes y los textos reales) con la geometría del reloj, 360 × 360 px a 300 dpi, redonda, y escribe un PNG por estado en `screenshots/` y hojas de contacto de seis en `screenshots/sheets/`. Los PNG son la pantalla redonda sobre negro, como una captura del reloj; en las hojas las esquinas de fuera del círculo son grises, así que lo que llega al borde se ve cortado contra él. No se comprueba ningún píxel: las imágenes son para mirarlas. Los escenarios están en `ScreenshotTest.kt`; se añade uno con una línea `shot("nombre") { … }`.
+
 ## Código
 
-Las decisiones están en Kotlin puro con tests de JUnit: `Model.kt` (lectura del protocolo), `Logic.kt` (orden, urgencia, etiquetas, cuenta atrás, qué notificar, ritmo de consulta), `Signing.kt` (la firma de las peticiones, con el vector de prueba del protocolo fijado en `SigningTest`), `BridgeClient.kt` (HTTP, probado contra un puente falso en 127.0.0.1) y `ConfigStore.kt`. `Bridge.kt` lleva el único bucle de consulta, que comparten la actividad, el servicio, el tile y el provider.
+Las decisiones están en Kotlin puro con tests de JUnit: `Model.kt` (lectura del protocolo), `Logic.kt` (orden, urgencia, etiquetas, cuenta atrás, qué notificar, ritmo de consulta), `Signing.kt` (la firma de las peticiones, con el vector de prueba del protocolo fijado en `SigningTest`), `BridgeClient.kt` (HTTP, probado contra un puente falso en 127.0.0.1) y `ConfigStore.kt`. `Round.kt` tiene la geometría de la pantalla redonda (cuánto debe encoger una línea para no salirse del borde) y la página que la usa. `Bridge.kt` lleva el único bucle de consulta, que comparten la actividad, el servicio, el tile y el provider.
 
 ## Tipografías
 

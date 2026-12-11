@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,10 +29,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,6 +57,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -69,6 +73,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
@@ -84,13 +89,18 @@ import kotlinx.coroutines.launch
 private fun centeredIndex(state: LazyListState): Int {
     val info = state.layoutInfo
     val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
-    return info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - center) }?.index ?: 0
+    return info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - center) }?.index ?: state.firstVisibleItemIndex
 }
 
 /**
  * A list for a round screen: one row sits in the middle, where the screen is widest, and it is
  * the selected one. Each click of the bezel moves one row, with a tick; touch scrolls and
  * snaps the same way. A thin arc on the right edge shows where the selection is.
+ *
+ * [row] gets how far the row is from the selected one: 0 for it, negative above, positive below.
+ * The rows above and below sit where the circle narrows, so they should draw something smaller
+ * and keep to the side that faces the middle ([WheelRow]). [crown] is drawn at the top of the
+ * screen while the first row is the selected one.
  */
 @Composable
 private fun Wheel(
@@ -98,16 +108,18 @@ private fun Wheel(
     rowHeight: Dp,
     active: Boolean,
     onClick: (Int) -> Unit,
+    startIndex: Int = 0,
     key: (Int) -> Any = { it },
-    row: @Composable (index: Int, selected: Boolean) -> Unit,
+    crown: (@Composable () -> Unit)? = null,
+    row: @Composable BoxScope.(index: Int, offset: Int) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val edge = ((maxHeight - rowHeight) / 2).coerceAtLeast(0.dp)
-        val state = rememberLazyListState()
+        val state = rememberLazyListState(startIndex.coerceIn(0, max(0, count - 1)))
         val scope = rememberCoroutineScope()
         val centered by remember { derivedStateOf { centeredIndex(state) } }
         // Where the bezel is heading; several quick clicks add up before the scroll catches up.
-        var goal by remember { mutableIntStateOf(0) }
+        var goal by remember { mutableIntStateOf(state.firstVisibleItemIndex) }
         LaunchedEffect(state.isScrollInProgress, centered) {
             if (!state.isScrollInProgress) goal = centered
         }
@@ -117,7 +129,7 @@ private fun Wheel(
             flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Center),
             modifier = Modifier
                 .fillMaxSize()
-                .edgeFade(16.dp)
+                .edgeFade(12.dp)
                 .rotaryDetents(enabled = active) { step ->
                     val next = (goal + step).coerceIn(0, max(0, count - 1))
                     if (next == goal) {
@@ -130,15 +142,17 @@ private fun Wheel(
                 },
         ) {
             items(count, key = key) { index ->
-                Box(
-                    modifier = Modifier.fillMaxWidth().height(rowHeight).tap { onClick(index) },
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    row(index, index == centered)
+                Box(Modifier.fillMaxWidth().height(rowHeight).tap { onClick(index) }) {
+                    row(index, index - centered)
                 }
             }
         }
         if (count > 1) PositionArc(centered, count)
+        if (crown != null) {
+            // Above the first row there is no other row: the space is the crown's.
+            val shown by animateFloatAsState(if (centered == 0) 1f else 0f, label = "crown")
+            Box(Modifier.align(Alignment.TopCenter).padding(top = 18.dp).alpha(shown)) { crown() }
+        }
     }
 }
 
@@ -158,22 +172,23 @@ private fun PositionArc(index: Int, count: Int) {
 }
 
 /**
- * A row of a [Wheel]: an amber rule marks the selected one; the others step back and dim.
- * The selected row sits on the widest part of the screen and uses it; the rows above and below
- * are where the circle narrows, so they keep clear of the rim on both sides.
+ * The content of a row of a [Wheel], centred. The selected row ([offset] 0) is in the middle of
+ * its row; the one above hangs from the bottom of its row and the one below from the top, so
+ * both stay next to the selected one, in the part of the circle that still has width.
  */
 @Composable
-private fun WheelRow(selected: Boolean, content: @Composable () -> Unit) {
-    val inset by animateDpAsState(if (selected) 26.dp else 44.dp, label = "inset")
-    val outset by animateDpAsState(if (selected) 20.dp else 46.dp, label = "outset")
-    val fade by animateFloatAsState(if (selected) 1f else 0.55f, label = "fade")
-    Row(
-        modifier = Modifier.fillMaxSize().padding(start = inset, end = outset).alpha(fade),
-        verticalAlignment = Alignment.CenterVertically,
+private fun BoxScope.WheelRow(offset: Int, content: @Composable () -> Unit) {
+    val alignment = when {
+        offset < 0 -> Alignment.BottomCenter
+        offset > 0 -> Alignment.TopCenter
+        else -> Alignment.Center
+    }
+    Column(
+        // Next to the selected row, with air between the two.
+        modifier = Modifier.align(alignment).padding(vertical = if (offset == 0) 0.dp else 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.width(2.dp).fillMaxHeight(0.62f).background(if (selected) Ink.Amber else Ink.Black))
-        Spacer(Modifier.width(10.dp))
-        Column(verticalArrangement = Arrangement.Center) { content() }
+        content()
     }
 }
 
@@ -221,10 +236,10 @@ fun Notice(
                     // The footer is short and can sit low; this keeps the wide headline off the top.
                     Spacer(Modifier.height(14.dp))
                 }
-                Serif(headline, Modifier.width(132.dp), size = 22.sp, maxLines = 2, align = TextAlign.Center)
+                Serif(headline, Modifier.width(136.dp), size = 22.sp, maxLines = 2, align = TextAlign.Center)
                 if (hint != null) {
                     Spacer(Modifier.height(4.dp))
-                    Mono(hint, Modifier.width(148.dp), maxLines = hintLines, align = TextAlign.Center, color = Ink.Dim)
+                    Mono(tied(hint), Modifier.width(148.dp), maxLines = hintLines, align = TextAlign.Center, color = Ink.Dim)
                 }
                 if (action != null) {
                     Spacer(Modifier.height(8.dp))
@@ -234,7 +249,7 @@ fun Notice(
                     Mono(
                         footer,
                         Modifier.tap(onClick = onFooter).padding(horizontal = 18.dp, vertical = 10.dp),
-                        color = Ink.Dim,
+                        color = Ink.Chalk2,
                     )
                 }
             }
@@ -242,11 +257,39 @@ fun Notice(
     }
 }
 
-/** Mono line "project · status", with the status in amber when the session waits for the user. */
-private fun statusText(session: Session, now: Long, withProject: Boolean): AnnotatedString = buildAnnotatedString {
-    if (withProject && session.project.isNotBlank()) append("${session.project} · ")
-    withStyle(SpanStyle(color = if (needsUser(session)) Ink.Amber else Ink.Dim)) { append(statusLine(session, now)) }
+/** Keeps "el Mac" and "Claude Code" on one line when a centred hint wraps. */
+private fun tied(text: String): String = text.replace(" el Mac", " el\u00A0Mac").replace("Claude Code", "Claude\u00A0Code")
+
+/** The status on a line of its own, whole: amber when the session waits for the user. */
+@Composable
+private fun StatusLabel(session: Session, now: Long, size: TextUnit = 11.sp) {
+    val waits = needsUser(session)
+    Mono(statusLabel(session, now), size = size, color = if (waits) Ink.Amber else Ink.Chalk2, bold = waits)
 }
+
+/**
+ * "project · detail" on one line no wider than [maxWidth]. The detail (what it is doing, since
+ * when) is never cut: when the line is too long, the project name is the part that shrinks.
+ */
+@Composable
+private fun ContextLine(project: String, detail: String?, maxWidth: Dp, color: Color = Ink.Dim, size: TextUnit = 10.sp) {
+    val name = project.trim()
+    if (name.isEmpty() && detail.isNullOrEmpty()) return
+    Row(Modifier.widthIn(max = maxWidth), verticalAlignment = Alignment.CenterVertically) {
+        if (name.isNotEmpty()) Mono(name, Modifier.weight(1f, fill = false), size = size, color = color)
+        if (!detail.isNullOrEmpty()) Mono(if (name.isEmpty()) detail else " · $detail", size = size, color = color)
+    }
+}
+
+/** A short rule between two parts of a page. */
+@Composable
+private fun Hairline(width: Dp = 28.dp) {
+    Box(Modifier.width(width).height(1.dp).background(Ink.Rule))
+}
+
+/** The project, unless the title already is it (a session with no title shows its project). */
+private fun projectOf(session: Session): String =
+    session.project.trim().takeIf { it != displayTitle(session) }.orEmpty()
 
 // ---------------------------------------------------------------------------------------------
 // (a) Sessions
@@ -260,6 +303,7 @@ fun SessionsScreen(
     onOpen: (Session) -> Unit,
     onSettings: () -> Unit,
     onRetry: () -> Unit,
+    startIndex: Int = 0,
 ) {
     val state = ui.state
     when {
@@ -278,26 +322,22 @@ fun SessionsScreen(
                 // The last row is the way into settings; it reads as a command, not as a session.
                 Wheel(
                     count = sessions.size + 1,
-                    rowHeight = 62.dp,
+                    rowHeight = SESSION_ROW,
                     active = active,
                     onClick = { index -> sessions.getOrNull(index)?.let(onOpen) ?: onSettings() },
+                    startIndex = startIndex,
                     key = { index -> sessions.getOrNull(index)?.id ?: "settings" },
-                ) { index, selected ->
+                    crown = if (ui.link == Link.ONLINE) ({ Mark() }) else null,
+                ) { index, offset ->
                     val session = sessions.getOrNull(index)
-                    WheelRow(selected) {
-                        if (session == null) {
-                            Mono(Texts.SETTINGS, size = 13.sp, color = Ink.Chalk2)
-                        } else {
-                            Serif(displayTitle(session), size = if (selected) 21.sp else 18.sp)
-                            Spacer(Modifier.height(2.dp))
-                            Mono(statusText(session, now, withProject = true))
-                        }
+                    WheelRow(offset) {
+                        if (session == null) SettingsRow(offset) else SessionRow(session, now, offset)
                     }
                 }
                 if (ui.link != Link.ONLINE) {
                     Mono(
                         Texts.OFFLINE,
-                        Modifier.align(Alignment.TopCenter).padding(top = 14.dp).background(Ink.Black).padding(horizontal = 6.dp),
+                        Modifier.align(Alignment.TopCenter).padding(top = 12.dp).background(Ink.Black).padding(horizontal = 6.dp),
                         size = 10.sp,
                         color = Ink.Ember,
                     )
@@ -307,48 +347,56 @@ fun SessionsScreen(
     }
 }
 
+/** Tall enough for a status, a title on two lines and the project, in the middle of the circle. */
+private val SESSION_ROW = 86.dp
+
+/**
+ * Selected: the status on its own line, the title on up to two, then the project. Above or
+ * below the selected one, where the circle is narrow, a session is its title on one line, with
+ * an amber point when it waits for the user; one click of the bezel shows the rest.
+ */
+@Composable
+private fun SessionRow(session: Session, now: Long, offset: Int) {
+    val title = displayTitle(session)
+    if (offset == 0) {
+        StatusLabel(session, now)
+        Spacer(Modifier.height(3.dp))
+        Title(title, maxWidth = 156.dp, size = 21.sp)
+        Spacer(Modifier.height(3.dp))
+        // A request is on a timer: the time left takes the place of the detail.
+        val detail = session.livePending(now)?.let { countdownText(remainingSeconds(it, now)) } ?: statusDetail(session, now)
+        ContextLine(projectOf(session), detail, maxWidth = 136.dp)
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (needsUser(session)) {
+                Box(Modifier.size(5.dp).background(Ink.Amber, CircleShape))
+                Spacer(Modifier.width(6.dp))
+            }
+            Title(title, maxWidth = 106.dp, size = 16.sp, color = Ink.Dim, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun SettingsRow(offset: Int) {
+    if (offset == 0) {
+        Mono(Texts.SETTINGS, size = 15.sp, color = Ink.Chalk)
+        Spacer(Modifier.height(3.dp))
+        Mono(Texts.SETTINGS_HINT, size = 10.sp, color = Ink.Dim)
+    } else {
+        Mono(Texts.SETTINGS, size = 12.sp, color = Ink.Dim)
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // (b) Session detail
 // ---------------------------------------------------------------------------------------------
 
-/** A column that scrolls with touch and, one step per click, with the bezel. */
-@Composable
-private fun BezelColumn(active: Boolean, content: @Composable () -> Unit) {
-    val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    val step = with(LocalDensity.current) { 56.dp.toPx() }
-    var goal by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(scroll.isScrollInProgress) {
-        if (!scroll.isScrollInProgress) goal = scroll.value.toFloat()
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .edgeFade(26.dp)
-            .rotaryDetents(enabled = active) { steps ->
-                val next = (goal + steps * step).coerceIn(0f, scroll.maxValue.toFloat())
-                if (next == goal) {
-                    false
-                } else {
-                    goal = next
-                    scope.launch { scroll.animateScrollTo(next.toInt()) }
-                    true
-                }
-            }
-            .verticalScroll(scroll)
-            // Top and bottom are the narrow parts of a round screen: start lower, end higher.
-            // 132 dp of width fit the circle from 26 dp below its top to 26 dp above its bottom.
-            .padding(start = 30.dp, end = 30.dp, top = 34.dp, bottom = 64.dp),
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun Hairline(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(1.dp).background(Ink.Line))
-}
-
+/**
+ * The screen opens on what matters now, centred in the circle: the status, the title, the one
+ * action the watch can take (or a line saying why there is none), and the project. The last
+ * message follows below; a little of it shows at the bottom to say it is there.
+ */
 @Composable
 fun DetailScreen(
     session: Session,
@@ -357,42 +405,64 @@ fun DetailScreen(
     active: Boolean,
     onAnswer: (Pending) -> Unit,
     onWrite: () -> Unit,
+    startScroll: Dp = 0.dp,
 ) {
     val pending = session.livePending(now)
-    BezelColumn(active) {
-        Mono(
-            if (offline) AnnotatedString(Texts.OFFLINE) else statusText(session, now, withProject = true),
-            color = if (offline) Ink.Ember else Ink.Dim,
-        )
-        Spacer(Modifier.height(3.dp))
-        Serif(displayTitle(session), size = 22.sp, maxLines = 2)
-        Spacer(Modifier.height(10.dp))
-
-        // The action comes first, in the wide middle of the screen: neither a long title nor a
-        // long answer may push it out of reach.
+    val message = remember(session.lastMessage) { plainProse(session.lastMessage) }
+    val asked = pending?.summary?.trim()?.takeIf { it.isNotEmpty() && it != pending.tool.trim() }
+    RoundColumn(
+        active = active,
+        startScroll = startScroll,
+        more = {
+            // What it asks for comes before the older message: it is what "Responder" is about.
+            if (asked != null) {
+                Spacer(Modifier.height(12.dp))
+                Hairline()
+                Spacer(Modifier.height(10.dp))
+                Mono(asked, Modifier.width(140.dp), size = 11.sp, color = Ink.Chalk2, maxLines = 4, align = TextAlign.Center)
+            }
+            if (message.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Hairline()
+                Spacer(Modifier.height(10.dp))
+                ProseLines(message, width = 150.dp)
+            }
+        },
+    ) {
+        if (offline) {
+            Mono(Texts.OFFLINE, size = 11.sp, color = Ink.Ember)
+        } else {
+            StatusLabel(session, now)
+        }
+        Spacer(Modifier.height(4.dp))
+        Title(displayTitle(session), maxWidth = 152.dp, size = 22.sp)
         when {
             pending != null -> {
-                Target(Texts.ANSWER, Modifier.fillMaxWidth(), primary = true, enabled = !offline) { onAnswer(pending) }
                 Spacer(Modifier.height(8.dp))
-                Mono("${pending.tool} · ${countdownText(remainingSeconds(pending, now))}", color = Ink.Amber)
-                Spacer(Modifier.height(2.dp))
-                Mono(pending.summary, maxLines = 3, color = Ink.Chalk2)
+                Target(Texts.ANSWER, Modifier.width(132.dp), primary = true, enabled = !offline) { onAnswer(pending) }
+                Spacer(Modifier.height(6.dp))
+                ContextLine(pending.tool.trim(), countdownText(remainingSeconds(pending, now)), 112.dp, color = Ink.Amber, size = 11.sp)
             }
-            session.status == Status.IDLE ->
-                Target(Texts.WRITE, Modifier.fillMaxWidth(), primary = true, enabled = !offline, onClick = onWrite)
-            session.status == Status.WAITING -> Mono(Texts.ANSWER_ON_MAC, maxLines = 2, color = Ink.Amber)
-            session.status == Status.WORKING -> Mono(Texts.WORKING_NOTE, maxLines = 2, color = Ink.Faint)
-            session.status == Status.ENDED -> Mono(Texts.ENDED_NOTE, color = Ink.Faint)
-            else -> Unit
-        }
-
-        Spacer(Modifier.height(14.dp))
-        Hairline()
-        Spacer(Modifier.height(12.dp))
-        if (session.lastMessage.isBlank()) {
-            Mono(Texts.NO_MESSAGE, color = Ink.Faint)
-        } else {
-            Serif(session.lastMessage.trim(), size = 17.sp, color = Ink.Chalk2, italic = false, maxLines = Int.MAX_VALUE)
+            session.status == Status.IDLE -> {
+                Spacer(Modifier.height(8.dp))
+                Target(Texts.WRITE, Modifier.width(132.dp), primary = true, enabled = !offline, onClick = onWrite)
+                Spacer(Modifier.height(6.dp))
+                ContextLine(projectOf(session), statusDetail(session, now), 112.dp)
+            }
+            else -> {
+                val note = when (session.status) {
+                    Status.WAITING -> Texts.ON_MAC_NOTE
+                    Status.WORKING -> Texts.WORKING_NOTE
+                    Status.UNKNOWN -> Texts.UNKNOWN_NOTE
+                    else -> null
+                }
+                if (note != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Mono(note, Modifier.width(140.dp), maxLines = 2, align = TextAlign.Center, color = Ink.Chalk2)
+                }
+                Spacer(Modifier.height(8.dp))
+                ContextLine(projectOf(session), statusDetail(session, now), 124.dp)
+            }
         }
     }
 }
@@ -422,12 +492,19 @@ private sealed interface Asking {
  * wide enough for two of them; the countdown and the session's name take the narrow ends.
  */
 @Composable
-fun PermissionScreen(session: Session?, pendingId: String, now: Long, active: Boolean, onDone: () -> Unit) {
+fun PermissionScreen(
+    session: Session?,
+    pendingId: String,
+    now: Long,
+    active: Boolean,
+    onDone: () -> Unit,
+    armDelayMs: Long = 600,
+) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     var phase by remember { mutableStateOf<Asking>(Asking.Open) }
-    var armed by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf(armDelayMs <= 0) }
     var error by remember { mutableStateOf<String?>(null) }
     // The request as last seen, so the screen keeps its text while the outcome is shown.
     val pending = session?.pending?.takeIf { it.id == pendingId }
@@ -436,7 +513,7 @@ fun PermissionScreen(session: Session?, pendingId: String, now: Long, active: Bo
     val shown = lastSeen[0]
 
     LaunchedEffect(Unit) {
-        delay(600)
+        delay(armDelayMs)
         armed = true
     }
     // Keep the screen awake while the clock runs.
@@ -484,7 +561,7 @@ fun PermissionScreen(session: Session?, pendingId: String, now: Long, active: Bo
 
     val closed = phase as? Asking.Closed
     if (closed != null) {
-        Notice(closed.text, hint = shown?.let { it.summary.ifBlank { it.tool } }, lit = closed.good, hintLines = 1)
+        Notice(closed.text, hint = shown?.let { it.summary.ifBlank { it.tool } }, lit = closed.good, hintLines = 2)
         return
     }
 
@@ -563,7 +640,7 @@ fun PermissionScreen(session: Session?, pendingId: String, now: Long, active: Bo
                 if (problem != null) {
                     Mono(problem, size = 10.sp, color = Ink.Ember, maxLines = 2, align = TextAlign.Center)
                 } else {
-                    Serif(session?.let(::displayTitle).orEmpty(), size = 14.sp, color = Ink.Dim, align = TextAlign.Center)
+                    Title(session?.let(::displayTitle).orEmpty(), maxWidth = d * 0.58f, size = 14.sp, color = Ink.Dim, maxLines = 1)
                 }
             }
         }
@@ -613,7 +690,7 @@ private sealed interface Choice {
 
 /** Ways to say something: dictate when the watch can, type, or one of the short replies. */
 @Composable
-fun MessageScreen(active: Boolean, onText: (String) -> Unit, onKeyboard: () -> Unit) {
+fun MessageScreen(active: Boolean, onText: (String) -> Unit, onKeyboard: () -> Unit, startIndex: Int = 0) {
     val context = LocalContext.current
     val canDictate = remember { context.canHandle(dictationIntent()) }
     val choices = remember(canDictate) {
@@ -643,8 +720,9 @@ fun MessageScreen(active: Boolean, onText: (String) -> Unit, onKeyboard: () -> U
 
     Wheel(
         count = choices.size,
-        rowHeight = 50.dp,
+        rowHeight = 52.dp,
         active = active,
+        startIndex = startIndex,
         onClick = { index ->
             when (val choice = choices[index]) {
                 Choice.Dictate -> try {
@@ -656,12 +734,17 @@ fun MessageScreen(active: Boolean, onText: (String) -> Unit, onKeyboard: () -> U
                 is Choice.Quick -> onText(choice.text)
             }
         },
-    ) { index, selected ->
-        WheelRow(selected) {
+    ) { index, offset ->
+        // Every row is one short line, so all of them sit in the middle of their row.
+        WheelRow(offset = 0) {
+            val selected = offset == 0
             when (val choice = choices[index]) {
-                Choice.Dictate -> Mono(Texts.DICTATE.lowercase(), size = 14.sp, color = Ink.Amber)
-                Choice.Keyboard -> Mono(Texts.KEYBOARD.lowercase(), size = 14.sp, color = Ink.Chalk2)
-                is Choice.Quick -> Serif(choice.text, size = 22.sp)
+                Choice.Dictate ->
+                    Mono(Texts.DICTATE.lowercase(), size = if (selected) 15.sp else 12.sp, color = if (selected) Ink.Amber else Ink.Dim)
+                Choice.Keyboard ->
+                    Mono(Texts.KEYBOARD.lowercase(), size = if (selected) 15.sp else 12.sp, color = if (selected) Ink.Chalk else Ink.Dim)
+                is Choice.Quick ->
+                    Serif(choice.text, size = if (selected) 24.sp else 18.sp, color = if (selected) Ink.Chalk else Ink.Dim)
             }
         }
     }
@@ -682,7 +765,7 @@ fun KeyboardScreen(onText: (String) -> Unit) {
         modifier = Modifier.fillMaxSize().padding(start = 34.dp, end = 34.dp, top = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Mono(Texts.MESSAGE_LABEL.lowercase(), color = Ink.Faint)
+        Mono(Texts.MESSAGE_LABEL.lowercase(), color = Ink.Dim)
         Spacer(Modifier.height(6.dp))
         BasicTextField(
             value = text,
@@ -695,7 +778,7 @@ fun KeyboardScreen(onText: (String) -> Unit) {
             keyboardActions = KeyboardActions(onDone = { done() }),
         )
         Spacer(Modifier.height(4.dp))
-        Hairline()
+        Hairline(width = 124.dp)
         Spacer(Modifier.height(10.dp))
         Target(Texts.DONE, Modifier.width(110.dp), primary = true, enabled = text.isNotBlank(), onClick = ::done)
     }
@@ -727,19 +810,20 @@ fun ConfirmScreen(session: Session?, sessionId: String, text: String, active: Bo
         return
     }
 
-    BezelColumn(active) {
-        Mono("para ${session?.let(::displayTitle) ?: "…"}", color = Ink.Faint, maxLines = 2)
+    RoundColumn(active) {
+        Title("${Texts.TO} ${session?.let(::displayTitle) ?: "…"}", maxWidth = 116.dp, size = 15.sp, color = Ink.Dim, maxLines = 1)
         Spacer(Modifier.height(6.dp))
-        Serif(text, size = 21.sp, maxLines = Int.MAX_VALUE)
-        Spacer(Modifier.height(12.dp))
+        // A short reply reads as a title; a dictated paragraph needs the room.
+        ProseLines(text, width = 152.dp, size = if (text.length <= 40) 22.sp else 18.sp, color = Ink.Chalk, italic = true)
+        Spacer(Modifier.height(10.dp))
         // Next to the button that was just pressed, wherever a long message has scrolled it.
         error?.let {
-            Mono(it, color = Ink.Ember, maxLines = 3)
+            Mono(it, Modifier.width(140.dp), color = Ink.Ember, maxLines = 3, align = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
         }
         Target(
             if (phase == Sending.Busy) Texts.SENDING else Texts.SEND,
-            Modifier.fillMaxWidth(),
+            Modifier.width(124.dp),
             primary = true,
             enabled = phase == Sending.Ready,
         ) {
@@ -763,39 +847,45 @@ fun ConfirmScreen(session: Session?, sessionId: String, text: String, active: Bo
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-fun SettingsScreen(link: Link, active: Boolean, onReconnect: () -> Unit) {
+fun SettingsScreen(link: Link, active: Boolean, onReconnect: () -> Unit, startScroll: Dp = 0.dp) {
     val context = LocalContext.current.applicationContext
     var alerts by remember { mutableStateOf(Prefs.alertsEnabled(context)) }
-    BezelColumn(active) {
-        Serif(Texts.ALERTS, size = 22.sp)
-        Spacer(Modifier.height(4.dp))
+    RoundColumn(
+        active = active,
+        startScroll = startScroll,
+        more = {
+            Spacer(Modifier.height(12.dp))
+            Hairline()
+            Spacer(Modifier.height(12.dp))
+            Mono(
+                when (link) {
+                    Link.ONLINE -> "mac · en línea"
+                    Link.CONNECTING -> "mac · conectando"
+                    Link.NOT_CONFIGURED -> "mac · sin conectar"
+                    Link.UNAUTHORIZED -> "mac · clave caducada"
+                    Link.UNREACHABLE -> "mac · ${Texts.OFFLINE}"
+                },
+                color = if (link == Link.ONLINE) Ink.Chalk2 else Ink.Ember,
+            )
+            Spacer(Modifier.height(8.dp))
+            Target(Texts.RECONNECT, Modifier.width(132.dp), onClick = onReconnect)
+        },
+    ) {
+        Serif(Texts.ALERTS, size = 23.sp)
+        Spacer(Modifier.height(2.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().height(48.dp).tap {
+            modifier = Modifier.width(132.dp).height(48.dp).tap {
                 alerts = !alerts
                 Prefs.setAlertsEnabled(context, alerts)
             },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Mono(if (alerts) Texts.ALERTS_ON else Texts.ALERTS_OFF, size = 13.sp, color = if (alerts) Ink.Amber else Ink.Dim)
+            Mono(if (alerts) Texts.ALERTS_ON else Texts.ALERTS_OFF, size = 13.sp, color = if (alerts) Ink.Amber else Ink.Chalk2)
             Switch(alerts)
         }
-        Mono(Texts.ALERTS_NOTE, maxLines = 4, color = Ink.Dim, size = 10.sp)
-        Spacer(Modifier.height(14.dp))
-        Hairline()
-        Spacer(Modifier.height(12.dp))
-        Mono(
-            when (link) {
-                Link.ONLINE -> "mac · en línea"
-                Link.CONNECTING -> "mac · conectando"
-                Link.NOT_CONFIGURED -> "mac · sin conectar"
-                Link.UNAUTHORIZED -> "mac · clave caducada"
-                Link.UNREACHABLE -> "mac · ${Texts.OFFLINE}"
-            },
-            color = if (link == Link.ONLINE) Ink.Dim else Ink.Ember,
-        )
-        Spacer(Modifier.height(8.dp))
-        Target(Texts.RECONNECT, Modifier.fillMaxWidth(), onClick = onReconnect)
+        Spacer(Modifier.height(2.dp))
+        Mono(Texts.ALERTS_NOTE, Modifier.width(148.dp), maxLines = 4, color = Ink.Dim, size = 10.sp, align = TextAlign.Center)
     }
 }
 
@@ -806,11 +896,11 @@ private fun Switch(on: Boolean) {
     Canvas(Modifier.size(width = 36.dp, height = 20.dp)) {
         val radius = size.height / 2
         drawRoundRect(
-            if (on) Ink.Amber else Ink.Rule,
+            if (on) Ink.Amber else Ink.Faint,
             style = Stroke(1.dp.toPx()),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
         )
         val x = radius + (size.width - 2 * radius) * position
-        drawCircle(if (on) Ink.Amber else Ink.Faint, radius - 4.dp.toPx(), Offset(x, radius))
+        drawCircle(if (on) Ink.Amber else Ink.Dim, radius - 4.dp.toPx(), Offset(x, radius))
     }
 }

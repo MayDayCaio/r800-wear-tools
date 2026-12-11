@@ -24,8 +24,9 @@ The bridge speaks plain HTTP, and the token never travels: it is the key of an H
 
 ## Screens
 
-- **Sessions.** Whoever waits for you comes first. One row sits in the middle of the round screen; each click of the bezel moves one row, with a tick.
-- **Session.** Status, title, the action, then the last message. The bezel scrolls it. A message to a busy session says "La sesión está ocupada"; if the Mac cannot start Claude, "Claude no está disponible en el Mac".
+- **Opening the app** while a session asks for permission goes straight to the request (the one that expires first), also when the app was already open in the background; from a notification or the tile it goes to that session, and to its request if it has one. It never changes the screen once you have touched something, and a message you were writing stays under the request.
+- **Sessions.** Whoever waits for you comes first. One row sits in the middle of the round screen, with its status on a line of its own, the title on up to two lines (cut after a whole word) and the project; the rows above and below show only their title. Each click of the bezel moves one row, with a tick.
+- **Session.** Composed for the circle and centred: status, title, the one action (or a line saying why there is none), then the last message. Whatever scrolls towards the top or the bottom narrows with the screen instead of being cut, and the last line can rise to the middle. The bezel scrolls it. A message to a busy session says "La sesión está ocupada"; if the Mac cannot start Claude, "Claude no está disponible en el Mac".
 - **Permission.** The tool, what it wants to do, and the time left running around the rim. "Denegar" and "Permitir" have the same size: allowing runs a command on the Mac and cannot be undone, so it is not made easier to hit. Both ignore touches for the first 0.6 s, so a tap meant for the previous screen cannot answer. Denying needs no confirmation. If time runs out: "Caducó: decide en el Mac". The watch never allows on its own. The request is shown whole and scrolls (touch or bezel). "Permitir" is offered only when the watch can show everything: a `Bash`, `Write`, `Edit`, `MultiEdit` or `NotebookEdit` request that the bridge marks as `complete` (the summary is the whole command or path). For anything else there is only "Denegar", in the same place, and the note "Permitir: en el Mac" where the other button would be. An answer that arrives after the bridge let the request go says "Caducó: decide en el Mac".
 - **Message**, only for an idle session. Dictation when the watch has a speech recogniser, the system keyboard otherwise, and four one-tap replies. You always read the text back before it is sent.
 - **Empty and error states** say what happens and what to do: "Abre Reloj en el Mac y pulsa Conectar".
@@ -57,9 +58,13 @@ Only those two values leave the app: no session ids, messages, projects or token
 
 The permission is `normal` because the launcher and this app are debug builds signed with different keys, so a signature permission would not work. Any app installed on the watch can request it.
 
+## Screenshots without a watch
+
+`./gradlew testDebugUnitTest` also draws every screen and state off-device (Roborazzi on Robolectric native graphics, the real fonts and strings) at the watch's geometry, 360 × 360 px at 300 dpi, round, and writes one PNG per state to `screenshots/` and contact sheets of six to `screenshots/sheets/`. The PNGs are the round screen on black, like a screenshot from the watch; on the sheets the corners outside the circle are grey, so anything that reaches the rim shows cut against it. Nothing is asserted about pixels: the pictures are for eyes. The scenarios are in `ScreenshotTest.kt`; add one with a `shot("name") { … }` line.
+
 ## Code
 
-Decisions live in pure Kotlin with JUnit tests: `Model.kt` (protocol parsing), `Logic.kt` (order, urgency, labels, countdown, what to notify, polling pace), `Signing.kt` (the request signature, with the protocol's test vector pinned in `SigningTest`), `BridgeClient.kt` (HTTP, tested against a fake bridge on 127.0.0.1) and `ConfigStore.kt`. `Bridge.kt` owns the single poll loop shared by the activity, the service, the tile and the provider.
+Decisions live in pure Kotlin with JUnit tests: `Model.kt` (protocol parsing), `Logic.kt` (order, urgency, labels, countdown, what to notify, polling pace), `Signing.kt` (the request signature, with the protocol's test vector pinned in `SigningTest`), `BridgeClient.kt` (HTTP, tested against a fake bridge on 127.0.0.1) and `ConfigStore.kt`. `Round.kt` has the geometry of the round screen (how much a line must shrink to stay inside the rim) and the page that uses it. `Bridge.kt` owns the single poll loop shared by the activity, the service, the tile and the provider.
 
 ## Fonts
 

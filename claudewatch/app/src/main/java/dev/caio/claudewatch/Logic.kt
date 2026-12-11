@@ -50,6 +50,25 @@ fun sortSessions(sessions: List<Session>, now: Long): List<Session> =
 fun mostUrgent(state: BridgeState?, now: Long): Session? =
     state?.sessions?.let { sortSessions(it, now) }?.firstOrNull { it.status != Status.ENDED }
 
+/**
+ * Where the app goes when it is opened. With [wanted] (the session a notification or the tile
+ * asked for) it is that session, on its permission request if it holds one; null when the bridge
+ * no longer lists it. On a plain opening it is the permission request that expires first, since
+ * that is what the user raised the wrist for; null when nobody asks.
+ */
+data class Landing(val sessionId: String, val pendingId: String?)
+
+fun landing(state: BridgeState, wanted: String?, now: Long): Landing? {
+    if (wanted != null) {
+        val session = state.sessions.firstOrNull { it.id == wanted } ?: return null
+        return Landing(session.id, session.livePending(now)?.id)
+    }
+    return state.sessions
+        .mapNotNull { session -> session.livePending(now)?.let { session to it } }
+        .minWithOrNull(compareBy({ it.second.expiresAt }, { it.first.id }))
+        ?.let { (session, pending) -> Landing(session.id, pending.id) }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Words (Spanish, Spain)
 // ---------------------------------------------------------------------------------------------
@@ -87,10 +106,12 @@ object Texts {
     const val KEYBOARD = "Teclado"
     const val DONE = "Listo"
     const val MESSAGE_LABEL = "Mensaje"
-    const val NO_MESSAGE = "Sin mensajes todavía"
     const val ANSWER_ON_MAC = "Te espera: responde en el Mac"
-    const val ENDED_NOTE = "Sesión terminada"
+    const val ON_MAC_NOTE = "Responde en el Mac"
+    const val UNKNOWN_NOTE = "Míralo en el Mac"
     const val WORKING_NOTE = "Cuando acabe podrás escribirle"
+    const val SETTINGS_HINT = "avisos y conexión"
+    const val TO = "para"
     const val NOW = "ahora"
     const val ALERTS = "Avisos"
     const val ALERTS_ON = "activados"
@@ -105,8 +126,47 @@ object Texts {
     val QUICK_REPLIES = listOf("Continúa", "Sí", "No", "Para")
 }
 
+private val WHITESPACE = Regex("\\s+")
+
+/** The title on one line: a raw first prompt can bring line breaks and runs of spaces. */
 fun displayTitle(session: Session): String =
-    session.title.trim().ifEmpty { session.project.trim().ifEmpty { Texts.UNTITLED } }
+    session.title.trim().replace(WHITESPACE, " ").ifEmpty { session.project.trim().ifEmpty { Texts.UNTITLED } }
+
+/** Marks left hanging when a sentence is cut after a word. */
+private val HANGING = charArrayOf(',', ';', ':', '.', '…', '-', '–', '—', '(', '[', '«', '"', '\'', '¿', '¡')
+
+/**
+ * [text] when it [fits]; otherwise as many of its whole words as fit, with an ellipsis. A title
+ * is never cut in the middle of a word. When not even the first word fits, [text] comes back
+ * whole and the caller's own overflow rule applies.
+ */
+fun fitWords(text: String, fits: (String) -> Boolean): String {
+    val flat = text.trim().replace(WHITESPACE, " ")
+    if (flat.isEmpty() || fits(flat)) return flat
+    val words = flat.split(' ')
+    for (count in words.size - 1 downTo 1) {
+        val candidate = words.take(count).joinToString(" ").trimEnd(*HANGING).trimEnd() + "…"
+        if (candidate.length > 1 && fits(candidate)) return candidate
+    }
+    return flat
+}
+
+/**
+ * A message from Claude as plain lines for a small screen: Markdown emphasis, code marks and
+ * heading marks go away, list items start with a middle dot, blank lines collapse to one.
+ */
+fun plainProse(text: String): String =
+    text.trim().lines().joinToString("\n") { raw ->
+        val line = raw.trim()
+        when {
+            line.startsWith("```") -> ""
+            else -> line
+                .replace(Regex("^#{1,6}\\s+"), "")
+                .replace(Regex("^[-*+]\\s+"), "· ")
+                .replace("**", "")
+                .replace("`", "")
+        }
+    }.replace(Regex("\n{3,}"), "\n\n").trim()
 
 /** Short status in lower case, the way the mono lines read. */
 fun statusLabel(session: Session, now: Long): String = when (session.status) {
@@ -128,14 +188,17 @@ fun agoText(then: Long, now: Long): String {
     }
 }
 
-/** Second line of a row: what it is doing and, when it is not doing anything, since when. */
+/** What goes with the status: what it is doing or, when it is not doing anything, since when. */
+fun statusDetail(session: Session, now: Long): String? = when (session.status) {
+    Status.WORKING -> session.activity
+    Status.IDLE, Status.ENDED -> agoText(session.updatedAt, now)
+    else -> null
+}
+
+/** Status and its detail on one line, the status first so that it is never the part cut. */
 fun statusLine(session: Session, now: Long): String {
     val label = statusLabel(session, now)
-    return when (session.status) {
-        Status.WORKING -> session.activity?.let { "$label · $it" } ?: label
-        Status.IDLE, Status.ENDED -> "$label · ${agoText(session.updatedAt, now)}"
-        else -> label
-    }
+    return statusDetail(session, now)?.let { "$label · $it" } ?: label
 }
 
 /** True when the row should carry the accent: the user is the one holding it up. */

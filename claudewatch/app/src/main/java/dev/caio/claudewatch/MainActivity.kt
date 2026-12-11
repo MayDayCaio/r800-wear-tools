@@ -2,6 +2,7 @@ package dev.caio.claudewatch
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -13,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -24,22 +26,34 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.wear.compose.foundation.SwipeToDismissKeys
 import androidx.wear.compose.material3.SwipeToDismissBox
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * One opening of the app: a launch, a return from the background, a tap on a notification or on
+ * the tile. [atMs] is `elapsedRealtime` at that moment.
+ */
+data class Opening(val seq: Int, val atMs: Long)
 
 class MainActivity : ComponentActivity() {
     /** Session asked for by a notification or the tile; cleared once the app has opened it. */
     private val wanted = mutableStateOf<String?>(null)
+    private val opening = mutableStateOf(Opening(0, 0L))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) wanted.value = intent?.getStringExtra(EXTRA_SESSION)
-        setContent { ClaudeApp(wanted, onExit = ::finish) }
+        setContent { ClaudeApp(wanted, opening.value, onExit = ::finish) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra(EXTRA_SESSION)?.let { wanted.value = it }
+        intent.getStringExtra(EXTRA_SESSION)?.let {
+            wanted.value = it
+            opened()
+        }
     }
 
     override fun onStart() {
@@ -50,12 +64,17 @@ class MainActivity : ComponentActivity() {
         Bridge.retryNow()
         // The toggle is on by default: opening the app once is what starts the alerts.
         AlertService.sync(this)
+        opened()
     }
 
     override fun onStop() {
         Bridge.foreground.value = false
         Bridge.release()
         super.onStop()
+    }
+
+    private fun opened() {
+        opening.value = Opening(opening.value.seq + 1, SystemClock.elapsedRealtime())
     }
 }
 
@@ -70,8 +89,29 @@ sealed interface Screen {
     data class Confirm(val sessionId: String, val text: String) : Screen
 }
 
+/**
+ * The back stack after an opening lands on [landing]. Normally it is the list, the session and,
+ * if it asks for permission, the request on top, so that "back" walks out the usual way.
+ * [explicit]: the user asked for this session (notification, tile). Otherwise, a user who was
+ * writing a message keeps it: the request goes on top and answering it returns to the message.
+ */
+fun stackFor(stack: List<Screen>, landing: Landing, explicit: Boolean): List<Screen> {
+    val request = landing.pendingId?.let { Screen.Permission(landing.sessionId, it) }
+    val top = stack.lastOrNull()
+    val writing = top is Screen.Message || top is Screen.Keyboard || top is Screen.Confirm
+    return when {
+        // Already there (the app comes back with the request still open): nothing moves.
+        request != null && top == request -> stack
+        !explicit && writing && request != null -> stack + request
+        else -> listOfNotNull(Screen.Sessions, Screen.Detail(landing.sessionId), request)
+    }
+}
+
+/** How long after an opening a permission request still takes the screen by itself. */
+private const val OPENING_WINDOW_MS = 4_000L
+
 @Composable
-fun ClaudeApp(wanted: MutableState<String?>, onExit: () -> Unit) {
+fun ClaudeApp(wanted: MutableState<String?>, opening: Opening, onExit: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val ui by Bridge.ui.collectAsState()
@@ -83,32 +123,41 @@ fun ClaudeApp(wanted: MutableState<String?>, onExit: () -> Unit) {
         }
     }
     val stack = remember { mutableStateListOf<Screen>(Screen.Sessions) }
-    var opened by remember { mutableStateOf(false) }
+    // Counts what the user does with the stack, to tell it from what an opening does.
+    var moves by remember { mutableIntStateOf(0) }
 
     fun pop() {
+        moves++
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
 
-    // Open on the session a notification or the tile asked for. On a plain launch, go straight
-    // to a permission request if one is waiting: that is what the user came for, and it is on a
-    // timer. This happens once per launch, never while the user is already doing something.
-    LaunchedEffect(wanted.value, ui.state != null) {
-        val state = ui.state ?: return@LaunchedEffect
-        val id = wanted.value
-        val current = ui.now()
-        val session = when {
-            id != null -> state.sessions.firstOrNull { it.id == id }
-            !opened -> state.sessions.firstOrNull { it.livePending(current) != null }
-            else -> null
+    // Every time the app is opened (launched, brought back, or from a notification or the tile)
+    // it goes to the session that was asked for and, above all, straight to a permission request
+    // that is waiting: that is what the user raised the wrist for, and it is on a timer. The
+    // state on screen may be older than the request, so this keeps looking for a few seconds,
+    // until the first fresh state has had time to arrive, and stops as soon as the user does
+    // anything: the screen never changes under a finger.
+    LaunchedEffect(opening.seq) {
+        if (opening.seq == 0) return@LaunchedEffect
+        val movesAtOpening = moves
+        var target = wanted.value
+        withTimeoutOrNull(OPENING_WINDOW_MS) {
+            Bridge.ui.first { latest ->
+                if (moves != movesAtOpening) return@first true
+                wanted.value?.let { target = it }
+                val state = latest.state ?: return@first false
+                val landing = landing(state, target, latest.now()) ?: return@first false
+                val next = stackFor(stack, landing, explicit = wanted.value != null)
+                wanted.value = null
+                if (stack.toList() != next) {
+                    stack.clear()
+                    stack.addAll(next)
+                }
+                // A session that was asked for may start asking for permission a moment later.
+                landing.pendingId != null
+            }
         }
-        opened = true
         wanted.value = null
-        if (session != null) {
-            stack.clear()
-            stack += Screen.Sessions
-            stack += Screen.Detail(session.id)
-            session.livePending(current)?.let { stack += Screen.Permission(session.id, it.id) }
-        }
     }
 
     BackHandler(enabled = stack.size > 1) { pop() }
@@ -128,9 +177,15 @@ fun ClaudeApp(wanted: MutableState<String?>, onExit: () -> Unit) {
                     ui = ui,
                     now = now,
                     active = !isBackground,
-                    push = { stack += it },
+                    push = {
+                        moves++
+                        stack += it
+                    },
                     pop = ::pop,
-                    popTo = { keep -> while (stack.size > 1 && stack.last() != keep) stack.removeAt(stack.lastIndex) },
+                    popTo = { keep ->
+                        moves++
+                        while (stack.size > 1 && stack.last() != keep) stack.removeAt(stack.lastIndex)
+                    },
                     reconnect = { scope.launch { Bridge.reconnect(context) } },
                 )
             }

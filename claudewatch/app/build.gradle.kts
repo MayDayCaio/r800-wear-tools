@@ -50,6 +50,17 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    testOptions {
+        // The screenshot test draws the real screens with Robolectric: it needs fonts and strings.
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // Roborazzi only writes PNGs in record mode.
+            it.systemProperty("roborazzi.test.record", "true")
+            it.systemProperty("claudewatch.screenshots.dir", rootProject.file("screenshots").absolutePath)
+            it.maxHeapSize = "1g"
+        }
+    }
 }
 
 dependencies {
@@ -64,4 +75,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // android.jar only has org.json stubs; the real parser is needed to unit test the protocol parsing.
     testImplementation("org.json:json:20240303")
+    // Screenshot harness (JVM only, never shipped): see ScreenshotTest.
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.50.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.50.0")
+    testImplementation("androidx.compose.ui:ui-test-junit4:1.8.2")
 }
