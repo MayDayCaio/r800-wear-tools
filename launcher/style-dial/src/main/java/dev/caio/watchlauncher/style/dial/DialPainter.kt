@@ -68,6 +68,8 @@ internal class DialPainter(
     private val slots: List<DialSlot>,
     private val textMeasurer: TextMeasurer,
     private val letterStyle: TextStyle,
+    /** [letterStyle] in the narrowest width of the face, for the capitals in [WIDE_LETTERS]. */
+    private val letterStyleNarrow: TextStyle,
     /** Font size of [letterStyle] in px. */
     private val letterPx: Float,
 ) {
@@ -179,8 +181,9 @@ internal class DialPainter(
             // The monogram: the same line as the glyphs, so the ring stays one engraved instrument.
             drawCircle(color, 10.5f * u, at, alpha, if (selected) letterRingSelected else letterRing)
             val slot = slots[index]
-            val layout = letters[index]
-                ?: textMeasurer.measure(monogram((slot as? DialSlot.App)?.app?.label.orEmpty()), letterStyle).also { letters[index] = it }
+            val layout = letters[index] ?: monogram((slot as? DialSlot.App)?.app?.label.orEmpty()).let { letter ->
+                textMeasurer.measure(letter, if (letter in WIDE_LETTERS) letterStyleNarrow else letterStyle).also { letters[index] = it }
+            }
             // Centred on the capital itself, not on its line box: ascent and descent differ.
             val capMiddle = layout.firstBaseline - CAP_HEIGHT * letterPx / 2f
             drawText(layout, color, Offset(at.x - layout.size.width / 2f, at.y - capMiddle), alpha)
@@ -239,5 +242,7 @@ internal class DialPainter(
         /** Cap height of the monogram's face (Radio Canada), in em: 690 / 1000. */
         const val CAP_HEIGHT = 0.69f
         const val AMBIENT_ARC_ALPHA = 0.7f
+        /** Capitals too wide for the monogram's ring at the regular width. */
+        val WIDE_LETTERS = setOf("M", "W")
     }
 }

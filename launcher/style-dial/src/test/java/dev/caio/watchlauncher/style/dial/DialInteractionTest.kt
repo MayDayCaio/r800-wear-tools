@@ -8,9 +8,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -151,6 +155,21 @@ class DialInteractionTest {
         dial.bezel(8)
         dial.tapPill()
         assertEquals(listOf("refresh", "launch Agenda"), events)
+    }
+
+    // --- screen reader ---
+
+    @Test fun theDialSaysWhatIsUnderTheIndexAndWhatATapDoes() {
+        val dial = start()
+        dial.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Hoy, 1 de 6"))
+        dial.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        assertEquals("Actualizar", dial.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        dial.bezel(2)
+        dial.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Agenda, 3 de 6"))
+        assertEquals("Abrir", dial.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        dial.bezel(-3)
+        dial.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Estilos, 6 de 6"))
+        assertEquals("Elegir", dial.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
     }
 
     // --- touch twins of the bezel ---

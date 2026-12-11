@@ -34,7 +34,7 @@
     <string name="style_dial_root_unknown">root sin respuesta</string>
     <string name="style_dial_no_wifi">sin wifi</string>
     <string name="style_dial_no_session">sin sesión reciente</string>
-    <string name="style_dial_claude_waiting">espera respuesta</string>
+    <string name="style_dial_claude_waiting">espera</string>
     <string name="style_dial_claude_working">trabajando</string>
     <string name="style_dial_claude_done">terminado</string>
     <string name="style_dial_no_steps">sin datos de pasos</string>
@@ -51,4 +51,9 @@
 
     <!-- Accessibility -->
     <string name="style_dial_a11y_ring">Dial de apps: gira el bisel o desliza para elegir, toca para abrir</string>
+    <!-- The slot under the index and its place on the ring: "Agenda, 3 de 6" -->
+    <string name="style_dial_a11y_position">%1$s, %2$d de %3$d</string>
+    <!-- What a tap on the centre does while the index is on "Hoy" -->
+    <string name="style_dial_a11y_refresh">Actualizar</string>
+    <string name="style_dial_a11y_allow_calendar">Permitir agenda</string>
 </resources>

@@ -356,6 +356,16 @@ class LogicTest {
     }
 
     @Test
+    fun fitCharsCutsANameToWhatFits() {
+        assertEquals("backend", fitChars(" backend ") { true })
+        assertEquals("backend-fac…", fitChars("backend-facturacion") { it.length <= 12 })
+        // No mark or space is left hanging before the ellipsis.
+        assertEquals("backend…", fitChars("backend-facturacion") { it.length <= 9 })
+        assertEquals("", fitChars("backend") { false })
+        assertEquals("", fitChars("  ") { false })
+    }
+
+    @Test
     fun fitWordsKeepsWhatFits() {
         assertEquals("Arregla el test", fitWords("Arregla el test") { true })
         assertEquals("", fitWords("   ") { false })

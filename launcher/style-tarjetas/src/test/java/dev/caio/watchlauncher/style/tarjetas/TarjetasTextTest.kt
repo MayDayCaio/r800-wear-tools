@@ -198,6 +198,15 @@ class TarjetasTextTest {
         assertFalse((model.detail + model.hours).any { '-' in it })
     }
 
+    @Test fun onlyTheLongSkiesHaveAShortWordForTheChip() {
+        fun sky(condition: WeatherCondition) = weatherModel(full.copy(weather = full.weather!!.copy(condition = condition)), labels, adjacent)
+        assertNull(sky(WeatherCondition.CLEAR).conditionShort)
+        assertEquals("variable", sky(WeatherCondition.PARTLY_CLOUDY).conditionShort)
+        assertEquals("the open card keeps the full name", "partly_cloudy", sky(WeatherCondition.PARTLY_CLOUDY).condition)
+        assertEquals("claro", sky(WeatherCondition.MOSTLY_CLEAR).conditionShort)
+        assertNull(weatherModel(full.copy(weather = null), labels, adjacent).conditionShort)
+    }
+
     @Test fun noForecastIsAnEmptyStateButTheSunIsStillKnown() {
         val model = weatherModel(full.copy(weather = null), labels, adjacent)
         assertNull(model.degrees)

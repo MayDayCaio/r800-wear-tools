@@ -19,6 +19,8 @@ cannot grow back into a full card. The scenarios are listed in
   the stack was; `ambient-next-minute` shows the burn-in shift against `ambient-full`.
 - `*-font-small` and `*-font-large` run at system font scales 0.85 and 1.3, which the style clamps
   to 0.9 and 1.15.
+- `home-watch-scale*` run at 1.06, the scale measured on a capture of the real watch (its type
+  is about 6 % wider than the renders at 1): look there for anything cut in the weather chip.
 
 The data is `SampleData` and variations of it (invented, test only). The weather fixtures are
 built by `weatherOf(...)` so that condition, day/night, hourly temperatures and rain agree with

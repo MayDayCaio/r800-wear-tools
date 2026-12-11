@@ -58,4 +58,7 @@
     <string name="style_constelacion_a11y_open_sky">Ver el cielo de apps</string>
     <string name="style_constelacion_a11y_allow">Dar permiso</string>
     <string name="style_constelacion_a11y_open">Abrir</string>
+    <string name="style_constelacion_a11y_next">Siguiente</string>
+    <string name="style_constelacion_a11y_previous">Anterior</string>
+    <string name="style_constelacion_a11y_steps_no_permission">pasos sin permiso</string>
 </resources>

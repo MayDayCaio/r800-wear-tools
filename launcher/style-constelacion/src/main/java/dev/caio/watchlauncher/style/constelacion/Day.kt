@@ -488,10 +488,10 @@ enum class Face(val width: Float, val weight: Int) {
     DATA_NARROW(75f, 600),
     /** The hours on the ring. */
     LABEL(84f, 600),
-    /** The names beside the stars: narrow, so a name fits the box it always had. */
-    STAR_NAME(75f, 600),
+    /** The names beside the stars: narrow, so a name fits the box it always had, and bold, so its stems hold at 8.5 sp. */
+    STAR_NAME(75f, 700),
     /** A grey sentence with nothing to compete with. */
-    QUIET(84f, 500),
+    QUIET(84f, 600),
 }
 
 /** Measures [text] set in a [Face] at a size, in mockup units. */

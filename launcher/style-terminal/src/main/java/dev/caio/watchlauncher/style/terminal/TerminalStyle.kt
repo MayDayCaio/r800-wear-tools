@@ -45,6 +45,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -112,13 +115,15 @@ object TerminalStyle : HomeStyle {
 
 /**
  * The palette. On black, outdoors: values are chalk, labels and secondary text never darker
- * than [Dim] (6.5:1), and [Faint] (3:1) is kept for values that are missing and for ornaments.
+ * than [Dim] (6.9:1). A value that is missing is still text and is set in [Absent] (5.4:1);
+ * [Faint] (3.4:1) is for ornaments only (the bar of the next event), never for letters.
  */
 private object Ink {
     val Text = LauncherColors.Chalk
     val Soft = Color(0xFFB9B7C9)
     val Dim = Color(0xFF8F93A8)
     val Faint = Color(0xFF5D6072)
+    val Absent = Color(0xFF7D8196)
     val Amber = LauncherColors.Amber
     val Ok = Color(0xFF8FD3A8)
     val Warn = LauncherColors.Vermilion
@@ -139,7 +144,7 @@ private val Tone.color: Color
         Tone.PRIMARY -> Ink.Text
         Tone.SOFT -> Ink.Soft
         Tone.DIM -> Ink.Dim
-        Tone.FAINT -> Ink.Faint
+        Tone.FAINT -> Ink.Absent
         Tone.AMBER -> Ink.Amber
         Tone.OK -> Ink.Ok
         Tone.WARN -> Ink.Warn
@@ -150,7 +155,6 @@ private val Tone.ambient: Color
     get() = when (this) {
         Tone.AMBER -> Ink.AmbientAmber
         Tone.WARN -> Ink.Warn.fade(0.8f)
-        Tone.FAINT -> Ink.Faint
         else -> Ink.Dim
     }
 
@@ -164,23 +168,54 @@ private fun Color.fade(alpha: Float): Color = if (alpha >= 1f) this else copy(al
  * Its characters are 0.632 em wide, 5 % wider than the face the grid was drawn for, and every
  * size is one to three units up. [TRACKING] and [ROW_TRACKING] give that width back: each line
  * still holds the characters it held (26 in a status value, 26 in the event title, 22 in a command
- * of the detail card), whether the renderer snaps the advance to the pixel or not. The one
- * exception is a name in the app list ([SIZE_LIST]): 20 characters to a line instead of 22.
+ * of the detail card), whether the renderer snaps the advance to the pixel or not.
+ *
+ * It is a watch, read at a glance: wherever its box has the room, a text is set at 19 to 24
+ * units instead (the date, the prompt, the names in the app list, the button of the card, the
+ * hint under it, the always-on lines). Those hold fewer characters than the grid was drawn for:
+ * a name in the app list has 16 to a line, not 22, and the selected one wraps to its second line.
  * Sizes are whole units: on the watch a unit is a pixel, and the type is not left to be rounded.
  */
 private const val SIZE_ROW = 15f
 private const val SIZE_SUB = 15f
 private const val SIZE_COMMAND = 16f
 private const val SIZE_TITLE = 17f
-/** Names in the app list and the selected ring letter: the 48-unit rows have room for more than a command. */
-private const val SIZE_LIST = 18f
+/**
+ * Names in the app list, the main reading text of the launcher: as big as the 48-unit rows hold.
+ * Two lines of the selected name (2 x [LIST_LINE_MAX]) are exactly its 52-unit box, so neither
+ * the size nor the line height follows the font scale past these.
+ */
+private const val SIZE_LIST = 22f
+private const val SIZE_LIST_MAX = 22.5f
+private const val LIST_LINE = 25f
+private const val LIST_LINE_MAX = 26f
 private const val SIZE_RING = 16f
+/** The current ring letter: the band between the edge and the list has no room for more. */
+private const val SIZE_RING_ON = 18f
+/** The date, over the clock: glance information, with a free band above it. */
+private const val SIZE_DATE = 20f
+private const val SIZE_DATE_MAX = 22f
+/** How far the date line grows upward to hold [SIZE_DATE]; its bottom edge stays where it was. */
+private const val DATE_RISE = 4f
+/** The prompt and its counter: what the 24-unit prompt line holds. */
+private const val SIZE_PROMPT = 20f
+private const val SIZE_PROMPT_MAX = 22f
+/** The label of the card's button: the one action of the card, in a 172 x 56 box. */
+private const val SIZE_ACTION = 24f
+private const val SIZE_ACTION_MAX = 26f
+/** The line under the card. It does not grow with the font scale: the card under it does, and takes the room. */
+private const val SIZE_HINT = 19f
+/** Always-on: the date and the lines under the clock, read from further away than anything else. */
+private const val SIZE_AMBIENT_DATE = 22f
+private const val SIZE_AMBIENT_LINE = 20f
 private val Emphasis = FontWeight.Bold
 private val TRACKING = (-0.07).em
 /** Six characters of a status key and a clear gap fit in the 62-unit key column up to this size, whatever the font scale. */
 private const val SIZE_ROW_MAX = 16.1f
 /** The status rows are a unit bigger in the same cells: the 26-character value must still fit in 213 units. */
 private val ROW_TRACKING = (-0.09).em
+/** The two lines of the card are looser: at [ROW_TRACKING] the digits of an address touch there. */
+private val CARD_TRACKING = (-0.04).em
 /** How much of its cell the clock's colon gives up on each side: a full mono cell reads as "16 : 40". */
 private const val COLON_TRIM_EM = 0.18f
 
@@ -218,24 +253,35 @@ private class Look(m: Metrics) {
      * 15 px (8 sp) and no more. It is the smallest text of the style and is SemiBold for that reason.
      */
     val small = LauncherType.DataMono.copy(fontSize = m.sp(SIZE_ROW, SIZE_ROW_MAX), lineHeight = TextUnit.Unspecified, letterSpacing = ROW_TRACKING)
-    val date = small.copy(fontSize = m.sp(SIZE_COMMAND), letterSpacing = 0.02.em)
+    val date = small.copy(fontSize = m.sp(SIZE_DATE, SIZE_DATE_MAX), letterSpacing = 0.02.em)
     /** The line under the event title: it carries the countdown. */
     val sub = small.copy(fontSize = m.sp(SIZE_SUB), letterSpacing = TRACKING)
     /** The prompt and the detail card: their boxes were drawn for this size. */
     val command = small.copy(fontSize = m.sp(SIZE_COMMAND), lineHeight = m.sp(19f), letterSpacing = TRACKING)
     val commandOn = command.copy(fontWeight = Emphasis)
+    /** What is typed at the prompt, and the counter at its other end. */
+    val prompt = command.copy(fontSize = m.sp(SIZE_PROMPT, SIZE_PROMPT_MAX), lineHeight = TextUnit.Unspecified)
+    /** The label of the card's button. */
+    val action = commandOn.copy(fontSize = m.sp(SIZE_ACTION, SIZE_ACTION_MAX), lineHeight = TextUnit.Unspecified, letterSpacing = 0.em)
+    /** The two lines of the card. */
+    val cardLine = small.copy(letterSpacing = CARD_TRACKING)
+    val hint = small.copy(fontSize = m.sp(SIZE_HINT, SIZE_HINT), letterSpacing = TRACKING)
     /** A name in the app list. */
-    val list = command.copy(fontSize = m.sp(SIZE_LIST), lineHeight = m.sp(21f))
+    val list = command.copy(fontSize = m.sp(SIZE_LIST, SIZE_LIST_MAX), lineHeight = m.sp(LIST_LINE, LIST_LINE_MAX))
     val listOn = list.copy(fontWeight = Emphasis)
     val title = small.copy(fontSize = m.sp(SIZE_TITLE), fontWeight = Emphasis, lineHeight = m.sp(20f), letterSpacing = TRACKING)
     val chevron = small.copy(fontSize = m.sp(18f), letterSpacing = TextUnit.Unspecified)
+    /** The chevron of the selected line of the list, as big as its name. */
+    val chevronList = chevron.copy(fontSize = m.sp(SIZE_LIST, SIZE_LIST_MAX))
     val ring = small.copy(fontSize = m.sp(SIZE_RING), letterSpacing = TextUnit.Unspecified)
-    val ringOn = ring.copy(fontSize = m.sp(SIZE_LIST), fontWeight = Emphasis)
+    val ringOn = ring.copy(fontSize = m.sp(SIZE_RING_ON), fontWeight = Emphasis)
     /** The [LauncherType.TimeMono] role, at its own size (30 sp on the watch). */
     val clock = LauncherType.TimeMono.copy(fontSize = m.displaySp(CLOCK_SIZE), lineHeight = TextUnit.Unspecified)
     val clockBig = clock.copy(fontSize = m.displaySp(CLOCK_SIZE_BIG))
     /** Ambient: the light cut, bigger. It reads from further away and lights fewer pixels per stroke. */
     val clockAmbient = clock.copy(fontWeight = FontWeight.Light, fontSize = m.displaySp(CLOCK_SIZE_AMBIENT))
+    val ambientDate = date.copy(fontSize = m.sp(SIZE_AMBIENT_DATE))
+    val ambientLine = sub.copy(fontSize = m.sp(SIZE_AMBIENT_LINE))
     val corner6 = RoundedCornerShape(m.dp(6f))
     val corner8 = RoundedCornerShape(m.dp(8f))
     val stroke1Round = Stroke(m.px(1f), cap = StrokeCap.Round)
@@ -249,7 +295,7 @@ private const val ADVANCE_SAMPLE = "00000000000000000000"
 
 /** The measured advance of one character of each monospaced style: what fits is counted, not guessed. */
 @Immutable
-private data class Chars(val small: Float, val title: Float, val command: Float, val list: Float)
+private data class Chars(val small: Float, val title: Float, val command: Float, val list: Float, val card: Float)
 
 /** Read once per configuration, not on every bezel click. */
 @Composable
@@ -329,7 +375,7 @@ private fun cardModel(command: Command, s: TerminalStrings, m: Metrics, chars: C
     val titleLines = lineCount(command.name, titleChars)
     return CardModel(
         command, note, titleLines,
-        detailOf(command, s, monoCapacity(m.px(CARD_TEXT_W), chars.small)),
+        detailOf(command, s, monoCapacity(m.px(CARD_TEXT_W), chars.card)),
         actionLabel(command, s),
         cardLayout(titleLines, m.typeScale),
     )
@@ -445,7 +491,7 @@ internal fun TerminalScreen(
                 // A run, not one character: the tracking between characters is part of the advance,
                 // and a single measured character is rounded to a whole pixel.
                 fun advance(style: TextStyle) = measurer.measure(ADVANCE_SAMPLE, style).size.width.toFloat() / ADVANCE_SAMPLE.length
-                Chars(advance(look.small), advance(look.title), advance(look.commandOn), advance(look.list))
+                Chars(advance(look.small), advance(look.title), advance(look.commandOn), advance(look.list), advance(look.cardLine))
             }
             val condition = state.weather?.condition?.let { stringResource(it.labelRes) }
             val home = if (nav.screen != Screen.HOME) null else remember(
@@ -544,7 +590,8 @@ private fun Line(
 private fun Clock(time: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
     val trim = with(LocalDensity.current) { (style.fontSize * COLON_TRIM_EM).roundToPx() }
     Row(
-        modifier.wrapContentHeight(Alignment.CenterVertically, unbounded = true),
+        // One node for a screen reader, read as a time: not "16", ":" and "40".
+        modifier.wrapContentHeight(Alignment.CenterVertically, unbounded = true).clearAndSetSemantics { contentDescription = time },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -692,7 +739,7 @@ private fun BoxScope.HomeScreen(state: LauncherState, home: HomeModel, m: Metric
     val layout = home.layout
 
     DaylightArc(state, m, look)
-    Line(date, look.date, Ink.Dim, Modifier.at(m, HOME_X, layout.dateTop, 250f, layout.dateHeight), TextAlign.Center)
+    Line(date, look.date, Ink.Dim, Modifier.at(m, HOME_X, layout.dateTop - DATE_RISE, 250f, layout.dateHeight + DATE_RISE), TextAlign.Center)
     Clock(clock, if (layout.bigClock) look.clockBig else look.clock, Ink.Text, Modifier.at(m, 20f, layout.clockTop, 320f, layout.clockBox))
 
     // Next event, or its empty state. The bar takes the accent when there is something to do
@@ -753,7 +800,7 @@ private fun BoxScope.AmbientScreen(state: LauncherState, home: HomeModel, string
     val dx = shift.first.toFloat()
     val dy = shift.second.toFloat()
 
-    Line(date, look.date, Ink.Dim, Modifier.at(m, 55f + dx, 88f + dy, 250f, 18f), TextAlign.Center)
+    Line(date, look.ambientDate, Ink.Dim, Modifier.at(m, 55f + dx, 82f + dy, 250f, 24f), TextAlign.Center)
     Clock(clock, look.clockAmbient, Ink.AmbientClock, Modifier.at(m, 20f + dx, 112f + dy, 320f, 70f))
 
     // Under the clock, one line each and only when there is something to say: the event, then
@@ -764,18 +811,19 @@ private fun BoxScope.AmbientScreen(state: LauncherState, home: HomeModel, string
         val line = remember(next) {
             FitLine(lead = listOfNotNull(next.time?.let { Span("$it ", Tone.AMBER) }), flex = Span(next.title, Tone.DIM))
         }
-        Fit(line, look.sub, Modifier.at(m, 50f + dx, slot + dy, 260f, AMBIENT_LINE), centred = true, color = { it.ambient })
+        // 300 units, centred as before: the 26 characters the line held at the smaller size.
+        Fit(line, look.ambientLine, Modifier.at(m, 30f + dx, slot + dy, 300f, AMBIENT_LINE), centred = true, color = { it.ambient })
         slot += AMBIENT_LINE + 10f
     }
     val battery = remember(state.battery, strings) { ambientBattery(state, strings) }
     if (battery != null) {
-        val line = remember(battery, strings) { FitLine(lead = listOf(Span(strings.labelBattery + " ", Tone.FAINT)) + battery) }
-        Fit(line, look.small, Modifier.at(m, 55f + dx, slot + dy, 250f, AMBIENT_LINE), centred = true, color = { it.ambient })
+        val line = remember(battery, strings) { FitLine(lead = listOf(Span(strings.labelBattery + " ", Tone.DIM)) + battery) }
+        Fit(line, look.ambientLine, Modifier.at(m, 55f + dx, slot + dy, 250f, AMBIENT_LINE), centred = true, color = { it.ambient })
     }
 }
 
 private const val AMBIENT_FIRST_LINE = 194f
-private const val AMBIENT_LINE = 22f
+private const val AMBIENT_LINE = 24f
 
 // ---------------------------------------------------------------------------------------------
 // 2 · Apps as commands, 3 · filter and detail
@@ -833,11 +881,11 @@ private fun BoxScope.AppsScreen(
         Modifier.at(m, PROMPT_LEFT, PROMPT_TOP, PROMPT_RIGHT - PROMPT_LEFT, PROMPT_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Line("$", look.command, Ink.Amber)
-        Line(typed, look.command, Ink.Text)
+        Line("$", look.prompt, Ink.Amber)
+        Line(typed, look.prompt, Ink.Text)
         Cursor(m)
         Spacer(Modifier.weight(1f))
-        if (counter != null) Line(counter.text, look.small, counter.tone.color)
+        if (counter != null) Line(counter.text, look.prompt, counter.tone.color)
     }
 
     if (card != null) {
@@ -860,7 +908,7 @@ private fun BoxScope.AppsScreen(
                     Modifier.at(m, LIST_X, y, LIST_W, height),
                     padStart = 22f, padEnd = 10f, chevronX = 7f,
                     selected = on, boxed = on, nameLines = if (on) 2 else 1, alpha = rowAlpha(offset),
-                    nameStyle = if (on) look.listOn else look.list,
+                    nameStyle = if (on) look.listOn else look.list, chevronStyle = look.chevronList,
                 )
             }
             group != null -> Unit
@@ -877,7 +925,7 @@ private fun BoxScope.AppsScreen(
                 }
             }
             // And one under the last says that this is all of them.
-            index == commands.size -> Line("— " + strings.end.format(commands.size), look.small, Ink.Faint, aside)
+            index == commands.size -> Line("— " + strings.end.format(commands.size), look.small, Ink.Dim, aside)
         }
     }
 }
@@ -901,7 +949,7 @@ private fun UpArrow(m: Metrics, look: Look, cellPx: Float) {
 }
 
 /** As tall as a capital of the list names; the head is this share of the height, to each side and down. */
-private const val ARROW_HEIGHT = 13f
+private const val ARROW_HEIGHT = 16f
 private const val ARROW_HEAD = 0.36f
 
 /**
@@ -919,7 +967,9 @@ private fun Ring(initials: List<Char>, selected: Int, trail: ArcSpan?, m: Metric
     val count = initials.size
     val half = ringHalfSweep(count)
     val angle = ringAngle(selected, count)
-    Canvas(Modifier.fillMaxSize()) {
+    // The letters are drawn, not composed: this is all a screen reader gets of them.
+    val spoken = initials.getOrNull(selected)?.let { stringResource(R.string.style_terminal_ring_description, it.toString(), selected + 1, count) }
+    Canvas(Modifier.fillMaxSize().semantics { if (spoken != null) contentDescription = spoken }) {
         val r = m.px(RING_RADIUS)
         val topLeft = Offset(center.x - r, center.y - r)
         val arc = Size(r * 2f, r * 2f)
@@ -964,6 +1014,7 @@ private fun CommandRow(
     nameLines: Int,
     alpha: Float,
     nameStyle: TextStyle = if (selected) look.commandOn else look.command,
+    chevronStyle: TextStyle = look.chevron,
 ) {
     val box = if (boxed) {
         modifier.background(Ink.Selection, look.corner8).border(m.dp(1f), Ink.SelectionBorder, look.corner8)
@@ -972,7 +1023,7 @@ private fun CommandRow(
     }
     Box(box) {
         if (selected) {
-            Line("›", look.chevron, Ink.Amber, Modifier.align(Alignment.CenterStart).absoluteOffset(x = m.dp(chevronX)))
+            Line("›", chevronStyle, Ink.Amber, Modifier.align(Alignment.CenterStart).absoluteOffset(x = m.dp(chevronX)))
         }
         Row(
             Modifier.fillMaxSize().padding(start = m.dp(padStart), end = m.dp(padEnd)),
@@ -980,7 +1031,10 @@ private fun CommandRow(
         ) {
             Text(
                 text = command.name,
-                modifier = Modifier.weight(1f),
+                // Unbounded, as [Block]: two 25-unit lines are 50 of the 52 units of the selected
+                // box, but the font's own ascent and descent on the outer lines add to that, and
+                // a text that does not fit its height loses its second line to the ellipsis.
+                modifier = Modifier.weight(1f).wrapContentHeight(Alignment.CenterVertically, unbounded = true),
                 color = (if (selected) Ink.SelectionText else Ink.Soft).fade(alpha),
                 overflow = TextOverflow.Ellipsis,
                 softWrap = nameLines > 1,
@@ -991,7 +1045,9 @@ private fun CommandRow(
                 Line(
                     note.text, look.small,
                     // Selected, the datum takes the accent; unless it says that something is wrong.
-                    (if (selected && note.tone != Tone.WARN) Ink.Amber else note.tone.color).fade(alpha),
+                    // It is the smallest text of the row and does not recede with the name: a
+                    // warning two lines away must read as well as one next to the selection.
+                    if (selected && note.tone != Tone.WARN) Ink.Amber else note.tone.color,
                     Modifier.padding(start = m.dp(8f)),
                 )
             }
@@ -1019,16 +1075,16 @@ private fun BoxScope.Detail(card: CardModel, m: Metrics, look: Look) {
         selected = true, boxed = false, nameLines = card.titleLines, alpha = 1f,
     )
     // A tunnel without an address is the news of this card, not a footnote.
-    Line(card.lines.first, look.small, Ink.Soft, Modifier.at(m, CARD_TEXT_X, layout.linesTop, CARD_TEXT_W, layout.lineHeight))
-    Line(card.lines.second, look.small, Ink.Dim, Modifier.at(m, CARD_TEXT_X, layout.linesTop + layout.lineHeight, CARD_TEXT_W, layout.lineHeight))
+    Line(card.lines.first, look.cardLine, Ink.Soft, Modifier.at(m, CARD_TEXT_X, layout.linesTop, CARD_TEXT_W, layout.lineHeight))
+    Line(card.lines.second, look.cardLine, Ink.Dim, Modifier.at(m, CARD_TEXT_X, layout.linesTop + layout.lineHeight, CARD_TEXT_W, layout.lineHeight))
     Box(
         Modifier.at(m, CARD_X + CARD_PAD, layout.buttonTop, CARD_W - 2f * CARD_PAD, CARD_BUTTON).background(Ink.Amber, look.corner6),
         contentAlignment = Alignment.Center,
     ) {
-        Line(card.action, look.commandOn, Ink.OnAmber)
+        Line(card.action, look.action, Ink.OnAmber)
     }
     Line(
-        stringResource(R.string.style_terminal_hint_back), look.small, Ink.Dim,
-        Modifier.at(m, 80f, layout.bottom + 8f, 200f, 18f), TextAlign.Center,
+        stringResource(R.string.style_terminal_hint_back), look.hint, Ink.Dim,
+        Modifier.at(m, 60f, layout.bottom + 8f, 240f, 18f), TextAlign.Center,
     )
 }

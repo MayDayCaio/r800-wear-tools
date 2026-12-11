@@ -11,7 +11,10 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -586,6 +589,32 @@ class ScreenshotTest {
         tap(180f, 226f)             // the event title is not part of that target
         assertEquals(1, permissionsAsked)
         named("Agenda")
+    }
+
+    @Test fun aScreenReaderCanTurnTheSkyWithoutTheBezel() {
+        show(SampleData.full.copy(apps = ScreenshotData.WATCH_APPS))
+        bezel(2)
+        named("Alarma")
+        skyAction("Siguiente")
+        named("Cronómetro")
+        skyAction("Anterior")
+        named("Alarma")
+    }
+
+    @Test fun theBandThatAsksForAPermissionHasAName() {
+        show(SampleData.empty.copy(apps = ScreenshotData.WATCH_APPS))
+        compose.onNodeWithContentDescription("agenda sin permiso").assertHasClickAction()
+        shown = SampleData.full.copy(apps = ScreenshotData.WATCH_APPS, steps = null, permissions = Permissions(calendar = true, activity = false))
+        settle()
+        compose.onNodeWithContentDescription("pasos sin permiso").assertHasClickAction()
+    }
+
+    /** Runs the accessibility action of the sky that is called [label]. */
+    private fun skyAction(label: String) {
+        val sky = compose.onNode(SemanticsMatcher("has custom actions") { SemanticsActions.CustomActions in it.config })
+        val action = sky.fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label == label }
+        compose.runOnUiThread { action.action() }
+        settle()
     }
 
     private fun settle() {

@@ -263,9 +263,9 @@ private fun HeaderLine(label: String, type: TarjetasType, trailing: @Composable 
 /** The one line of a peeking card: the same type wherever it peeks. */
 @Composable
 internal fun BoxScope.PeekLine(text: String, type: TarjetasType, color: Color = TarjetasColors.Peek) {
-    Text(
-        text, Modifier.align(Alignment.TopCenter).padding(start = 10.dp, end = 10.dp, top = 10.dp).lineBox(type.label),
-        style = type.label, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+    FittingLine(
+        listOf(text), type.peekSizes, color,
+        Modifier.align(Alignment.TopCenter).padding(start = 10.dp, end = 10.dp, top = 10.dp), TextAlign.Center,
     )
 }
 
@@ -279,7 +279,7 @@ private fun ColumnScope.EmptyBlock(title: String, note: String, noteColor: Color
     ) {
         glyph?.let { GlyphIcon(it, TarjetasColors.Muted, Modifier.padding(bottom = 6.dp).size(28.dp)) }
         Text(title, Modifier.lineBox(type.title), style = type.title, color = TarjetasColors.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(note, Modifier.padding(top = 4.dp).lineBox(type.note), style = type.note, color = noteColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FittingLine(listOf(note), type.noteRoomySizes, noteColor, Modifier.padding(top = 4.dp))
     }
 }
 
@@ -421,8 +421,8 @@ internal fun BoxScope.NowCard(model: NowModel, role: Role, type: TarjetasType) {
     Column(Modifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = NOW_TOP.dp)) {
         HeaderLine(model.date, type) {
             if (model.batteryLow) Spacer(Modifier.padding(start = 8.dp).size(6.dp).drawBehind { drawCircle(TarjetasColors.Warn) })
-            // The placeholder is longer than any figure: a size down, so the date beside it stays whole.
-            val style = if (model.batteryKnown) type.header else type.note
+            // The placeholder is longer than any figure: at the large scale a size down, so the date beside it stays whole.
+            val style = if (model.batteryKnown) type.header else if (type.large) type.note else type.noteLarge
             Text(
                 model.battery, Modifier.padding(start = 6.dp).lineBox(style), style = style, maxLines = 1, softWrap = false,
                 color = if (model.batteryLow) TarjetasColors.Warn else if (model.batteryKnown) TarjetasColors.Text else TarjetasColors.Muted,
@@ -509,18 +509,24 @@ internal fun BoxScope.WeatherCard(model: WeatherModel, role: Role, type: Tarjeta
         ) {
             if (model.degrees == null) {
                 GlyphIcon(Glyph.OFFLINE, TarjetasColors.Muted, Modifier.size(GlyphSize))
-                Text(
-                    labels.noWeather, Modifier.padding(start = 10.dp).weight(1f).lineBox(type.condition),
-                    style = type.condition, color = TarjetasColors.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                // Like the sky below, it narrows a size before the sun time cuts it.
+                BoxWithConstraints(Modifier.padding(start = 10.dp).weight(1f)) {
+                    val style = rememberWidestFit(labels.noWeather, maxWidth, type.conditionSizes)
+                    Text(
+                        labels.noWeather, Modifier.lineBox(style),
+                        style = style, color = TarjetasColors.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             } else {
                 model.glyph?.let { GlyphIcon(it, TarjetasColors.Amber, Modifier.padding(end = 9.dp).size(GlyphSize)) }
                 Degrees(model.degrees, type.weatherRow, TarjetasColors.Text, ring = (5.5f * ringScale).dp, stroke = 1.4.dp)
-                // The sky gives way before the sun time does: narrower, a size down, then an ellipsis.
+                // The sky gives way before the sun time does: narrower, a size down, a shorter
+                // word when it has one, and only then an ellipsis. Never under 18 px.
                 BoxWithConstraints(Modifier.padding(start = 7.dp).weight(1f)) {
-                    val style = rememberWidestFit(model.condition.orEmpty(), maxWidth, type.conditionSizes)
+                    val options = remember(model.condition, model.conditionShort) { listOfNotNull(model.condition.orEmpty(), model.conditionShort) }
+                    val (sky, style) = rememberFittedWording(options, maxWidth, type.conditionSizes)
                     Text(
-                        model.condition.orEmpty(), Modifier.lineBox(style),
+                        sky, Modifier.lineBox(style),
                         style = style, color = TarjetasColors.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -552,7 +558,7 @@ internal fun BoxScope.WeatherCard(model: WeatherModel, role: Role, type: Tarjeta
                     GlyphIcon(Glyph.OFFLINE, TarjetasColors.Muted, Modifier.size(28.dp))
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
                         Text(labels.noWeather, Modifier.lineBox(type.title), style = type.title, color = TarjetasColors.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(labels.retry, Modifier.lineBox(type.note), style = type.note, color = TarjetasColors.Amber, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        FittingLine(listOf(labels.retry), type.noteSizes, TarjetasColors.Amber)
                     }
                 }
             }
@@ -560,9 +566,13 @@ internal fun BoxScope.WeatherCard(model: WeatherModel, role: Role, type: Tarjeta
                 // By night the line is the night, from sunset to sunrise, and the dot is the moon's.
                 val color = if (sun.night) TarjetasColors.Soft else TarjetasColors.Amber
                 SunLine(sun.progress, color, tick = if (sun.night) TarjetasColors.Amber else TarjetasColors.Warn, modifier = Modifier.padding(top = if (type.large) 4.dp else 10.dp))
-                Row(Modifier.fillMaxWidth().padding(top = 1.dp)) {
-                    Text(sun.label, Modifier.lineBox(type.note), style = type.note, color = color, maxLines = 1, softWrap = false)
-                    FittingLine(sun.inTexts, type.note, TarjetasColors.Muted, Modifier.weight(1f).padding(start = 8.dp), TextAlign.End)
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 1.dp)) {
+                    // Both ends take one size, the larger when the whole line fits ("ocaso 17:48 · en 1 h 08 min").
+                    val style = rememberWidestFit(sun.label + sun.inTexts.first(), maxWidth - SUN_ROW_GAP.dp, type.noteSizes)
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(sun.label, Modifier.lineBox(style), style = style, color = color, maxLines = 1, softWrap = false)
+                        FittingLine(sun.inTexts, style, TarjetasColors.Muted, Modifier.weight(1f).padding(start = 8.dp), TextAlign.End)
+                    }
                 }
             }
             val hours = if (type.large) model.hours.take(3) else model.hours
@@ -575,6 +585,9 @@ internal fun BoxScope.WeatherCard(model: WeatherModel, role: Role, type: Tarjeta
         else -> Unit
     }
 }
+
+/** Between the two ends of the sun row: the 8 px of padding and a few of air, so the larger size is not taken by a hair. */
+private const val SUN_ROW_GAP = 14
 
 // --- body -------------------------------------------------------------------------------------
 
@@ -610,7 +623,7 @@ internal fun BoxScope.BodyCard(model: BodyModel, role: Role, type: TarjetasType,
                 if (model.batteryNumber != null) {
                     FigureWithUnit(model.batteryNumber, "%", type.battery, type.percent, tone, Modifier.alignByBaseline())
                     FittingLine(
-                        listOf(model.batteryNote), type.noteSizes, if (model.low) TarjetasColors.Warn else TarjetasColors.Muted,
+                        listOf(model.batteryNote), type.noteRoomySizes, if (model.low) TarjetasColors.Warn else TarjetasColors.Muted,
                         Modifier.weight(1f).padding(start = 8.dp).alignByBaseline(), TextAlign.End,
                     )
                 } else {
@@ -640,9 +653,9 @@ internal fun BoxScope.BodyCard(model: BodyModel, role: Role, type: TarjetasType,
                     labels.noSteps, Modifier.padding(top = if (air) 16.dp else 8.dp).lineBox(type.title),
                     style = type.title, color = TarjetasColors.Soft, maxLines = 1,
                 )
-                Text(
-                    model.stepsNote, Modifier.padding(top = 2.dp).lineBox(type.note), style = type.note, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = if (model.needsPermission) TarjetasColors.Amber else TarjetasColors.Muted,
+                FittingLine(
+                    listOf(model.stepsNote), type.noteSizes,
+                    if (model.needsPermission) TarjetasColors.Amber else TarjetasColors.Muted, Modifier.padding(top = 2.dp),
                 )
             }
         }
@@ -662,9 +675,13 @@ private fun Tone.color(): Color = when (this) {
     Tone.MUTED -> TarjetasColors.Faint
 }
 
-/** The colour of the value of a row: information is soft, the unknown recedes. */
+/**
+ * The colour of the value of a row: information is soft, the unknown recedes, but no further
+ * than a grey that still reads (5.9:1 on the card); its hollow dot says the rest.
+ */
 private fun Tone.ink(): Color = when (this) {
     Tone.PLAIN -> TarjetasColors.Soft
+    Tone.MUTED -> TarjetasColors.Muted
     else -> color()
 }
 
@@ -757,7 +774,7 @@ internal fun AmbientFace(model: AmbientModel, minuteOfDay: Int, type: TarjetasTy
                 Text(line.text, Modifier.lineBox(type.ambientEvent), style = line.style, color = TarjetasColors.AmbientEvent, maxLines = 1, softWrap = false)
             }
         }
-        Text(model.footer, Modifier.padding(top = 13.dp).lineBox(type.label), style = type.label, color = TarjetasColors.AmbientFoot, maxLines = 1, softWrap = false)
+        Text(model.footer, Modifier.padding(top = 13.dp).lineBox(type.labelLarge), style = type.labelLarge, color = TarjetasColors.AmbientFoot, maxLines = 1, softWrap = false)
     }
 }
 

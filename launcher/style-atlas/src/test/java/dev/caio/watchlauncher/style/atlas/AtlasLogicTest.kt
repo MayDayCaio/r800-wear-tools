@@ -122,6 +122,26 @@ class AtlasGeometryTest {
         assertFalse(g.insideLeaf(1f, 1f, 0f))
     }
 
+    @Test fun leafCornersAreRoundSoATapOnTheTabsInnerEdgeSelectsTheTab() {
+        val right = g.LEAF_LEFT + g.LEAF_WIDTH
+        val bottom = g.LEAF_TOP + g.LEAF_HEIGHT
+        // The square corners of the leaf's box are not leaf...
+        assertFalse(g.insideLeaf(right - 1f, g.LEAF_TOP + 1f, 360f))
+        assertFalse(g.insideLeaf(right - 1f, bottom - 1f, 360f))
+        assertFalse(g.insideLeaf(g.LEAF_LEFT + 1f, g.LEAF_TOP + 1f, 360f))
+        assertFalse(g.insideLeaf(g.LEAF_LEFT + 1f, bottom - 1f, 360f))
+        // ...the rounded corner itself and the straight sides are.
+        assertTrue(g.insideLeaf(right - 10f, g.LEAF_TOP + 10f, 360f))
+        assertTrue(g.insideLeaf(right - 1f, 180f, 360f))
+        assertTrue(g.insideLeaf(160f, g.LEAF_TOP + 1f, 360f))
+        // The box's top right corner lies under the inner edge of the active "Hoy" band: the tab wins there.
+        val dx = right - 1f - 180f
+        val dy = g.LEAF_TOP + 1f - 180f
+        assertTrue(kotlin.math.sqrt(dx * dx + dy * dy) > g.RAIL_OUTER_RADIUS - g.ACTIVE_WIDTH)
+        assertEquals(AtlasTab.HOY, g.tabAt(right - 1f, g.LEAF_TOP + 1f, 360f))
+        assertEquals(AtlasTab.HOY, g.tabAt((right - 1f) / 2f, (g.LEAF_TOP + 1f) / 2f, 180f))
+    }
+
     @Test fun starFieldIsDeterministicAndKeepsTheLeafClear() {
         val stars = g.starField()
         assertEquals(stars, g.starField())

@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
@@ -48,9 +49,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -67,6 +73,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -213,6 +220,15 @@ private fun DialScreen(state: LauncherState, actions: LauncherActions, modifier:
     val currentTurn by rememberUpdatedState(turn)
     val currentActivate by rememberUpdatedState(activate)
     val description = stringResource(R.string.style_dial_a11y_ring)
+    // What a screen reader is told beyond the fixed description: the slot under the index and its
+    // place on the ring ("Agenda, 3 de 6"), and what a tap on the centre does (the pill's own word).
+    val resources = LocalContext.current.resources
+    val slotModel = remember(slot, state) { slotModel(slot, state) }
+    val slotName = slotModel?.title?.string(resources) ?: stringResource(R.string.style_dial_today)
+    val selection = stringResource(R.string.style_dial_a11y_position, slotName, selected + 1, count)
+    val tapLabel = slotModel?.action?.string(resources) ?: stringResource(
+        if (state.permissions.calendar) R.string.style_dial_a11y_refresh else R.string.style_dial_a11y_allow_calendar,
+    )
 
     DialFace(
         state = state, slots = slots, target = target,
@@ -250,7 +266,11 @@ private fun DialScreen(state: LauncherState, actions: LauncherActions, modifier:
             }
             .semantics {
                 contentDescription = description
-                onClick { currentActivate(DialZone.CENTRE); true }
+                stateDescription = selection
+                role = Role.Button
+                // A turn of the bezel changes the selection: it is announced without moving the focus.
+                liveRegion = LiveRegionMode.Polite
+                onClick(label = tapLabel) { currentActivate(DialZone.CENTRE); true }
             },
     )
 }
@@ -285,7 +305,8 @@ internal fun DialFace(
         val measurer = rememberTextMeasurer(cacheSize = 16)
         val painter = remember(u, slots, density) {
             val letterPx = MONOGRAM_SIZE * u
-            DialPainter(u, slots, measurer, Monogram.copy(fontSize = with(density) { letterPx.toSp() }), letterPx)
+            val letterSize = with(density) { letterPx.toSp() }
+            DialPainter(u, slots, measurer, Monogram.copy(fontSize = letterSize), MonogramNarrow.copy(fontSize = letterSize), letterPx)
         }
         val light = remember(state.now, state.daylight) { lightArc(state.now.toLocalTime(), state.daylight) }
         val model = remember(slot, state) { slotModel(slot, state) }
@@ -317,7 +338,12 @@ internal fun DialFace(
             if (hidden > 0 && !ambient) {
                 val text = if (today) stringResource(R.string.style_dial_more, hidden) else stringResource(R.string.style_dial_position, selected + 1, count)
                 // It whispers with the icons around it while the day is the subject.
-                val whisper = Modifier.graphicsLayer { alpha = COUNTER_REST_ALPHA + (1f - COUNTER_REST_ALPHA) * wake() }
+                // The row is drawn below its own layout box (see baselineAt): the alpha must not go through an
+                // offscreen layer, which is clipped to that box and would leave nothing of the counter at rest.
+                val whisper = Modifier.graphicsLayer {
+                    alpha = COUNTER_REST_ALPHA + (1f - COUNTER_REST_ALPHA) * wake()
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }
                 TextRow(AnnotatedString(text), COUNTER_BASELINE, 64f, COUNTER_SIZE, u, Sans, DialColors.TextDim, measurer, cap = 1.1f, minSize = COUNTER_MIN_SIZE, modifier = whisper)
             }
         }
@@ -340,10 +366,12 @@ private val Sans = TextStyle(
 private val SansSpaced = Sans.copy(fontFamily = LauncherType.SansCondensed, letterSpacing = 0.03.em)
 /** The initial of an app without a glyph: small inside its circle, so the heaviest cut. */
 private val Monogram = Sans.copy(fontFamily = LauncherType.sans(88f), fontWeight = FontWeight.Bold)
-/** Addresses only: digits and dots line up. */
+/** The widest capitals (M, W) are narrowed to stay clear of their ring. */
+private val MonogramNarrow = Monogram.copy(fontFamily = LauncherType.SansCondensed)
+/** Addresses only: digits and dots line up. Bold and set tight, so it weighs what the sans rows around it weigh. */
 private val Mono = TextStyle(
-    fontFamily = LauncherType.Mono, fontWeight = FontWeight.SemiBold,
-    fontFeatureSettings = LauncherType.TABULAR_FIGURES, letterSpacing = (-0.03).em,
+    fontFamily = LauncherType.Mono, fontWeight = FontWeight.Bold,
+    fontFeatureSettings = LauncherType.TABULAR_FIGURES, letterSpacing = (-0.05).em,
 )
 private val Clock = LauncherType.Time.copy(fontFamily = LauncherType.sans(CLOCK_WIDTH))
 private val ClockAmbient = LauncherType.TimeAmbient.copy(fontFamily = LauncherType.sans(CLOCK_WIDTH))
@@ -363,7 +391,7 @@ private val NAME_WIDTHS = floatArrayOf(84f, LauncherType.WIDTH_CONDENSED)
 internal const val RULE_WIDTH = 80f
 
 /** Size of the initial of an app without a glyph, on the ring. */
-private const val MONOGRAM_SIZE = 15f
+private const val MONOGRAM_SIZE = 17f
 
 /**
  * How far the data rows follow the system font scale, as long as the circle has room for them (a
@@ -382,14 +410,17 @@ private fun rowGrowth(fontScale: Float): Float =
 private const val CAP_HEIGHT = 0.69f
 /** The counter at 6 o'clock of a long ring: its figures are centred on the ring. */
 private const val COUNTER_SIZE = 22.5f
-private const val COUNTER_MIN_SIZE = 15f
+private const val COUNTER_MIN_SIZE = 20f
 private const val COUNTER_BASELINE = DialGeometry.CENTER + DialGeometry.RING_RADIUS + COUNTER_SIZE * CAP_HEIGHT / 2f
-private const val COUNTER_REST_ALPHA = 0.5f
+/** At rest the counter whispers, but it is still text: [DialColors.TextDim] at this alpha keeps 4.5:1 on black. */
+private const val COUNTER_REST_ALPHA = 0.8f
 
 /** The home screen, top to bottom, in mock units (baselines unless said otherwise). */
 private object HomeLayout {
     const val DATE = 100f
     const val DATE_SIZE = 19f
+    /** Without the battery beside it (ambient, level unknown) the date has the row to itself: 12 sp. */
+    const val DATE_SIZE_ALONE = 22.5f
     const val DATE_MIN_SIZE = 16f
     const val CLOCK = 178f
     const val CLOCK_SIZE = 96f
@@ -401,10 +432,10 @@ private object HomeLayout {
     const val ROW_1 = 249f
     const val ROW_1_SIZE = 23f
     const val ROW_2 = 272f
-    const val ROW_2_SIZE = 20f
+    const val ROW_2_SIZE = 22.5f
     /** A row that is too long for its chord comes down to these before it is cut. */
-    const val ROW_1_MIN_SIZE = 20f
-    const val ROW_2_MIN_SIZE = 18f
+    const val ROW_1_MIN_SIZE = 22f
+    const val ROW_2_MIN_SIZE = 20f
     /** Ambient keeps one line under the clock. */
     const val AMBIENT_LINE = 212f
 }
@@ -425,8 +456,9 @@ private object SlotLayout {
     const val ROW_1_SIZE = 24f
     const val ROW_2 = 216f
     const val ROW_2_SIZE = 22.5f
-    const val ROW_1_MIN_SIZE = 20f
-    const val ROW_2_MIN_SIZE = 18.5f
+    /** A long row is narrowed and then cut at a size that still reads, rather than shrunk further. */
+    const val ROW_1_MIN_SIZE = 22f
+    const val ROW_2_MIN_SIZE = 21f
     /** The second row is the longest line of a slot: it may run a little past the tap circle, still clear of the ring's icons. */
     const val ROW_2_RADIUS = 126f
     const val ACTION_SIZE = 24f
@@ -446,7 +478,7 @@ private fun BoxScope.TodayTexts(model: TodayModel, u: Float, ambient: Boolean, m
     fun tightRoom(baseline: Float, size: Float) =
         DialGeometry.centerWidth(baseline, DialGeometry.DAY_RADIUS, size) - TIGHT_CLEARANCE
 
-    DateRow(model, u, ambient, measurer, tightRoom(HomeLayout.DATE, HomeLayout.DATE_SIZE))
+    DateRow(model, u, ambient, measurer) { size -> tightRoom(HomeLayout.DATE, size) }
 
     // One size for every minute of the day: the clock is fitted to the widest time there is.
     val widest = remember(u, density) { widestTime(measurer, density) }
@@ -487,42 +519,72 @@ private const val TIGHT_CLEARANCE = 18f
 /** Ambient dims what stays on. */
 private const val AMBIENT_ALPHA = 0.75f
 
-/** "VIE 11 DIC", and beside it the battery: a glyph and the bare figure, coral when low. */
+/**
+ * "VIE 11 DIC", and beside it the battery: a glyph and the bare figure, coral when low.
+ * [room] is the width the circle leaves at the date's baseline for a line of the given size.
+ */
 @Composable
-private fun BoxScope.DateRow(model: TodayModel, u: Float, ambient: Boolean, measurer: TextMeasurer, room: Float) {
+private fun BoxScope.DateRow(model: TodayModel, u: Float, ambient: Boolean, measurer: TextMeasurer, room: (Float) -> Float) {
+    val density = LocalDensity.current
     val color = if (ambient) DialColors.TextDim else DialColors.IconOn
     // Ambient keeps the date and drops the battery: one thing fewer lit.
     val battery = model.battery.takeUnless { ambient }
-    val batteryColor = if (battery?.low == true) LauncherColors.Vermilion else color
-    val text = remember(model.date, battery, batteryColor) {
-        buildAnnotatedString {
-            append(model.date)
-            if (battery != null) {
-                append("  ")
-                appendInlineContent(BATTERY_ID, "[batería]")
-                withStyle(SpanStyle(color = batteryColor, letterSpacing = 0.02.em)) { append(" ${battery.level}") }
-            }
+    if (battery == null) {
+        // Alone on its row the date is set at reading size; a longer one comes back down to the size it has beside the battery.
+        val size = HomeLayout.DATE_SIZE_ALONE
+        val date = remember(model.date) { AnnotatedString(model.date) }
+        TextRow(date, HomeLayout.DATE, room(size), size, u, SansSpaced, color, measurer, cap = 1f, minSize = HomeLayout.DATE_SIZE, fitTo = date)
+        return
+    }
+    val batteryColor = if (battery.low) LauncherColors.Vermilion else color
+    val width = room(HomeLayout.DATE_SIZE)
+    // A row that does not fit at its size gives up air before it gives up size: first the tracking
+    // and the double space, then the figure of a full battery on the charger (the bolt says it).
+    val fit = remember(model.date, battery, batteryColor, width, u, density) {
+        val settings = buildList {
+            add(DateSetting(spaced = true, figure = true))
+            add(DateSetting(spaced = false, figure = true))
+            if (battery.charging && battery.level >= 100) add(DateSetting(spaced = false, figure = false))
+        }
+        val nominal = with(density) { (HomeLayout.DATE_SIZE * u).toSp() }
+        settings.map { dateRow(model.date, battery, batteryColor, it) }.let { rows ->
+            rows.firstOrNull {
+                measurer.measure(it.standIn, it.style.copy(fontSize = nominal), softWrap = false, maxLines = 1).size.width <= width * u
+            } ?: rows.last()
         }
     }
-    val inline = if (battery == null) {
-        emptyMap()
-    } else {
-        remember(battery, batteryColor) {
-            mapOf(
-                BATTERY_ID to InlineTextContent(Placeholder(1.25.em, 0.72.em, PlaceholderVerticalAlign.TextCenter)) {
-                    Canvas(Modifier.fillMaxSize()) { drawBattery(battery, batteryColor) }
-                },
-            )
-        }
-    }
-    // The measurer cannot see the drawn battery: two letters as wide stand in for it.
-    val standIn = remember(model.date, battery) {
-        AnnotatedString(if (battery == null) model.date else "${model.date}  M0 ${battery.level}")
+    val inline = remember(battery, batteryColor) {
+        mapOf(
+            BATTERY_ID to InlineTextContent(Placeholder(1.25.em, 0.72.em, PlaceholderVerticalAlign.TextCenter)) {
+                Canvas(Modifier.fillMaxSize()) { drawBattery(battery, batteryColor) }
+            },
+        )
     }
     TextRow(
-        text, HomeLayout.DATE, room, HomeLayout.DATE_SIZE, u, SansSpaced, color, measurer,
-        cap = ROWS_CAP, minSize = HomeLayout.DATE_MIN_SIZE * 0.85f, fitTo = standIn, inline = inline,
+        fit.text, HomeLayout.DATE, width, HomeLayout.DATE_SIZE, u, fit.style, color, measurer,
+        cap = ROWS_CAP, minSize = HomeLayout.DATE_MIN_SIZE, fitTo = fit.standIn, inline = inline,
     )
+}
+
+/** One way of setting the date beside the battery: [spaced] with its tracking and a double space, [figure] with the level in digits. */
+private data class DateSetting(val spaced: Boolean, val figure: Boolean)
+
+/** The date row in one [DateSetting]: what is shown, what is measured in its place, and its style. */
+private class DateFit(val text: AnnotatedString, val standIn: AnnotatedString, val style: TextStyle)
+
+private fun dateRow(date: String, battery: BatteryBadge, batteryColor: Color, setting: DateSetting): DateFit {
+    val gap = if (setting.spaced) "  " else " "
+    val figure = if (setting.figure) " ${battery.level}" else ""
+    val text = buildAnnotatedString {
+        append(date)
+        append(gap)
+        appendInlineContent(BATTERY_ID, "[batería]")
+        val tracking = if (setting.spaced) 0.02.em else TextUnit.Unspecified
+        withStyle(SpanStyle(color = batteryColor, letterSpacing = tracking)) { append(figure) }
+    }
+    // The measurer cannot see the drawn battery: two letters as wide stand in for it.
+    val standIn = AnnotatedString("$date${gap}M0$figure")
+    return DateFit(text, standIn, if (setting.spaced) SansSpaced else SansSpaced.copy(letterSpacing = TextUnit.Unspecified))
 }
 
 private const val BATTERY_ID = "battery"
@@ -616,12 +678,12 @@ private fun BoxScope.SlotTexts(model: SlotModel, u: Float, measurer: TextMeasure
     }
     model.rows.getOrNull(0)?.let {
         val at = (if (twoLines) SlotLayout.ROW_1_TWO else SlotLayout.ROW_1) + 3f * grow
-        TextRow(it.text(), at, DialGeometry.centerWidth(at, r, SlotLayout.ROW_1_SIZE), SlotLayout.ROW_1_SIZE * it.scale(), u, it.style(), it.color(LauncherColors.Chalk), measurer, minSize = SlotLayout.ROW_1_MIN_SIZE)
+        TextRow(it.text(), at, DialGeometry.centerWidth(at, r, SlotLayout.ROW_1_SIZE), SlotLayout.ROW_1_SIZE, u, it.style(), it.color(LauncherColors.Chalk), measurer, minSize = SlotLayout.ROW_1_MIN_SIZE)
     }
     // Under a two-line name the second row gives way: the pill does not move.
     model.rows.getOrNull(1)?.takeUnless { twoLines }?.let {
         val at = SlotLayout.ROW_2 + 7f * grow
-        TextRow(it.text(), at, DialGeometry.centerWidth(at, SlotLayout.ROW_2_RADIUS, SlotLayout.ROW_2_SIZE), SlotLayout.ROW_2_SIZE * it.scale(), u, it.style(), it.color(DialColors.TextDim), measurer, minSize = SlotLayout.ROW_2_MIN_SIZE)
+        TextRow(it.text(), at, DialGeometry.centerWidth(at, SlotLayout.ROW_2_RADIUS, SlotLayout.ROW_2_SIZE), SlotLayout.ROW_2_SIZE, u, it.style(), it.color(DialColors.TextDim), measurer, minSize = SlotLayout.ROW_2_MIN_SIZE)
     }
     // The label sits on the pill's middle line, centred on its capital.
     TextRow(
@@ -751,10 +813,6 @@ private fun DialLine.style(): TextStyle = if (mono) Mono else Sans
 /** A row of the sans in the narrowest width of the face; null for the clock, the date (already there) and the monospace. */
 private fun TextStyle.condensed(): TextStyle? =
     if (fontFamily == LauncherType.sans(ROW_WIDTH)) copy(fontFamily = LauncherType.SansCondensed) else null
-
-/** The monospace is wider and looks larger than the sans at the same size: an address is set a step smaller. */
-private fun DialLine.scale(): Float = if (mono) MONO_SCALE else 1f
-private const val MONO_SCALE = 0.93f
 
 private fun DialLine.color(resting: Color): Color = when (tone) {
     DialTone.NORMAL -> resting

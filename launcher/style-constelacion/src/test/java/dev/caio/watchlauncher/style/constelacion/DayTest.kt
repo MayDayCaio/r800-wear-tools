@@ -365,8 +365,9 @@ class DayTest {
             }
         }
         // Nothing but the ambient clock is lighter than semibold: small text needs the weight.
-        assertTrue(Face.entries.all { it.weight >= 600 || it == Face.CLOCK_AMBIENT || it == Face.QUIET })
-        assertEquals(500, Face.QUIET.weight)
+        assertTrue(Face.entries.all { it.weight >= 600 || it == Face.CLOCK_AMBIENT })
+        // The names beside the stars are the smallest letters of the style: bold.
+        assertEquals(700, Face.STAR_NAME.weight)
         assertTrue(Face.entries.all { it.width in 75f..100f })
     }
 

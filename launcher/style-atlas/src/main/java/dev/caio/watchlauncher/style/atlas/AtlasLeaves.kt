@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,10 +43,14 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
@@ -97,13 +102,15 @@ internal fun HoyLeaf(date: LocalDate, time: String, next: NextUp, stats: HoyStat
                 DropToFitRow(spacing = m.s(13f), minScale = 0.9f, Modifier.fillMaxWidth()) {
                     if (stats.battery != null) {
                         val low = stats.batteryTone == BatteryTone.LOW
-                        Stat(stats.battery, if (low) LauncherColors.Vermilion else LauncherColors.Chalk, type, m) { color ->
+                        Stat(stats.battery, stringResource(R.string.style_atlas_stat_battery, stats.battery), if (low) LauncherColors.Vermilion else LauncherColors.Chalk, type, m) { color ->
                             drawBattery(color, stats.batteryLevel, charging = stats.batteryTone == BatteryTone.CHARGING)
                         }
                     }
-                    if (stats.steps != null) Stat(stats.steps, LauncherColors.Chalk, type, m) { color -> drawPath(AtlasIcons.steps, color) }
+                    if (stats.steps != null) {
+                        Stat(stats.steps, stringResource(R.string.style_atlas_stat_steps, stats.steps), LauncherColors.Chalk, type, m) { color -> drawPath(AtlasIcons.steps, color) }
+                    }
                     if (stats.temperature != null) {
-                        Stat(stats.temperature, LauncherColors.Chalk, type, m) { color ->
+                        Stat(stats.temperature, stringResource(R.string.style_atlas_stat_temperature, stats.temperature), LauncherColors.Chalk, type, m) { color ->
                             if (stats.night) drawPath(AtlasIcons.moon, color) else drawSun(color)
                         }
                     }
@@ -136,33 +143,80 @@ private const val MIN_DATE_SQUEEZE = 0.94f
 /** Rounds of fitting a line to its room; the second is nearly always the last. */
 private const val FIT_PASSES = 3
 
+/** A line fitted to its room: its size in sp, and the narrower cut to set it in when the style's own was too wide. */
+@Immutable
+private class LineFit(val size: Float, val family: FontFamily?)
+
 /**
- * One line at the largest size, between the style's own and [floor] design px, at which it fits
- * the leaf; under the floor it is cut with an ellipsis. Its height is always that of the style,
- * so what stands under it stays put.
+ * Fits one line of [text] to [room] px without ever going under [least] sp. Two means, in the
+ * order [narrowFirst] says: a smaller size, and a narrower cut of the face ([axis] is the style's
+ * own width, [LauncherType.WIDTH_CONDENSED] the narrowest there is). Size first for a line that
+ * has size to spare; the cut first for one already near the floor, where letters must not shrink.
+ * What still does not fit after both is left to the caller (an ellipsis, a squeeze).
  */
-@Composable
-private fun AutoLine(text: AnnotatedString, style: TextStyle, color: Color, m: AtlasMetrics, floor: Float = TEXT_FLOOR) {
-    val measurer = rememberTextMeasurer(cacheSize = 2)
-    val room = with(LocalDensity.current) { m.d(LEAF_ROOM).toPx() }
-    val size = remember(text, style, room, floor, m) {
+private fun fitLine(measurer: TextMeasurer, text: AnnotatedString, style: TextStyle, axis: Float, room: Float, least: Float, narrowFirst: Boolean): LineFit {
+    fun width(size: Float, family: FontFamily?) = measurer.lineWidth(text, style, size, family)
+
+    fun shrink(family: FontFamily?): Float {
         // A hair under the room: text does not scale to the exact pixel.
         val target = room * 0.98f
-        val least = m.fixed(floor).value
         var size = style.fontSize.value
         // A variable face does not narrow in exact proportion to its size: fit, then check the result.
         for (pass in 0 until FIT_PASSES) {
-            val width = measurer.measure(text, style.copy(fontSize = size.sp), softWrap = false, maxLines = 1).size.width.toFloat()
-            if (width <= (if (pass == 0) target else room) || size <= least) break
-            size = fitTextSize(size, width, target, least)
+            val measured = width(size, family)
+            if (measured <= (if (pass == 0) target else room) || size <= least) break
+            size = fitTextSize(size, measured, target, least)
         }
-        size
+        return size
+    }
+
+    /** The widest cut under the style's own at which the line fits at [size]; the narrowest when none does. */
+    fun narrow(size: Float): FontFamily? {
+        var family: FontFamily? = null
+        var cut = axis
+        while (cut > LauncherType.WIDTH_CONDENSED) {
+            cut = (cut - AXIS_STEP).coerceAtLeast(LauncherType.WIDTH_CONDENSED)
+            family = LauncherType.sans(cut)
+            if (width(size, family) <= room) break
+        }
+        return family
+    }
+
+    val full = style.fontSize.value
+    if (narrowFirst) {
+        if (width(full, null) <= room) return LineFit(full, null)
+        val family = narrow(full)
+        return LineFit(shrink(family), family)
+    }
+    val size = shrink(null)
+    return if (width(size, null) <= room) LineFit(size, null) else LineFit(size, narrow(size))
+}
+
+/** Width in px of [text] on one line in [style] at [size] sp, in [family] when one is given. */
+private fun TextMeasurer.lineWidth(text: AnnotatedString, style: TextStyle, size: Float, family: FontFamily? = null): Float =
+    measure(text, style.copy(fontSize = size.sp, fontFamily = family ?: style.fontFamily), softWrap = false, maxLines = 1).size.width.toFloat()
+
+/** Units of the width axis between two cuts tried for a line; each cut is a cached family. */
+private const val AXIS_STEP = 3f
+
+/**
+ * One line at the largest size, between the style's own and [floor] design px, at which it fits
+ * [roomPx] design px (the leaf); at the floor it takes a narrower cut than the style's [axis], and
+ * only then is it cut with an ellipsis. Its height is always that of the style, so what stands
+ * under it stays put.
+ */
+@Composable
+private fun AutoLine(text: AnnotatedString, style: TextStyle, axis: Float, color: Color, m: AtlasMetrics, floor: Float = TEXT_FLOOR, roomPx: Float = LEAF_ROOM) {
+    val measurer = rememberTextMeasurer(cacheSize = 2)
+    val room = with(LocalDensity.current) { m.d(roomPx).toPx() }
+    val fit = remember(text, style, axis, room, floor, m) {
+        fitLine(measurer, text, style, axis, room, m.fixed(floor).value, narrowFirst = false)
     }
     Text(
         text,
-        style = style,
+        style = if (fit.family != null) style.copy(fontFamily = fit.family) else style,
         color = color,
-        fontSize = size.sp,
+        fontSize = fit.size.sp,
         lineHeight = (style.fontSize.value * style.lineHeight.value).sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -185,27 +239,28 @@ private fun NextLines(next: NextUp, type: AtlasType, m: AtlasMetrics) {
                     withStyle(SpanStyle(color = whenColor)) { append(" · "); append(next.until) }
                 }
             }
-            AutoLine(AnnotatedString(next.title), type.title, LauncherColors.Chalk, m)
-            AutoLine(line, type.body, quiet, m)
+            AutoLine(AnnotatedString(next.title), type.title, TITLE_AXIS, LauncherColors.Chalk, m)
+            AutoLine(line, type.body, BODY_AXIS, quiet, m)
         }
         NextUp.Free -> {
-            AutoLine(AnnotatedString(stringResource(R.string.style_atlas_free)), type.title, LauncherColors.Chalk, m)
-            AutoLine(AnnotatedString(stringResource(R.string.style_atlas_free_scope)), type.body, quiet, m)
+            AutoLine(AnnotatedString(stringResource(R.string.style_atlas_free)), type.title, TITLE_AXIS, LauncherColors.Chalk, m)
+            AutoLine(AnnotatedString(stringResource(R.string.style_atlas_free_scope)), type.body, BODY_AXIS, quiet, m)
         }
         NextUp.NoAccess -> {
-            AutoLine(AnnotatedString(stringResource(R.string.style_atlas_no_access)), type.title.copy(fontWeight = FontWeight.Normal), quiet, m)
-            AutoLine(AnnotatedString(stringResource(R.string.style_atlas_grant)), type.body, LauncherColors.Amber, m)
+            AutoLine(AnnotatedString(stringResource(R.string.style_atlas_no_access)), type.title.copy(fontWeight = FontWeight.Normal), TITLE_AXIS, quiet, m)
+            AutoLine(AnnotatedString(stringResource(R.string.style_atlas_grant)), type.body, BODY_AXIS, LauncherColors.Amber, m)
         }
         NextUp.NoData -> {
-            AutoLine(AnnotatedString(stringResource(R.string.style_atlas_no_data)), type.title.copy(fontWeight = FontWeight.Normal), quiet, m)
-            AutoLine(AnnotatedString(stringResource(R.string.style_atlas_retry)), type.body, LauncherColors.Amber, m)
+            AutoLine(AnnotatedString(stringResource(R.string.style_atlas_no_data)), type.title.copy(fontWeight = FontWeight.Normal), TITLE_AXIS, quiet, m)
+            AutoLine(AnnotatedString(stringResource(R.string.style_atlas_retry)), type.body, BODY_AXIS, LauncherColors.Amber, m)
         }
     }
 }
 
+/** A figure with its drawn mark. A screen reader cannot see the mark, so [description] names the figure for it. */
 @Composable
-private fun Stat(text: String, color: Color, type: AtlasType, m: AtlasMetrics, icon: DrawScope.(Color) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun Stat(text: String, description: String, color: Color, type: AtlasType, m: AtlasMetrics, icon: DrawScope.(Color) -> Unit) {
+    Row(Modifier.clearAndSetSemantics { contentDescription = description }, verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(m.s(20f))) { scale(size.width / 16f, pivot = Offset.Zero) { icon(color) } }
         Spacer(Modifier.width(m.s(4f)))
         Text(text, style = type.stat, color = color, maxLines = 1, softWrap = false)
@@ -270,11 +325,13 @@ internal fun AmbientLeaf(face: AmbientFace, shift: Pair<Int, Int>, type: AtlasTy
         ) {
             DateLine(face.date, AtlasColors.AmbientDate, type, m, roomPx = AMBIENT_ROOM)
             FigureLine(type.time.fontSize, CLOCK_CAP_RATIO, Modifier.padding(top = m.d(8f), bottom = m.d(12f))) {
-                Text(face.time, style = type.time, color = AtlasColors.AmbientTime, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false)
+                Text(face.time, style = type.time, color = AtlasColors.AmbientTime, fontWeight = FontWeight.Normal, maxLines = 1, softWrap = false)
             }
             if (face.event != null) {
                 // A narrower cut than the body's, for this line only: a long title keeps more of its letters.
-                Text(face.event, style = type.body.copy(fontFamily = LauncherType.sans(AMBIENT_EVENT_WIDTH)), color = AtlasColors.AmbientText, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                // Fitted like the lines of "Hoy": a large system font makes it smaller before it loses words.
+                val style = remember(type) { type.body.copy(fontFamily = LauncherType.sans(AMBIENT_EVENT_WIDTH)) }
+                AutoLine(AnnotatedString(face.event), style, AMBIENT_EVENT_WIDTH, AtlasColors.AmbientText, m, roomPx = AMBIENT_ROOM)
             }
             if (face.batteryLevel != null) {
                 Text(
@@ -514,7 +571,7 @@ private fun PageDots(page: Int, count: Int, m: AtlasMetrics, modifier: Modifier 
         val r = size.height / 2f
         val pitch = (PAGE_DOT + PAGE_DOT_GAP) * size.height / PAGE_DOT
         for (i in 0 until count) {
-            drawCircle(if (i == page) LauncherColors.Chalk else AtlasColors.Hair, r, Offset(r + pitch * i, r))
+            drawCircle(if (i == page) LauncherColors.Chalk else AtlasColors.Mark, r, Offset(r + pitch * i, r))
         }
     }
 }
@@ -558,7 +615,8 @@ private fun ValueLine(value: String, small: String?, valueStyle: TextStyle, type
 private fun Ruler(fraction: Float, m: AtlasMetrics) {
     Canvas(Modifier.fillMaxWidth().padding(top = m.d(4f), bottom = m.d(7f)).height(m.d(12f))) {
         val unit = size.height / 12f
-        val hair = AtlasColors.Hair
+        // The scale the bar is read against: a mark, not a separator.
+        val hair = AtlasColors.Mark
         drawRect(hair, Offset(0f, 5.5f * unit), Size(size.width, unit.coerceAtLeast(1f)))
         for (i in 1..4) {
             val x = (size.width - 1f) * i / 4f
@@ -604,12 +662,22 @@ internal fun AppsLeaf(
         }
         return
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = m.d(8f), vertical = m.d(6f))) {
+    // One size for the four names, the largest at which all of them fit (never under the floor):
+    // a large system font makes the names larger only while that costs none of them its letters.
+    val door = stringResource(R.string.style_atlas_apps_all, total)
+    val measurer = rememberTextMeasurer(cacheSize = FREQUENT_APPS + 1)
+    val room = with(LocalDensity.current) { m.d(CELL_ROOM).toPx() }
+    val nameSize = remember(apps, door, type.cell, room, m) {
+        (apps.map { it.label } + door).minOf {
+            fitLine(measurer, AnnotatedString(it), type.cell, LauncherType.WIDTH_CONDENSED, room, m.fixed(TEXT_FLOOR).value, narrowFirst = false).size
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = m.d(GRID_PAD), vertical = m.d(6f))) {
         val cells: List<AppInfo?> = apps + listOf<AppInfo?>(null)
         cells.chunked(GRID_COLUMNS).forEach { pair ->
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 pair.forEach { app ->
-                    if (app != null) AppCell(app, type, m) { onLaunch(app) } else DoorCell(total, type, m, onAll)
+                    if (app != null) AppCell(app, nameSize, type, m) { onLaunch(app) } else DoorCell(door, nameSize, type, m, onAll)
                 }
                 repeat(GRID_COLUMNS - pair.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -620,20 +688,28 @@ internal fun AppsLeaf(
 }
 
 private fun Modifier.cell(m: AtlasMetrics, onClick: () -> Unit): Modifier =
-    fillMaxHeight().clip(RoundedCornerShape(m.d(22f))).clickable(onClick = onClick).padding(horizontal = m.d(3f))
+    fillMaxHeight().clip(RoundedCornerShape(m.d(22f))).clickable(onClick = onClick).padding(horizontal = m.d(CELL_PAD))
+
+private const val GRID_PAD = 8f
+private const val CELL_PAD = 3f
+/** Width a name has in its cell, in design px. */
+private const val CELL_ROOM = (AtlasGeometry.LEAF_WIDTH - 2f * GRID_PAD) / GRID_COLUMNS - 2f * CELL_PAD
+
+/** The line box of a cell's name: the style's own, whatever size the name was fitted to. */
+private fun cellLine(type: AtlasType) = (type.cell.fontSize.value * type.cell.lineHeight.value).sp
 
 @Composable
-private fun RowScope.AppCell(app: AppInfo, type: AtlasType, m: AtlasMetrics, onClick: () -> Unit) {
+private fun RowScope.AppCell(app: AppInfo, nameSize: Float, type: AtlasType, m: AtlasMetrics, onClick: () -> Unit) {
     Column(Modifier.weight(1f).cell(m, onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         AppIcon(app, m.d(GRID_ICON), type)
         Spacer(Modifier.height(m.d(4f)))
-        Text(app.label, style = type.cell, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(app.label, style = type.cell, fontSize = nameSize.sp, lineHeight = cellLine(type), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
 /** The door to the full list: a grid of dots where an icon would be, and how many apps there are. */
 @Composable
-private fun RowScope.DoorCell(total: Int, type: AtlasType, m: AtlasMetrics, onClick: () -> Unit) {
+private fun RowScope.DoorCell(label: String, nameSize: Float, type: AtlasType, m: AtlasMetrics, onClick: () -> Unit) {
     Column(Modifier.weight(1f).cell(m, onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Canvas(Modifier.size(m.d(GRID_ICON))) {
             drawCircle(AtlasColors.Selected)
@@ -644,7 +720,7 @@ private fun RowScope.DoorCell(total: Int, type: AtlasType, m: AtlasMetrics, onCl
             }
         }
         Spacer(Modifier.height(m.d(4f)))
-        FitWidth { Text(stringResource(R.string.style_atlas_apps_all, total), style = type.cell, color = AtlasColors.Muted, maxLines = 1, softWrap = false) }
+        FitWidth { Text(label, style = type.cell, fontSize = nameSize.sp, lineHeight = cellLine(type), color = AtlasColors.Muted, maxLines = 1, softWrap = false) }
     }
 }
 
@@ -688,30 +764,59 @@ internal fun ClaudeLeaf(session: ClaudeSession?, tech: TechLines, type: AtlasTyp
                 Text(session?.status ?: stringResource(R.string.style_atlas_claude_none_sub), style = type.small, maxLines = 1, softWrap = false)
             }
             Hairline(Modifier.padding(top = m.d(8f), bottom = m.d(4f)))
-            TechRow(
-                stringResource(R.string.style_atlas_tech_vpn),
-                tech.tailscale ?: stringResource(R.string.style_atlas_tech_vpn_down),
-                if (tech.tailscale != null) TechTone.OK else TechTone.UNKNOWN, type, m,
-            )
-            TechRow(
-                stringResource(R.string.style_atlas_tech_wifi),
-                tech.wifi ?: stringResource(R.string.style_atlas_tech_wifi_down),
-                if (tech.wifi != null) TechTone.OK else TechTone.UNKNOWN, type, m,
-            )
-            TechRow(
-                stringResource(R.string.style_atlas_tech_root),
-                stringResource(
-                    when (tech.root) {
-                        TechTone.OK -> R.string.style_atlas_tech_root_locked
-                        TechTone.WARNING -> R.string.style_atlas_tech_root_open
-                        TechTone.UNKNOWN -> R.string.style_atlas_tech_root_unknown
-                    },
+            val lines = listOf(
+                TechLine(
+                    stringResource(R.string.style_atlas_tech_vpn),
+                    tech.tailscale ?: stringResource(R.string.style_atlas_tech_vpn_down),
+                    if (tech.tailscale != null) TechTone.OK else TechTone.UNKNOWN,
                 ),
-                tech.root, type, m,
+                TechLine(
+                    stringResource(R.string.style_atlas_tech_wifi),
+                    tech.wifi ?: stringResource(R.string.style_atlas_tech_wifi_down),
+                    if (tech.wifi != null) TechTone.OK else TechTone.UNKNOWN,
+                ),
+                TechLine(
+                    stringResource(R.string.style_atlas_tech_root),
+                    stringResource(
+                        when (tech.root) {
+                            TechTone.OK -> R.string.style_atlas_tech_root_locked
+                            TechTone.WARNING -> R.string.style_atlas_tech_root_open
+                            TechTone.UNKNOWN -> R.string.style_atlas_tech_root_unknown
+                        },
+                    ),
+                    tech.root,
+                ),
             )
+            // One size for the three names: when an address has no room left even at the floor
+            // (a large system font), the names give way, all of them, before its figures do.
+            val measurer = rememberTextMeasurer(cacheSize = 4)
+            val room = with(LocalDensity.current) { m.d(LEAF_ROOM).toPx() }
+            val gap = with(LocalDensity.current) { m.d(TECH_GAP).toPx() }
+            val mark = with(LocalDensity.current) { m.s(WARNING_MARK + WARNING_GAP).toPx() }
+            val least = m.fixed(TEXT_FLOOR).value
+            val keySize = remember(lines, type, room, m) {
+                lines.minOf { line ->
+                    val full = type.small.fontSize.value
+                    val rest = room - gap - if (line.tone == TechTone.WARNING) mark else 0f
+                    val fit = fitLine(measurer, AnnotatedString(line.value), type.tech, TECH_AXIS, rest - measurer.lineWidth(AnnotatedString(line.key), type.small, full), least, narrowFirst = true)
+                    val value = measurer.lineWidth(AnnotatedString(line.value), type.tech, fit.size, fit.family)
+                    // No narrower cut for the name: its size alone gives way.
+                    fitLine(measurer, AnnotatedString(line.key), type.small, LauncherType.WIDTH_CONDENSED, rest - value, least, narrowFirst = false).size
+                }
+            }
+            lines.forEach { line ->
+                val rest = room - gap - (if (line.tone == TechTone.WARNING) mark else 0f) - measurer.lineWidth(AnnotatedString(line.key), type.small, keySize)
+                val fit = remember(line, type, rest, m) {
+                    fitLine(measurer, AnnotatedString(line.value), type.tech, TECH_AXIS, rest, least, narrowFirst = true)
+                }
+                TechRow(line, keySize, fit, type, m)
+            }
         }
     }
 }
+
+/** A row of the developer leaf: the name of a link or lock, its state in words, and how that state is doing. */
+private data class TechLine(val key: String, val value: String, val tone: TechTone)
 
 /** A filled dot for a live state; a hollow one when there is nothing to report. */
 @Composable
@@ -722,21 +827,29 @@ private fun Dot(color: Color?, m: AtlasMetrics) {
     }
 }
 
-/** A link or lock: its name, and its state on the right. A warning is said twice, by colour and by its mark. */
+/**
+ * A link or lock: its name, and its state on the right. A warning is said twice, by colour and by its mark.
+ * The row is as tall at every font scale (its text has the room), so three of them never push the session off the leaf.
+ * A long state (an address) comes fitted in [fit]: a narrower cut, then a smaller size down to the floor;
+ * only past that is it squeezed. The line boxes are the styles' own, so the baselines stay where they were.
+ */
 @Composable
-private fun TechRow(key: String, value: String, tone: TechTone, type: AtlasType, m: AtlasMetrics) {
-    Row(Modifier.fillMaxWidth().height(m.s(TECH_ROW)), verticalAlignment = Alignment.CenterVertically) {
-        Text(key, style = type.small, maxLines = 1, softWrap = false)
-        Box(Modifier.weight(1f).padding(start = m.d(8f)), contentAlignment = Alignment.CenterEnd) {
+private fun TechRow(line: TechLine, keySize: Float, fit: LineFit, type: AtlasType, m: AtlasMetrics) {
+    Row(Modifier.fillMaxWidth().height(m.d(TECH_ROW)), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            line.key, style = type.small, fontSize = keySize.sp,
+            lineHeight = (type.small.fontSize.value * type.small.lineHeight.value).sp, maxLines = 1, softWrap = false,
+        )
+        Box(Modifier.weight(1f).padding(start = m.d(TECH_GAP)), contentAlignment = Alignment.CenterEnd) {
             FitWidth {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val color = when (tone) {
+                    val color = when (line.tone) {
                         TechTone.OK -> LauncherColors.Teal
                         TechTone.WARNING -> LauncherColors.Vermilion
                         TechTone.UNKNOWN -> AtlasColors.Muted
                     }
-                    if (tone == TechTone.WARNING) {
-                        Canvas(Modifier.padding(end = m.s(6f)).size(m.s(19f))) {
+                    if (line.tone == TechTone.WARNING) {
+                        Canvas(Modifier.padding(end = m.s(WARNING_GAP)).size(m.s(WARNING_MARK))) {
                             scale(size.width / 16f, pivot = Offset.Zero) {
                                 drawPath(AtlasIcons.warning, color, style = Stroke(1.6f, join = StrokeJoin.Round))
                                 drawLine(color, Offset(8f, 6.4f), Offset(8f, 9.8f), 1.6f, StrokeCap.Round)
@@ -744,11 +857,23 @@ private fun TechRow(key: String, value: String, tone: TechTone, type: AtlasType,
                             }
                         }
                     }
-                    Text(value, style = type.tech, color = color, maxLines = 1, softWrap = false)
+                    Text(
+                        line.value,
+                        style = if (fit.family != null) type.tech.copy(fontFamily = fit.family) else type.tech,
+                        color = color,
+                        fontSize = fit.size.sp,
+                        lineHeight = (type.tech.fontSize.value * type.tech.lineHeight.value).sp,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
         }
     }
 }
 
+/** Design px between a row's name and its state. */
+private const val TECH_GAP = 8f
+private const val WARNING_MARK = 19f
+private const val WARNING_GAP = 6f
 private const val TECH_ROW = 40f

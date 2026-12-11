@@ -226,7 +226,8 @@ private fun WheelRow(label: String, enabled: Boolean, type: AtlasType, m: AtlasM
 private fun WheelBack(enabled: Boolean, onBack: () -> Unit, type: AtlasType, m: AtlasMetrics) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.clip(RoundedCornerShape(50)).clickable(enabled = enabled, onClick = onBack).padding(horizontal = m.d(26f), vertical = m.d(20f)),
+            // It is only ever tapped as the row above the selected one, at 0.85 of its size: the padding keeps it 64 px tall there.
+            Modifier.clip(RoundedCornerShape(50)).clickable(enabled = enabled, onClick = onBack).padding(horizontal = m.d(26f), vertical = m.d(26f)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Canvas(Modifier.size(m.s(14f), m.s(22f))) {

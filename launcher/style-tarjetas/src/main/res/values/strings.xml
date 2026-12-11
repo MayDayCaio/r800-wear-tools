@@ -23,6 +23,9 @@
 
     <!-- Weather card. -->
     <string name="style_tarjetas_no_weather">Sin pronóstico</string>
+    <!-- Home chip only, when "poco nuboso" or "nubes y claros" do not fit beside the sun time at a legible size. -->
+    <string name="style_tarjetas_mostly_clear_short">claro</string>
+    <string name="style_tarjetas_partly_cloudy_short">variable</string>
     <string name="style_tarjetas_min">mín %1$s</string>
     <string name="style_tarjetas_wind">%1$d km/h</string>
     <string name="style_tarjetas_rain_chance">lluvia %1$s</string>
@@ -64,6 +67,18 @@
     <string name="style_tarjetas_warn_root">root abierto</string>
     <string name="style_tarjetas_warn_rain">lluvia a las %1$d h</string>
     <string name="style_tarjetas_warn_battery">batería baja</string>
+
+    <!-- Screen reader only: the name of each card of the pile, its state and what a tap on it does. -->
+    <string name="style_tarjetas_a11y_now">Ahora</string>
+    <string name="style_tarjetas_a11y_weather">Tiempo</string>
+    <string name="style_tarjetas_a11y_body">Cuerpo</string>
+    <string name="style_tarjetas_a11y_notices">Avisos</string>
+    <string name="style_tarjetas_a11y_apps">Apps</string>
+    <string name="style_tarjetas_a11y_opened">abierta</string>
+    <string name="style_tarjetas_a11y_open">abrir</string>
+    <string name="style_tarjetas_a11y_grant">dar permiso</string>
+    <string name="style_tarjetas_a11y_retry">reintentar</string>
+    <string name="style_tarjetas_a11y_refresh">actualizar</string>
 
     <!-- Apps view. -->
     <string name="style_tarjetas_apps_title">APPS</string>

@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -246,7 +247,7 @@ fun Notice(
                             Modifier.width(148.dp),
                             size = 12.sp,
                             line = 14.85.sp,
-                            color = Ink.Dim,
+                            color = Ink.Chalk2,
                             maxLines = hintLines,
                             align = TextAlign.Center,
                         )
@@ -262,6 +263,7 @@ fun Notice(
                     Label(
                         footer,
                         Modifier.tap(onClick = onFooter).padding(horizontal = 18.dp, vertical = 10.dp),
+                        size = 14.sp,
                         color = Ink.Chalk2,
                     )
                 }
@@ -294,9 +296,24 @@ private fun StatusLabel(session: Session, now: Long) {
 private fun ContextLine(project: String, detail: String?, maxWidth: Dp, color: Color = Ink.Dim, line: TextUnit = 13.5.sp) {
     val name = project.trim()
     if (name.isEmpty() && detail.isNullOrEmpty()) return
+    val tail = when {
+        detail.isNullOrEmpty() -> ""
+        name.isEmpty() -> detail
+        else -> " · $detail"
+    }
+    // The name is cut by measuring, so its label is exactly as wide as what it shows: a label
+    // cut by its own ellipsis keeps the width it was given and leaves a hole before the detail.
+    val measurer = rememberTextMeasurer()
+    val nameStyle = labelStyle(line = line, color = color, family = Type.Narrow)
+    val tailStyle = labelStyle(line = line, color = color)
+    val widthPx = with(LocalDensity.current) { maxWidth.roundToPx() }
+    val shown = remember(name, tail, widthPx, nameStyle, tailStyle) {
+        val room = widthPx - if (tail.isEmpty()) 0 else measurer.measure(tail, tailStyle, softWrap = false, maxLines = 1).size.width
+        fitChars(name) { measurer.measure(it, nameStyle, softWrap = false, maxLines = 1).size.width <= room }
+    }
     Row(Modifier.widthIn(max = maxWidth), verticalAlignment = Alignment.CenterVertically) {
-        if (name.isNotEmpty()) Label(name, Modifier.weight(1f, fill = false), line = line, color = color, family = Type.Narrow)
-        if (!detail.isNullOrEmpty()) Label(if (name.isEmpty()) detail else " · $detail", line = line, color = color)
+        if (shown.isNotEmpty()) Label(shown, Modifier.weight(1f, fill = false), line = line, color = color, family = Type.Narrow)
+        if (tail.isNotEmpty()) Label(tail, line = line, color = color)
     }
 }
 
@@ -391,7 +408,7 @@ private fun SessionRow(session: Session, now: Long, offset: Int) {
                 Box(Modifier.size(5.dp).background(Ink.Amber, CircleShape))
                 Spacer(Modifier.width(6.dp))
             }
-            Title(title, maxWidth = 106.dp, size = 14.sp, line = 17.92.sp, color = Ink.Dim, weight = FontWeight.Medium, maxLines = 1)
+            Title(title, maxWidth = 106.dp, size = 14.sp, line = 17.92.sp, color = Ink.Dim, weight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
@@ -649,7 +666,7 @@ fun PermissionScreen(
                     }
                 } else {
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        Label(Texts.ALLOW_ON_MAC, color = Ink.Dim, maxLines = 2, align = TextAlign.Center)
+                        Label(Texts.ALLOW_ON_MAC, size = 14.sp, color = Ink.Chalk2, maxLines = 2, align = TextAlign.Center)
                     }
                 }
             }
@@ -659,7 +676,7 @@ fun PermissionScreen(
                 if (problem != null) {
                     Label(problem, size = 12.sp, line = 13.5.sp, color = Ink.Ember, maxLines = 2, align = TextAlign.Center)
                 } else {
-                    Title(session?.let(::displayTitle).orEmpty(), maxWidth = d * 0.58f, size = 13.sp, line = 15.68.sp, color = Ink.Dim, maxLines = 1)
+                    Title(session?.let(::displayTitle).orEmpty(), maxWidth = d * 0.58f, size = 14.sp, line = 16.8.sp, color = Ink.Chalk2, maxLines = 1)
                 }
             }
         }
@@ -907,9 +924,9 @@ fun SettingsScreen(link: Link, active: Boolean, onReconnect: () -> Unit, startSc
         Heading(Texts.ALERTS, size = 21.sp, line = 25.76.sp)
         Spacer(Modifier.height(2.dp))
         Row(
-            modifier = Modifier.width(132.dp).height(48.dp).tap {
-                alerts = !alerts
-                Prefs.setAlertsEnabled(context, alerts)
+            modifier = Modifier.width(132.dp).height(48.dp).toggle(alerts) {
+                alerts = it
+                Prefs.setAlertsEnabled(context, it)
             },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -922,8 +939,9 @@ fun SettingsScreen(link: Link, active: Boolean, onReconnect: () -> Unit, startSc
             Texts.ALERTS_NOTE,
             Modifier.width(148.dp),
             maxLines = 4,
-            color = Ink.Dim,
-            line = 13.5.sp,
+            size = 14.sp,
+            color = Ink.Chalk2,
+            line = 14.85.sp,
             align = TextAlign.Center,
         )
     }

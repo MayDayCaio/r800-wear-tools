@@ -152,6 +152,22 @@ fun fitWords(text: String, fits: (String) -> Boolean): String {
 }
 
 /**
+ * [text] when it [fits]; otherwise its longest beginning that fits with an ellipsis after it.
+ * For names (a project, a file), which have no words to cut between. Empty when nothing fits.
+ */
+fun fitChars(text: String, fits: (String) -> Boolean): String {
+    val flat = text.trim()
+    if (flat.isEmpty() || fits(flat)) return flat
+    for (count in flat.length - 1 downTo 1) {
+        // Never split a surrogate pair, and leave no space or mark hanging before the ellipsis.
+        if (Character.isHighSurrogate(flat[count - 1])) continue
+        val candidate = flat.take(count).trimEnd().trimEnd(*HANGING) + "…"
+        if (candidate.length > 1 && fits(candidate)) return candidate
+    }
+    return ""
+}
+
+/**
  * A message from Claude as plain lines for a small screen: Markdown emphasis, code marks and
  * heading marks go away, list items start with a middle dot, blank lines collapse to one.
  */

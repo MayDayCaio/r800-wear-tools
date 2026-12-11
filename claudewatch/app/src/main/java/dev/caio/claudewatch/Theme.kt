@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -288,19 +289,29 @@ fun Label(
         modifier = modifier.labelLines(line),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
-        style = TextStyle(
-            color = color,
-            fontFamily = family,
-            fontWeight = weight,
-            fontSize = size,
-            lineHeight = line,
-            lineHeightStyle = Type.Leading,
-            letterSpacing = 0.01.em,
-            textAlign = align,
-            lineBreak = LineBreak.Heading,
-        ),
+        style = labelStyle(size, line, color, align, weight, family),
     )
 }
+
+/** The style of a [Label], for whoever has to measure one before drawing it. */
+fun labelStyle(
+    size: TextUnit = 13.sp,
+    line: TextUnit = size * 1.15f,
+    color: Color = Ink.Dim,
+    align: TextAlign = TextAlign.Start,
+    weight: FontWeight = FontWeight.SemiBold,
+    family: FontFamily = Type.Sans,
+): TextStyle = TextStyle(
+    color = color,
+    fontFamily = family,
+    fontWeight = weight,
+    fontSize = size,
+    lineHeight = line,
+    lineHeightStyle = Type.Leading,
+    letterSpacing = 0.01.em,
+    textAlign = align,
+    lineBreak = LineBreak.Heading,
+)
 
 private val HintLine = 14.85.sp
 
@@ -371,7 +382,19 @@ fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit): Modifier = compo
         .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
 }
 
+/** [tap] for something that is on or off: a screen reader hears a switch and its state. */
+fun Modifier.toggle(on: Boolean, onChange: (Boolean) -> Unit): Modifier = composed {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    this
+        .alpha(if (pressed) 0.55f else 1f)
+        .toggleable(value = on, interactionSource = source, indication = null, role = Role.Switch, onValueChange = onChange)
+}
+
 private val TargetShape = RoundedCornerShape(8.dp)
+
+/** How much of a disabled target's fill or outline is left. Its label stays opaque, to be read. */
+private const val DISABLED = 0.4f
 
 /**
  * Fades what scrolls into the top and bottom [height] of the viewport to black. Those are the
@@ -405,9 +428,14 @@ fun Target(
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .alpha(if (enabled) 1f else 0.4f)
             .clip(TargetShape)
-            .then(if (primary) Modifier.background(Ink.Amber) else Modifier.border(1.dp, Ink.Rule, TargetShape))
+            .then(
+                if (primary) {
+                    Modifier.background(Ink.Amber.copy(alpha = if (enabled) 1f else DISABLED))
+                } else {
+                    Modifier.border(1.dp, Ink.Rule.copy(alpha = if (enabled) 1f else DISABLED), TargetShape)
+                },
+            )
             .tap(enabled, onClick)
             .padding(horizontal = if (tight) 3.dp else 8.dp),
         contentAlignment = Alignment.Center,
@@ -415,7 +443,12 @@ fun Target(
         Label(
             text = text,
             size = if (tight) 14.sp else 15.sp,
-            color = if (primary) Ink.AmberInk else Ink.Chalk,
+            // A disabled target dims its box, not its label: dark ink on a dimmed fill cannot be read.
+            color = when {
+                !enabled -> if (primary) Ink.Chalk2 else Ink.Dim
+                primary -> Ink.AmberInk
+                else -> Ink.Chalk
+            },
             weight = if (primary) FontWeight.Bold else FontWeight.SemiBold,
             align = TextAlign.Center,
         )

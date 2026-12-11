@@ -61,4 +61,6 @@
     <string name="style_terminal_matches">%1$d con %2$s</string>
     <string name="style_terminal_end">fin · %d en total</string>
     <string name="style_terminal_hint_back">botón atrás: volver</string>
+    <!-- Spoken by a screen reader for the ring of initials: the current initial and its place. -->
+    <string name="style_terminal_ring_description">Inicial %1$s, %2$d de %3$d</string>
 </resources>

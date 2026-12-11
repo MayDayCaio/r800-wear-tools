@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -196,15 +197,16 @@ internal fun HomeScreen(
 
         // What is missing for lack of a permission is asked for where it would be shown, on a band
         // across the whole screen: nobody aims at a word on a watch. Everything else opens the sky.
-        if (text.asksCalendar) AskBand(ASK_CALENDAR_TOP, ASK_HEIGHT, m, onAskPermission)
-        if (text.asksSteps) AskBand(ASK_STEPS_TOP, ASK_HEIGHT, m, onAskPermission)
+        if (text.asksCalendar) AskBand(ASK_CALENDAR_TOP, ASK_HEIGHT, stringResource(R.string.style_constelacion_calendar_no_permission), m, onAskPermission)
+        if (text.asksSteps) AskBand(ASK_STEPS_TOP, ASK_HEIGHT, stringResource(R.string.style_constelacion_a11y_steps_no_permission), m, onAskPermission)
     }
 }
 
 private val NO_SHIFT = Pair(0, 0)
 
+/** A band that asks for a permission. It shows nothing itself, so [name] is what a screen reader calls it. */
 @Composable
-private fun BoxScope.AskBand(top: Float, height: Float, m: Metrics, onAsk: () -> Unit) {
+private fun BoxScope.AskBand(top: Float, height: Float, name: String, m: Metrics, onAsk: () -> Unit) {
     Box(
         Modifier
             .align(Alignment.TopCenter)
@@ -217,7 +219,8 @@ private fun BoxScope.AskBand(top: Float, height: Float, m: Metrics, onAsk: () ->
                 onClickLabel = stringResource(R.string.style_constelacion_a11y_allow),
                 role = Role.Button,
                 onClick = onAsk,
-            ),
+            )
+            .semantics { contentDescription = name },
     )
 }
 

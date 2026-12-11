@@ -31,7 +31,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -135,9 +137,10 @@ private const val STAR_REACH = 45f
 private const val KICKER_Y = 260f
 private const val NAME_Y = 287f
 private const val DATUM_Y = 310f
-private const val KICKER_SIZE = 18f
-/** Capitals this small need air between them. */
-private const val SKY_KICKER_TRACKING = 0.06f
+/** 11 sp: as large as the capitals and the accent of "DÍA" can be and still clear the horizon line. */
+private const val KICKER_SIZE = 21f
+/** Capitals this small need a little air between them. */
+private const val SKY_KICKER_TRACKING = 0.04f
 /** The datum has the room the name's descenders leave it: 11 sp, set semibold. */
 private const val DATUM_SIZE = 21f
 /** How far the name follows the font scale: its ascenders stop short of the kicker. */
@@ -285,6 +288,8 @@ internal fun SkyScreen(
     val activate by rememberUpdatedState(onActivate)
     val home by rememberUpdatedState(onHome)
     val openLabel = stringResource(R.string.style_constelacion_a11y_open)
+    val nextLabel = stringResource(R.string.style_constelacion_a11y_next)
+    val previousLabel = stringResource(R.string.style_constelacion_a11y_previous)
 
     Box(
         Modifier
@@ -358,6 +363,17 @@ internal fun SkyScreen(
                     currentSky.stars.getOrNull(current)?.let { activate(it) }
                     true
                 }
+                // What the bezel and the drag do, for whoever uses neither.
+                customActions = listOf(
+                    CustomAccessibilityAction(nextLabel) {
+                        turn(1)
+                        true
+                    },
+                    CustomAccessibilityAction(previousLabel) {
+                        turn(-1)
+                        true
+                    },
+                )
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -405,7 +421,7 @@ private fun nextAlarmClock(context: Context, state: LauncherState): ZonedDateTim
 }
 
 /**
- * "DÍA · 16:40": the constellation is a label, tracked out and dim; the time is a figure, set tight
+ * "DÍA · 16:40": the constellation is a label, lightly tracked and dim; the time is a figure, set tight
  * and a step brighter.
  */
 private fun kickerString(group: String, clock: String): AnnotatedString = buildAnnotatedString {

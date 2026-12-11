@@ -13,11 +13,11 @@ class TarjetasTypeTest {
 
     private val styles: Map<String, TextStyle> = with(type) {
         mapOf(
-            "note" to note, "noteLarge" to noteLarge, "label" to label, "header" to header, "row" to row, "rowTight" to rowTight, "detail" to detail,
+            "note" to note, "noteLarge" to noteLarge, "label" to label, "labelLarge" to labelLarge, "header" to header, "row" to row, "rowTight" to rowTight, "detail" to detail,
             "clock" to clock, "chip" to chip, "degrees" to degrees, "battery" to battery, "percent" to percent, "steps" to steps,
             "title" to title, "titleSmall" to titleSmall, "weatherRow" to weatherRow, "appName" to appName,
             "appNameSmall" to appNameSmall, "initial" to initial, "ambientClock" to ambientClock,
-        ) + (eventOneLineOnly + eventTwoLines + conditionSizes + appNameTwo + ambientEventSizes).mapIndexed { i, style -> "step$i" to style }
+        ) + (eventOneLineOnly + eventTwoLines + conditionSizes + appNameTwo + ambientEventSizes + noteRoomySizes + peekSizes).mapIndexed { i, style -> "step$i" to style }
     }
 
     @Test
@@ -46,6 +46,37 @@ class TarjetasTypeTest {
         assertEquals(type.note.fontSize.value * 1.15f, large.note.fontSize.value, 0.01f)
         // The one exception: over the clock of the first card the header keeps its size.
         assertEquals(type.header.fontSize.value, large.header.fontSize.value, 0.75f)
+    }
+
+    @Test
+    fun `the lines read alone are at reading size`() {
+        val minPx = LauncherType.MIN_TEXT_SP * LauncherType.PX_PER_SP
+        with(type) {
+            listOf(labelLarge, detail, title, noteRoomySizes.first(), peekSizes.first(), ambientEvent).forEach {
+                assertTrue("${it.fontSize.value} px", it.fontSize.value >= minPx)
+            }
+            // Always-on never steps down a size: it narrows, then it is cut.
+            ambientEventSizes.forEach { assertTrue("${it.fontSize.value} px", it.fontSize.value >= minPx) }
+        }
+    }
+
+    @Test
+    fun `no fallback goes under 18 px`() {
+        with(type) {
+            (conditionSizes + noteSizes + noteRoomySizes + peekSizes + listOf(rowTight, narrow(rowTight))).forEach {
+                assertTrue("${it.fontSize.value} px", it.fontSize.value >= 18f)
+            }
+        }
+    }
+
+    @Test
+    fun `the lines raised to reading size do not grow past what the large scale held`() {
+        val large = TarjetasType(1.15f)
+        assertEquals(20f * 1.15f, large.labelLarge.fontSize.value, 0.01f)
+        assertEquals(22f * 1.15f, large.detail.fontSize.value, 0.01f)
+        assertEquals(22f * 1.15f, large.title.fontSize.value, 0.01f)
+        assertEquals(20f, large.rowTight.fontSize.value, 0.01f)
+        assertEquals(type.labelLarge.lineHeight.value, type.label.lineHeight.value)
     }
 
     @Test

@@ -722,9 +722,10 @@ const val VISIBLE_ROWS = 5
 
 /**
  * Lines recede from the selected one, but stay legible outdoors: its neighbours at full
- * strength, the outer two at 60 %.
+ * strength, the outer two at 80 % (6.7:1 for a name). The amber box marks the selection; the
+ * fade only hints at it.
  */
-fun rowAlpha(offsetFromSelected: Int): Float = if (abs(offsetFromSelected) <= 1) 1f else 0.6f
+fun rowAlpha(offsetFromSelected: Int): Float = if (abs(offsetFromSelected) <= 1) 1f else 0.8f
 
 /**
  * Tells a fast spin from deliberate clicks: a click is fast when it follows the previous one,
@@ -778,8 +779,12 @@ fun ringDistance(index: Int, selected: Int, count: Int): Int {
     return if (count <= 0) d else min(d, count - d)
 }
 
-/** The current letter and two on each side are drawn at full strength; the rest step back. */
-fun ringLetterAlpha(distance: Int): Float = if (distance <= 2) 1f else 0.4f
+/**
+ * The current letter and two on each side are drawn at full strength; the rest step back, but
+ * only as far as 4.5:1: each one is small text and a tap target, and together they show how far
+ * there is to turn.
+ */
+fun ringLetterAlpha(distance: Int): Float = if (distance <= 2) 1f else 0.9f
 
 /** An arc from [start], [sweep] degrees long; positive is clockwise. */
 data class ArcSpan(val start: Float, val sweep: Float)

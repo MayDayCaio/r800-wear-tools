@@ -322,6 +322,15 @@ fun tapTarget(focus: Int, y: Float): Int = when {
     else -> (focus + 1).coerceAtMost(APPS_CARD)
 }
 
+/** One of the horizontal bands of [tapTarget]: taps from [top] down to [bottom] are meant for [card]. */
+data class TapBand(val card: Int, val top: Float, val bottom: Float)
+
+/** The bands of [tapTarget] while the stack rests on [focus], top to bottom: what a screen reader is told is there. */
+fun tapBands(focus: Int): List<TapBand> {
+    val cuts = if (focus == 0) listOf(0f, HOME_WEATHER_Y, HOME_BODY_Y, DESIGN_SIZE) else listOf(0f, OPEN_PREVIOUS_Y, OPEN_NEXT_Y, DESIGN_SIZE)
+    return cuts.zipWithNext { top, bottom -> TapBand(tapTarget(focus, (top + bottom) / 2f), top, bottom) }
+}
+
 // --- position track (clock degrees: 0 = 12 o'clock, clockwise) ------------------------------
 
 const val TRACK_START_DEGREES = 62f

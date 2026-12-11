@@ -60,7 +60,7 @@ class ClaudeTileService : TileService() {
         val column = LayoutElementBuilders.Column.Builder()
             .setWidth(dp(150f))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-            .addContent(text(Texts.APP.lowercase(), 12f, FAINT, 1, italic = false, spacing = 0.12f))
+            .addContent(text(Texts.APP.lowercase(), 12f, DIM, 1, italic = false, spacing = 0.12f))
             .addContent(spacer(10f))
             .addContent(rule)
             .addContent(spacer(10f))
@@ -125,7 +125,6 @@ class ClaudeTileService : TileService() {
 
         const val CHALK = 0xFFF4F1EA.toInt()
         const val DIM = 0xFF8F93A8.toInt()
-        const val FAINT = 0xFF5D6072.toInt()
         const val AMBER = 0xFFFFB21E.toInt()
     }
 }

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.Text
 import dev.caio.watchlauncher.core.LauncherColors
 import dev.caio.watchlauncher.core.LauncherType
+import dev.caio.watchlauncher.core.WeatherCondition
 import kotlin.math.roundToInt
 
 /** The colours of the mock-up: navy cards on true black, one amber accent. */
@@ -51,7 +52,7 @@ internal object TarjetasColors {
     val Peek = Color(0xCCB9B7C9)
     val Steps = Color(0xFFC9C7D6)
     val Muted = Color(0xFF8F93A8)
-    /** Unknown values recede. */
+    /** The hollow dot of an unknown state. Not for text: under 4.5:1 on the card. */
     val Faint = Color(0xFF6E7286)
     val Amber = LauncherColors.Amber
     val Warn = LauncherColors.Vermilion
@@ -69,10 +70,10 @@ internal object TarjetasColors {
     val IconRing = Color(0x2EFFFFFF)
     val SelectedFill = LauncherColors.AmberDeep
     val SelectedText = Color(0xFFFFF1C9)
-    // Always-on: three greys, no accent.
+    // Always-on: three greys, no accent. The foot is 6.3:1 on black, to hold on a dimmed panel.
     val AmbientClock = Color(0xFFD8D5CC)
     val AmbientEvent = Color(0xFF9A9AA6)
-    val AmbientFoot = Color(0xFF7A7C88)
+    val AmbientFoot = Color(0xFF8A8C98)
 }
 
 /**
@@ -94,6 +95,12 @@ internal class TarjetasType(val fontScale: Float) {
     /** A design pixel times the font scale. Not sp: the platform scales large sp sizes less, or not at all. */
     private val Int.s get() = (this * fontScale).sp
 
+    /**
+     * The same, up to [max] px: for the lines already at the most their box was seen to hold at
+     * the large font scale, which gain a size at scale 1 without growing past that.
+     */
+    private fun Int.upTo(max: Float) = minOf(this * fontScale, max).sp
+
     private val box = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
     private val base = TextStyle(
         lineHeightStyle = box, platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -112,8 +119,17 @@ internal class TarjetasType(val fontScale: Float) {
     val noteLarge = note.copy(fontSize = 20.s)
     /** Larger when it fits. */
     val noteSizes = listOf(noteLarge, note)
-    /** The first line of a card, the peeking lines, the header of the apps, the always-on foot. */
+    /** Reading size (12 sp) first, for the notes with a row to themselves: the battery note, the action of an empty card. */
+    val noteRoomySizes = listOf(note.copy(fontSize = 23.upTo(READING_MAX))) + noteSizes
+    /** The first line of a card. */
     val label = sans(84f).copy(fontSize = 20.s, lineHeight = 18.s, letterSpacing = 0.015.em)
+    /**
+     * The same line at reading size (12 sp), where nothing stands beside it: the peeking lines,
+     * the header of the apps (it carries the time) and the always-on foot. The line box does not change.
+     */
+    val labelLarge = label.copy(fontSize = 23.upTo(READING_MAX))
+    /** A peeking line too long for its card steps back to the label. */
+    val peekSizes = listOf(labelLarge, label)
     /**
      * The first line of an open card. Over the clock of the first card there is no room to spare
      * at the large font scale, so there it stays at the size it has at scale 1.
@@ -121,11 +137,11 @@ internal class TarjetasType(val fontScale: Float) {
     val header = if (large) label.copy(fontSize = 18.s) else label
     /** Key and value of a notices row; with more than four rows they close up and step down. */
     val row = sans(80f).copy(fontSize = 20.s, lineHeight = 18.s, letterSpacing = 0.01.em)
-    val rowTight = row.copy(fontSize = 17.s)
+    val rowTight = row.copy(fontSize = 20.upTo(20f))
     /** The same line at the narrowest width: a value too long for its row narrows before it is cut. */
     fun narrow(style: TextStyle) = style.copy(fontFamily = LauncherType.SansCondensed, letterSpacing = 0.em)
     /** The time-to-event line of the first card. */
-    val detail = sans(84f).copy(fontSize = 22.s, lineHeight = 19.s)
+    val detail = sans(84f).copy(fontSize = 23.upTo(TITLE_MAX), lineHeight = 19.s)
 
     val clock = sans(88f).copy(fontSize = 60.s, lineHeight = 58.s, letterSpacing = (-0.01).em)
     /** The same clock in a shorter line box, when the title under it takes two lines. */
@@ -148,19 +164,16 @@ internal class TarjetasType(val fontScale: Float) {
     /** Large type has no second line: every size is tried on one. */
     val eventOneLineOnly = eventSizes + eventSmallest
     /** The titles of the open cards: the sky, the headline notice, the empty states. */
-    val title = sans(84f).copy(fontSize = 22.s, lineHeight = 24.s)
+    val title = sans(84f).copy(fontSize = 23.upTo(TITLE_MAX), lineHeight = 24.s)
     val titleSmall = sans(75f).copy(fontSize = 20.s, lineHeight = 22.s)
     val titleSizes = listOf(title, titleSmall)
     val weatherRow = sans(90f).copy(fontSize = 23.s, lineHeight = 28.s)
     val condition = sans(80f).copy(fontSize = 20.s, lineHeight = 28.s)
-    /** The sky gives way to the sun time beside it: narrower and smaller before it is cut. */
-    val conditionSizes = listOf(
-        condition,
-        sans(75f).copy(fontSize = 18.s, lineHeight = 28.s),
-        sans(75f).copy(fontSize = 17.s, lineHeight = 28.s),
-        sans(75f).copy(fontSize = 16.s, lineHeight = 28.s),
-        sans(75f).copy(fontSize = 15.s, lineHeight = 28.s, letterSpacing = (-0.01).em),
-    )
+    /**
+     * The sky gives way to the sun time beside it: narrower and a size down, never smaller. Past
+     * that a shorter word is tried, and only then is it cut.
+     */
+    val conditionSizes = listOf(condition, sans(75f).copy(fontSize = 18.s, lineHeight = 28.s))
     val appName = sans(84f).copy(fontSize = 26.s, lineHeight = 30.s)
     val appNameSmall = sans(75f).copy(fontSize = 23.s, lineHeight = 26.s)
     val appNameTwo = listOf(sans(75f).copy(fontSize = 20.s, lineHeight = 22.s))
@@ -169,8 +182,15 @@ internal class TarjetasType(val fontScale: Float) {
     /** Always-on: the one Light in the style, at a size where its strokes are still two pixels. */
     val ambientClock = sans(88f, FontWeight.Light).copy(fontSize = 78.s, lineHeight = 68.s, letterSpacing = (-0.01).em)
     val ambientEvent = sans(80f, FontWeight.Medium).copy(fontSize = 23.s, lineHeight = 26.s)
-    /** A long event narrows, then steps down (and up a weight, to hold at that size), before it is cut. */
-    val ambientEventSizes = listOf(ambientEvent, ambientEvent.copy(fontFamily = LauncherType.SansCondensed), sans(75f).copy(fontSize = 19.s, lineHeight = 26.s))
+    /** A long event narrows before it is cut at a word; on the dimmest screen it never steps down a size. */
+    val ambientEventSizes = listOf(ambientEvent, ambientEvent.copy(fontFamily = LauncherType.SansCondensed))
+
+    private companion object {
+        /** 20 px at the large font scale: what the label and note boxes were seen to hold there. */
+        const val READING_MAX = 23f
+        /** 22 px at the large font scale, likewise for the detail and title boxes. */
+        const val TITLE_MAX = 25.3f
+    }
 }
 
 /**
@@ -229,6 +249,22 @@ internal fun rememberWidestFit(text: String, width: Dp, styles: List<TextStyle>)
     return remember(text, width, styles, density) {
         val px = with(density) { width.roundToPx() }
         styles.firstOrNull { measurer.measure(text, it, softWrap = false, maxLines = 1).size.width <= px } ?: styles.last()
+    }
+}
+
+/**
+ * The first of [options], each tried in every one of [styles] before the next, that fits one line
+ * of [width]: a size down before a shorter wording. The last of both when none does.
+ */
+@Composable
+internal fun rememberFittedWording(options: List<String>, width: Dp, styles: List<TextStyle>): Pair<String, TextStyle> {
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val density = LocalDensity.current
+    return remember(options, width, styles, density) {
+        val px = with(density) { width.roundToPx() }
+        options.firstNotNullOfOrNull { option ->
+            styles.firstOrNull { measurer.measure(option, it, softWrap = false, maxLines = 1).size.width <= px }?.let { option to it }
+        } ?: (options.last() to styles.last())
     }
 }
 
@@ -375,6 +411,13 @@ internal fun rememberLabels(): Labels {
             noApps = s(R.string.style_tarjetas_no_apps),
             position = s(R.string.style_tarjetas_apps_position),
             condition = { s(it.labelRes) },
+            conditionShort = {
+                when (it) {
+                    WeatherCondition.MOSTLY_CLEAR -> s(R.string.style_tarjetas_mostly_clear_short)
+                    WeatherCondition.PARTLY_CLOUDY -> s(R.string.style_tarjetas_partly_cloudy_short)
+                    else -> null
+                }
+            },
         )
     }
 }

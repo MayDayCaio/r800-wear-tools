@@ -214,6 +214,23 @@ class TarjetasLayoutTest {
 
     // --- touch ----------------------------------------------------------------------------
 
+    @Test fun theBandsToldToAScreenReaderAreTheBandsOfTheTaps() {
+        assertEquals(listOf(0, 1, 2), tapBands(0).map { it.card })
+        assertEquals(listOf(1, 2, 3), tapBands(2).map { it.card })
+        assertEquals(listOf(2, 3, APPS_CARD), tapBands(3).map { it.card })
+        for (focus in 0 until APPS_CARD) {
+            val bands = tapBands(focus)
+            assertEquals(0f, bands.first().top, 0f)
+            assertEquals(DESIGN_SIZE, bands.last().bottom, 0f)
+            bands.zipWithNext { a, b -> assertEquals(a.bottom, b.top, 0f) }
+            bands.forEach { band ->
+                assertTrue(band.bottom - band.top >= 64f)
+                assertEquals(band.card, tapTarget(focus, band.top))
+                assertEquals(band.card, tapTarget(focus, band.bottom - 0.5f))
+            }
+        }
+    }
+
     @Test fun tapsAreResolvedInBandsAtLeast64PixelsTall() {
         assertEquals(0, tapTarget(0, 100f))
         assertEquals(1, tapTarget(0, 250f))

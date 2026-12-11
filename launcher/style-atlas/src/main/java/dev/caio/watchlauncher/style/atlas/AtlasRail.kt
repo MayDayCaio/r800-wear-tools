@@ -127,9 +127,15 @@ internal fun AtlasBackdrop(
                     val radius = outer - width / 2f
                     val activeFill = lerp(tab.color, tab.restFill, settled)
                     val activeInk = lerp(AtlasColors.TabInk, tab.restInk, settled)
+                    // At night the bands lose more light than their labels, which must still be read:
+                    // an idle band goes down to [dim] under a label that keeps nearly all its colour,
+                    // and the active band, which carries dark ink, only half as far.
+                    val soft = (1f + dim) / 2f
+                    val bandDim = dim + (soft - dim) * w
+                    val labelDim = 1f - (1f - dim) * (IDLE_LABEL_DIM + (0.5f - IDLE_LABEL_DIM) * w)
                     drawArc(
                         // Dimmed towards black, not made translucent: the band stays a solid shape.
-                        color = lerp(LauncherColors.Black, lerp(tab.idleFill, activeFill, w), dim),
+                        color = lerp(LauncherColors.Black, lerp(tab.idleFill, activeFill, w), bandDim),
                         startAngle = tab.arc.start - 90f,
                         sweepAngle = tab.arc.sweep,
                         useCenter = false,
@@ -140,8 +146,7 @@ internal fun AtlasBackdrop(
                     )
                     val textSize = tab.idleTextSize + (tab.activeTextSize - tab.idleTextSize) * w
                     paint.textSize = textSize
-                    // At night the bands lose more light than their labels, which must still be read.
-                    paint.color = lerp(LauncherColors.Black, lerp(tab.color, activeInk, w), (1f + dim) / 2f).copy(alpha = shown).toArgb()
+                    paint.color = lerp(LauncherColors.Black, lerp(tab.color, activeInk, w), labelDim).copy(alpha = shown).toArgb()
                     // The label sits in the middle of the band. A clockwise path grows letters
                     // outwards, a counter-clockwise one inwards: hence the half capital either way.
                     val half = textSize * CAP_HEIGHT / 2f
@@ -169,11 +174,11 @@ private fun labelSize(paint: Paint, label: String, desired: Float, radius: Float
 /** Height of a Radio Canada capital relative to the text size. */
 private const val CAP_HEIGHT = 0.69f
 /**
- * Label sizes in design px, as large as the bands allow: capitals 14.5 px tall on the 30 px
- * active band and 11 px on the 16 px idle one. Both are under the 12 sp floor of running text
- * (the band cannot take more), hence the heaviest weight.
+ * Label sizes in design px, as large as the bands allow: capitals 16 px tall on the 30 px active
+ * band (the 12 sp floor of running text, with the accent of "DÍA" still inside) and 11 px on the
+ * 16 px idle one, which cannot take more: hence the heaviest weight.
  */
-private const val ACTIVE_TEXT = 21f
+private const val ACTIVE_TEXT = 23f
 private const val IDLE_TEXT = 16f
 /** Design px an idle clockwise label is moved towards the centre of the watch. */
 private const val IDLE_INSET = 1f
@@ -181,5 +186,7 @@ private const val IDLE_INSET = 1f
 private const val LABEL_TRACKING = 0.05f
 /** Degrees of an arc kept free at the ends of its label. */
 private const val LABEL_MARGIN = 6f
+/** Share of the night dimming an idle label takes (an active one takes half): its 16 px letters need 4.5:1 on the dimmed band. */
+private const val IDLE_LABEL_DIM = 0.25f
 /** How much of its colour an idle band keeps. */
 private const val IDLE_FILL = 0.24f

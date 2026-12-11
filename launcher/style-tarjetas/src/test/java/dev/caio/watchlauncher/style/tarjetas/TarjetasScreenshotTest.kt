@@ -70,6 +70,8 @@ class TarjetasScreenshotTest {
         const val SHEET_COLUMNS = 3
         const val SHEET_ROWS = 2
         const val CAPTION_PX = 26
+        /** Measured on a capture of the real watch: its type runs about 6 % over the renders at scale 1. */
+        const val WATCH_FONT_SCALE = 1.06f
     }
 
     private val dir = File(System.getProperty("tarjetas.screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
@@ -287,6 +289,13 @@ class TarjetasScreenshotTest {
         shot("home-warnings", rainy)
         shot("home-soon", full.copy(events = listOf(event("Revisión de sprint", 8, 50))))
         shot("home-long-condition", full.copy(weather = weatherOf(now, 20.0, 4.0, WeatherCondition.PARTLY_CLOUDY, isDay = true, rainAtHour = null), daylight = Daylight(LocalTime.of(6, 45), LocalTime.of(21, 48))))
+        // The owner's watch runs a step above the default scale, under the one where the tight rows adapt.
+        val longCondition = full.copy(weather = weatherOf(now, 20.0, 4.0, WeatherCondition.PARTLY_CLOUDY, isDay = true, rainAtHour = null), daylight = Daylight(LocalTime.of(6, 45), LocalTime.of(21, 48)))
+        shot("home-watch-scale", full, fontScale = WATCH_FONT_SCALE)
+        shot("home-watch-scale-no-weather", full.copy(weather = null), fontScale = WATCH_FONT_SCALE)
+        shot("home-watch-scale-long-condition", longCondition, fontScale = WATCH_FONT_SCALE)
+        shot("home-watch-scale-mostly-clear", full.copy(weather = weatherOf(now, 20.0, 4.0, WeatherCondition.MOSTLY_CLEAR, isDay = true, rainAtHour = null)), fontScale = WATCH_FONT_SCALE)
+        shot("home-watch-scale-cold", full.copy(weather = weatherOf(now, -12.0, 3.0, WeatherCondition.MOSTLY_CLEAR, isDay = true, rainAtHour = null)), fontScale = WATCH_FONT_SCALE)
         shot("home-font-small", full, fontScale = 0.85f)
         shot("home-font-large", full, fontScale = 1.3f)
         shot("home-font-large-empty", empty, fontScale = 1.3f)

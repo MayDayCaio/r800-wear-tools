@@ -18,6 +18,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -119,12 +120,19 @@ object AtlasGeometry {
         return if (y * scale < LEAF_TOP + HOY_SPLIT * LEAF_HEIGHT) HoyZone.DAY else HoyZone.STATS
     }
 
-    /** True when a touch at ([x], [y]) on a screen of side [size] lands on the leaf. */
+    /**
+     * True when a touch at ([x], [y]) on a screen of side [size] lands on the leaf as it is drawn,
+     * rounded corners included: the square corners would reach under the active tab's inner edge.
+     */
     fun insideLeaf(x: Float, y: Float, size: Float): Boolean {
         if (size <= 0f) return false
         val dx = x * DESIGN / size
         val dy = y * DESIGN / size
-        return dx >= LEAF_LEFT && dx <= LEAF_LEFT + LEAF_WIDTH && dy >= LEAF_TOP && dy <= LEAF_TOP + LEAF_HEIGHT
+        if (dx < LEAF_LEFT || dx > LEAF_LEFT + LEAF_WIDTH || dy < LEAF_TOP || dy > LEAF_TOP + LEAF_HEIGHT) return false
+        // Distance past the centre of the nearest corner's arc, along each axis (0 on the straight sides).
+        val cx = max(0f, max(LEAF_LEFT + LEAF_CORNER - dx, dx - (LEAF_LEFT + LEAF_WIDTH - LEAF_CORNER)))
+        val cy = max(0f, max(LEAF_TOP + LEAF_CORNER - dy, dy - (LEAF_TOP + LEAF_HEIGHT - LEAF_CORNER)))
+        return cx * cx + cy * cy <= LEAF_CORNER * LEAF_CORNER
     }
 
     /** The margin around the leaf that stars keep clear. */

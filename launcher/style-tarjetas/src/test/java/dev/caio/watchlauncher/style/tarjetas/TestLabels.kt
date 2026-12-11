@@ -1,5 +1,7 @@
 package dev.caio.watchlauncher.style.tarjetas
 
+import dev.caio.watchlauncher.core.WeatherCondition
+
 /** The same Spanish words as strings.xml, so the text decisions can be tested without resources. */
 internal val testLabels = Labels(
     noCalendar = "Agenda sin acceso",
@@ -58,4 +60,11 @@ internal val testLabels = Labels(
     noApps = "Aún no hay apps",
     position = "%1\$d/%2\$d",
     condition = { it.name.lowercase() },
+    conditionShort = {
+        when (it) {
+            WeatherCondition.MOSTLY_CLEAR -> "claro"
+            WeatherCondition.PARTLY_CLOUDY -> "variable"
+            else -> null
+        }
+    },
 )

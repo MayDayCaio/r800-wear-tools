@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,6 +48,13 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role as SemanticsRole
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -126,11 +136,31 @@ object TarjetasStyle : HomeStyle {
             onDispose { lifecycle.removeObserver(observer) }
         }
 
+        // One tick per touch, however many things it does (move the focus and open an app).
+        val ticked = remember { longArrayOf(0L) }
+        fun answer() {
+            val at = SystemClock.uptimeMillis()
+            if (at - ticked[0] < TICK_GAP_MILLIS) return
+            ticked[0] = at
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+
         fun move(to: Nav, tick: Boolean) {
             touched[0] = SystemClock.elapsedRealtime()
             if (to == nav) return
             nav = to
-            if (tick) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            if (tick) answer()
+        }
+
+        // Nothing on screen has a pressed state: a tap that does something answers on the wrist,
+        // before the app or the dialog takes its time to come up.
+        val answering = remember(actions, view) {
+            object : LauncherActions {
+                override fun launch(app: AppInfo) { answer(); actions.launch(app) }
+                override fun openStyleSwitcher() { answer(); actions.openStyleSwitcher() }
+                override fun requestPermissions() { answer(); actions.requestPermissions() }
+                override fun refresh() { answer(); actions.refresh() }
+            }
         }
 
         val systemDensity = LocalDensity.current
@@ -143,7 +173,7 @@ object TarjetasStyle : HomeStyle {
             apps = apps,
             nav = nav,
             position = position.asState(),
-            actions = actions,
+            actions = answering,
             onMove = { move(it, tick = true) },
             modifier = modifier
                 // The bezel ticks by itself in the core helper; touch gets the same tick in move().
@@ -170,6 +200,9 @@ object TarjetasStyle : HomeStyle {
         )
     }
 }
+
+/** Two ticks closer than this are one touch. */
+private const val TICK_GAP_MILLIS = 60L
 
 /**
  * The whole style for a given [nav] and animated stack [position], without any input handling of
@@ -280,12 +313,63 @@ private fun Stack(
         StackCard(APPS_CARD, position, warm) { _ -> PeekLine(appsLine, type) }
         // Last, so the cards that fold away slip behind the clock.
         StackCard(0, position, warm, overlay = { TravellingClock(now, position, type) }) { role -> NowCard(now, role, type) }
+        if (nav.card != APPS_CARD) {
+            TapBands(
+                focus = nav.card,
+                // What a tap on the open card does, as resolved in [onTap]; null when it does nothing.
+                pending = when (nav.card) {
+                    0 -> when (now.action) {
+                        NowAction.REQUEST_PERMISSIONS -> R.string.style_tarjetas_a11y_grant
+                        NowAction.REFRESH -> R.string.style_tarjetas_a11y_retry
+                        NowAction.NONE -> null
+                    }
+                    1 -> if (weather.degrees == null) R.string.style_tarjetas_a11y_retry else null
+                    2 -> if (body.needsPermission) R.string.style_tarjetas_a11y_grant else null
+                    else -> R.string.style_tarjetas_a11y_refresh
+                },
+                onTap = { onTap.value(it) },
+            )
+        }
         PositionTrack(
             position = position,
             warnings = notices.warnings,
             markColor = if (notices.urgent) TarjetasColors.Warn else TarjetasColors.Amber,
             pages = pageCount(apps.size),
             page = pageOf(focus, apps.size),
+        )
+    }
+}
+
+/**
+ * The tap bands of the stack ([tapBands]) as a screen reader finds them: one button per band,
+ * named after its card, saying which one is open and what a tap does. Nothing is drawn and no
+ * touch is taken here: taps stay with the screen.
+ */
+@Composable
+private fun TapBands(focus: Int, pending: Int?, onTap: (Float) -> Unit) {
+    val names = listOf(
+        stringResource(R.string.style_tarjetas_a11y_now), stringResource(R.string.style_tarjetas_a11y_weather),
+        stringResource(R.string.style_tarjetas_a11y_body), stringResource(R.string.style_tarjetas_a11y_notices),
+        stringResource(R.string.style_tarjetas_a11y_apps),
+    )
+    val opened = stringResource(R.string.style_tarjetas_a11y_opened)
+    val open = stringResource(R.string.style_tarjetas_a11y_open)
+    val act = pending?.let { stringResource(it) }
+    for (band in remember(focus) { tapBands(focus) }) {
+        val isOpen = band.card == focus
+        val action = if (isOpen) act else open
+        Spacer(
+            Modifier.offset(y = band.top.dp).fillMaxWidth().height((band.bottom - band.top).dp).semantics {
+                contentDescription = names[band.card]
+                if (isOpen) stateDescription = opened
+                if (action != null) {
+                    role = SemanticsRole.Button
+                    onClick(label = action) {
+                        onTap((band.top + band.bottom) / 2f)
+                        true
+                    }
+                }
+            },
         )
     }
 }

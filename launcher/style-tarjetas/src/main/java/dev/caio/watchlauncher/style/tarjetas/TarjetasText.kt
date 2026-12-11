@@ -77,6 +77,8 @@ data class Labels(
     val noApps: String,
     val position: String,
     val condition: (WeatherCondition) -> String,
+    /** A shorter word for the skies whose name does not fit the home chip; null when the name is short already. */
+    val conditionShort: (WeatherCondition) -> String?,
 )
 
 private fun String.fill(vararg args: Any): String = String.format(Locale.ROOT, this, *args)
@@ -291,6 +293,8 @@ data class WeatherModel(
     val degrees: String?,
     /** "despejado" (lower case); null when unknown. */
     val condition: String?,
+    /** "variable" for "nubes y claros": what the home chip says when the full name does not fit. Null when there is none. */
+    val conditionShort: String?,
     val glyph: Glyph?,
     /**
      * "mín 3° · lluvia 70 %" (the wind when no rain is likely), then the shorter "lluvia 70 %" for
@@ -328,6 +332,7 @@ fun weatherModel(
     return WeatherModel(
         degrees = weather?.let { temperature(it.temperatureC).removeSuffix("°") },
         condition = weather?.condition?.let(labels.condition),
+        conditionShort = weather?.condition?.let(labels.conditionShort),
         glyph = weather?.condition?.let { glyphOf(it, weather.isDay, daylight, now.toLocalTime()) },
         detail = weather?.let {
             val parts = listOfNotNull(

@@ -17,6 +17,11 @@
     <string name="style_atlas_grant">Toca para permitir</string>
     <string name="style_atlas_retry">Toca para reintentar</string>
 
+    <!-- "Hoy": what a screen reader says for a figure whose name is only a drawn mark -->
+    <string name="style_atlas_stat_battery">Batería %1$s</string>
+    <string name="style_atlas_stat_steps">Pasos %1$s</string>
+    <string name="style_atlas_stat_temperature">Temperatura %1$s</string>
+
     <!-- Always-on screen, only when the battery is running out -->
     <string name="style_atlas_ambient_battery">Batería %1$s</string>
 

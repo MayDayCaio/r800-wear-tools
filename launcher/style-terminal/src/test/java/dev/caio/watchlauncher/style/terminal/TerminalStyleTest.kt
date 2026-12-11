@@ -539,7 +539,7 @@ class TerminalStyleTest {
     @Test fun rowsRecedeButStayLegible() {
         assertEquals(1f, rowAlpha(0), 0f)
         assertEquals(1f, rowAlpha(-1), 0f)
-        assertEquals(0.6f, rowAlpha(2), 0f)
+        assertEquals(0.8f, rowAlpha(2), 0f)
     }
 
     @Test fun thirtyAppsStayOrderedAndReachable() {
@@ -592,7 +592,7 @@ class TerminalStyleTest {
         assertEquals(2, ringDistance(1, 15, 16))
         assertEquals(8, ringDistance(0, 8, 16))
         assertEquals(1f, ringLetterAlpha(2), 0f)
-        assertEquals(0.4f, ringLetterAlpha(3), 0f)
+        assertEquals(0.9f, ringLetterAlpha(3), 0f)
     }
 
     @Test fun tapAngleFindsTheNearestInitial() {

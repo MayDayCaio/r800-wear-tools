@@ -201,7 +201,7 @@ fun batteryLine(battery: Battery?): DialLine? {
 
 /**
  * The state of a Claude session in a fixed vocabulary, so the row never needs cutting:
- * "espera respuesta", "trabajando", "terminado", each with "hace 22 min" when the source says
+ * "espera", "trabajando", "terminado", each with "hace 22 min" when the source says
  * when. A status that says none of that is shown as it comes.
  */
 fun claudeStatus(status: String): DialLine {

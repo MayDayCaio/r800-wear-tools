@@ -47,6 +47,8 @@ internal object AtlasColors {
     val Leaf = Color(0xFF0E1326)
     val LeafEdge = Color(0xFF3B4F8F)
     val Hair = Color(0x33F4F1EA)
+    /** A drawn mark that says something (the other page's dot, the ruler's scale): 3.5:1 on the leaf, where a hairline is 1.8:1. */
+    val Mark = Color(0x66F4F1EA)
     /** Secondary text on the leaf (a cool grey; the shared warm grey turns muddy on blue). */
     val Muted = Color(0xFFC9C6D6)
     /** The pill behind the selected row of the full app list. */
@@ -85,6 +87,10 @@ internal class AtlasMetrics(val unit: Dp, val fontScale: Float) {
 
 /** The smallest size, in design px, of any text that carries data: 12 sp on the watch. */
 internal const val TEXT_FLOOR = 22.5f
+/** Width-axis cuts of the styles whose lines are fitted to their room: a fitted line may go narrower than these. */
+internal const val TITLE_AXIS = 84f
+internal const val BODY_AXIS = 84f
+internal const val TECH_AXIS = 90f
 
 /**
  * Every text style of the leaves, built once per screen size and font scale.
@@ -116,9 +122,9 @@ internal class AtlasType(private val m: AtlasMetrics) {
         letterSpacing = (-0.01).em, fontFeatureSettings = LauncherType.TABULAR_FIGURES, color = chalk,
     )
     /** The next event's title on "Hoy". */
-    val title = style(84f, FontWeight.SemiBold, 28f, 30.5f, chalk)
+    val title = style(TITLE_AXIS, FontWeight.SemiBold, 28f, 30.5f, chalk)
     /** Running text: countdowns, notes, calls to action. */
-    val body = style(84f, FontWeight.Medium, 24f, 25.8f, chalk)
+    val body = style(BODY_AXIS, FontWeight.Medium, 24f, 25.8f, chalk)
     val stat = style(86f, FontWeight.SemiBold, 24f, 25.8f, chalk)
     /** Agenda rows: the time, then the title. */
     val rowTime = style(84f, FontWeight.SemiBold, 26f, 28.1f, chalk)
@@ -135,7 +141,7 @@ internal class AtlasType(private val m: AtlasMetrics) {
     val cell = style(75f, FontWeight.SemiBold, 22.5f, 23.45f, chalk)
     val app = style(84f, FontWeight.SemiBold, 26f, 27.5f, chalk)
     /** Addresses and states of the developer rows. */
-    val tech = style(90f, FontWeight.SemiBold, 24f, 25.8f, chalk)
+    val tech = style(TECH_AXIS, FontWeight.SemiBold, 24f, 25.8f, chalk)
     /** The capital shown while the bezel spins through the app list. */
     val letter = TextStyle(fontFamily = LauncherType.Sans, fontWeight = FontWeight.SemiBold, fontSize = m.fixed(76f), color = chalk)
 }
