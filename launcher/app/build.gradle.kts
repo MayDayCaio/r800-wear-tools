@@ -63,6 +63,8 @@ dependencies {
     // wear 1.3.0 drags in Fragment 1.2, which breaks registerForActivityResult (lint: InvalidFragmentVersionForActivityResult).
     implementation("androidx.fragment:fragment:1.8.8")
     testImplementation("junit:junit:4.13.2")
+    // android.jar only has org.json stubs; SwitcherModelTest reads a pack.json through :core.
+    testImplementation("org.json:json:20240303")
     // Screenshot harness, JVM only: see ../SCREENSHOTS.md.
     testImplementation("org.robolectric:robolectric:4.18.1")
     // SwitcherInteractionTest drives the real switcher with the bezel and the finger.

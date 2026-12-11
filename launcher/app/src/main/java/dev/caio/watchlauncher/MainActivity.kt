@@ -13,14 +13,18 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.wear.ambient.AmbientLifecycleObserver
 import dev.caio.watchlauncher.core.AppInfo
 import dev.caio.watchlauncher.core.LauncherActions
@@ -28,7 +32,21 @@ import dev.caio.watchlauncher.core.LauncherColors
 import dev.caio.watchlauncher.core.LauncherRepository
 import dev.caio.watchlauncher.core.LauncherTheme
 import dev.caio.watchlauncher.core.LauncherType
+import dev.caio.watchlauncher.core.LocalMascotChoice
+import dev.caio.watchlauncher.core.MASCOT_PACKS_FOLDER
+import dev.caio.watchlauncher.core.MASCOT_TIC
+import dev.caio.watchlauncher.core.MascotChoice
+import dev.caio.watchlauncher.core.MascotPackInfo
+import dev.caio.watchlauncher.core.MascotPackStore
+import dev.caio.watchlauncher.core.nextMascotChoice
+import dev.caio.watchlauncher.core.resolveMascotChoice
 import dev.caio.watchlauncher.core.launchIntent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * The HOME activity: hosts the chosen home style, the style switcher over it, and the
@@ -40,6 +58,13 @@ class MainActivity : ComponentActivity() {
     private lateinit var prefs: LauncherPrefs
     private val styleKey = mutableStateOf<String?>(null)
     private val switcherOpen = mutableStateOf(false)
+
+    // Custom mascot packs: the saved choice, and the packs on the watch (null until the first scan).
+    // One store for the activity's life (its cache and its log-once memory), made by the first scan.
+    private val mascotStore = mutableStateOf<MascotPackStore?>(null)
+    private val scanLock = Mutex()
+    private val mascotKey = mutableStateOf<String?>(null)
+    private val mascotPacks = mutableStateOf<List<MascotPackInfo>?>(null)
 
     // A denial is fine: the sources stay null and the styles draw their empty states.
     private val permissionRequest =
@@ -70,6 +95,7 @@ class MainActivity : ComponentActivity() {
         repository = LauncherRepository(applicationContext)
         prefs = LauncherPrefs(this)
         styleKey.value = prefs.styleKey
+        mascotKey.value = prefs.mascot
         observeAmbient()
 
         // A home screen has nowhere to go back to; back only closes the switcher.
@@ -82,28 +108,42 @@ class MainActivity : ComponentActivity() {
                 val state by repository.state.collectAsState()
                 val style = StyleRegistry.resolve(styleKey.value)
                 val view = LocalView.current
-                Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
-                    if (switcherOpen.value) {
-                        StyleSwitcher(
-                            styles = StyleRegistry.styles,
-                            currentKey = style.key,
-                            permissions = state.permissions,
-                            onPick = { picked ->
-                                prefs.styleKey = picked.key
-                                styleKey.value = picked.key
-                                switcherOpen.value = false
-                            },
-                            onRequestPermissions = ::requestMissingPermissions,
-                        )
-                    } else {
-                        Box(
-                            Modifier.fillMaxSize().onLongPressAnywhere {
-                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                switcherOpen.value = true
-                            },
-                        ) {
-                            // key: switching style must not carry one style's remembered state into another.
-                            key(style.key) { style.Content(state, actions, Modifier.fillMaxSize()) }
+                // The owner may have pushed or removed packs: look again each time the switcher opens.
+                LaunchedEffect(switcherOpen.value) { if (switcherOpen.value) scanMascots() }
+                val store = mascotStore.value
+                val packs = mascotPacks.value
+                val saved = mascotKey.value
+                val mascot = remember(store, packs, saved) { mascotChoice(store, packs, saved) }
+                CompositionLocalProvider(LocalMascotChoice provides mascot) {
+                    Box(Modifier.fillMaxSize().background(LauncherColors.Black)) {
+                        if (switcherOpen.value) {
+                            StyleSwitcher(
+                                styles = StyleRegistry.styles,
+                                currentKey = style.key,
+                                permissions = state.permissions,
+                                onPick = { picked ->
+                                    prefs.styleKey = picked.key
+                                    styleKey.value = picked.key
+                                    switcherOpen.value = false
+                                },
+                                onRequestPermissions = ::requestMissingPermissions,
+                                mascot = mascotEntry(saved, packs.orEmpty()),
+                                onNextMascot = {
+                                    val next = nextMascotChoice(mascotKey.value, mascotPacks.value.orEmpty())
+                                    prefs.mascot = next
+                                    mascotKey.value = next
+                                },
+                            )
+                        } else {
+                            Box(
+                                Modifier.fillMaxSize().onLongPressAnywhere {
+                                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                    switcherOpen.value = true
+                                },
+                            ) {
+                                // key: switching style must not carry one style's remembered state into another.
+                                key(style.key) { style.Content(state, actions, Modifier.fillMaxSize()) }
+                            }
                         }
                     }
                 }
@@ -128,6 +168,10 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Re-reads the app list every time the home shows, so installs and removals appear.
         repository.start()
+        // And the mascot packs (names and pack.json only): one pushed, changed or deleted with adb
+        // shows, or falls back to Tic, as soon as the watch face comes back. The first resume is
+        // the first scan.
+        scanMascots()
     }
 
     override fun onStop() {
@@ -151,6 +195,33 @@ class MainActivity : ComponentActivity() {
         lifecycle.addObserver(GuardedLifecycleObserver(observer))
     }
 
+    /**
+     * Finds the mascot packs off the main thread. The external files dir is resolved here too:
+     * getExternalFilesDir creates the app's folder (on API 30 only the system may), which is
+     * disk work. A failure leaves the list empty: the styles draw Tic. Scans never overlap (a
+     * resume and the switcher opening may ask at once): the lock makes the second wait, so the
+     * store is made once and the later scan's list is the one kept.
+     */
+    private fun scanMascots() {
+        lifecycleScope.launch {
+            scanLock.withLock {
+                val current = mascotStore.value
+                val (store, packs) = withContext(Dispatchers.IO) {
+                    val store = current ?: MascotPackStore(mascotFolder())
+                    store to store.scan()
+                }
+                mascotStore.value = store
+                mascotPacks.value = packs
+            }
+        }
+    }
+
+    private fun mascotFolder(): File? = try {
+        getExternalFilesDir(null)?.let { File(it, MASCOT_PACKS_FOLDER) }?.also { it.mkdirs() }
+    } catch (e: SecurityException) {
+        null
+    }
+
     private fun requestMissingPermissions() {
         val missing = PERMISSIONS.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) permissionRequest.launch(missing.toTypedArray())
@@ -170,6 +241,13 @@ class MainActivity : ComponentActivity() {
     private companion object {
         val PERMISSIONS = listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.ACTIVITY_RECOGNITION)
     }
+}
+
+/** What the styles draw for the saved choice [saved]: Tic, a pack, or nothing yet while the first scan runs. */
+internal fun mascotChoice(store: MascotPackStore?, packs: List<MascotPackInfo>?, saved: String?): MascotChoice = when {
+    saved == null || saved == MASCOT_TIC -> MascotChoice.Tic
+    store == null || packs == null -> MascotChoice.Pending
+    else -> resolveMascotChoice(saved, packs)?.let { MascotChoice.Pack(store.source(it)) } ?: MascotChoice.Tic
 }
 
 /** Forwards the lifecycle to [inner] until it fails once; from then on it is left alone. */

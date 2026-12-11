@@ -1,6 +1,10 @@
 package dev.caio.watchlauncher
 
+import dev.caio.watchlauncher.core.MASCOT_TIC
+import dev.caio.watchlauncher.core.MascotPose
 import dev.caio.watchlauncher.core.Permissions
+import dev.caio.watchlauncher.core.mascotPackFileBase
+import dev.caio.watchlauncher.core.resolveMascotPack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -71,5 +75,30 @@ class SwitcherModelTest {
 
     @Test fun anUnknownStyleStillGetsAPlainCard() {
         assertEquals(StyleCard(0, StyleEmblem.PLAIN), styleCard("arco"))
+    }
+
+    private val packs = listOf(
+        resolveMascotPack("bloque", MascotPose.entries.map { "${mascotPackFileBase(it)}.png" }, """{"name": "Bloque"}"""),
+        resolveMascotPack("medio", listOf("waving.gif"), null),
+    )
+
+    @Test fun theMascotPageComesAfterTheStylesAndBeforeThePermissions() {
+        val mascot = mascotEntry(MASCOT_TIC, packs)
+        val entries = switcherEntries(styles, "dial", Permissions(), mascot)
+        assertEquals(styles.size + 2, entries.size)
+        assertEquals(mascot, entries[styles.size])
+        assertEquals(SwitcherEntry.Permissions, entries.last())
+        // Without a mascot page the switcher is what it was.
+        assertEquals(switcherEntries(styles, "dial", granted), switcherEntries(styles, "dial", granted, null))
+        assertEquals(styles.size + 1, switcherEntries(styles, "dial", granted, mascot).size)
+    }
+
+    @Test fun theMascotPageShowsTheSavedPackOrTicAndCanChangeOnlyWithPacks() {
+        assertEquals(SwitcherEntry.Mascot(null, canChange = true), mascotEntry(null, packs))
+        assertEquals(SwitcherEntry.Mascot(null, canChange = true), mascotEntry("tic", packs))
+        assertEquals(SwitcherEntry.Mascot(null, canChange = true), mascotEntry("borrado", packs))
+        assertEquals("Bloque", mascotEntry("bloque", packs).pack?.name)
+        assertEquals(false, mascotEntry("medio", packs).pack?.complete)
+        assertEquals(SwitcherEntry.Mascot(null, canChange = false), mascotEntry("bloque", emptyList()))
     }
 }

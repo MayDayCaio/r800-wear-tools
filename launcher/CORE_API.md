@@ -169,6 +169,63 @@ Pure and testable: `mascotFrame(pose, frame): MascotFrame` (22 strings of `Masco
 and the ambient contours are written to `screenshots/mascot/` by `:core:testDebugUnitTest`
 (`MascotScreenshotTest`; whole animations frame by frame under `screenshots/mascot/sheets/`).
 
+## Custom mascot packs
+
+The owner can put their own art in Tic's place, for personal use: a pack is a folder on the watch,
+`<getExternalFilesDir(null)>/mascots/<pack>/` = `/sdcard/Android/data/dev.caio.watchlauncher/files/mascots/<pack>/`
+(no permission needed for the app to read it). `adb push` can usually write there without root once
+the launcher has created the folder (open it once first); the platform docs do not guarantee it, and
+it is not yet checked on the watch. The repository ships no
+art but Tic; tests generate their own coloured blocks. User guide: "Custom mascot packs" in the
+repository's README.
+
+- Files: one per pose, `mascotPackFileBase(pose)` + `.gif` (animated) or `.png` (a horizontal strip
+  of square frames, `stripFrameCount(w, h)` = w / h). A GIF wins over a PNG of the same pose; names
+  are matched without case. A pose without a file uses idle's; without idle, those poses are Tic
+  and the pack is incomplete (`MascotPackInfo.complete`). Moods map to files through `mascotPose(mood, night)`,
+  exactly like Tic (`MascotPackInfo.fileFor(mood, night)`).
+- `pack.json` (optional, lenient, `parseMascotPackConfig`): `name` (40 chars), `fps` (1..12, PNG
+  strips; GIFs keep their delays, 0/1 hundredths read as 100 ms), `scale` `"integer"` (default:
+  the largest whole factor that fits) or `"fit"` (`mascotPackDrawSize`).
+- Limits: 2 MB (`MASCOT_PACK_MAX_BYTES`) and 64 frames (`MASCOT_PACK_MAX_FRAMES`) per file, GIF canvas
+  1024 x 1024, and every GIF frame inside its canvas (checked before its pixels are allocated). A
+  refused, corrupt, missing or unreadable file is logged once (tag `MascotPacks`) and that pose is
+  Tic; nothing throws.
+- `MascotPackStore(root)`: `scan()` (names and pack.json only, off the main thread), `source(info)`,
+  `load(info, pose, box)` (blocking decode, frames shrunk nearest-neighbour to fit `box`), `cached(...)`
+  (memory only). An LRU cache of 4 MB holds decoded frames. One pose may take at most half of it once
+  decoded: frames that would take more are shrunk (logged once), so every pose stays cacheable. The
+  drawing holds the strips on screen too, so the worst case is about the cache plus one evicted strip
+  per box on screen (2 MB each). A file changed by adb push is decoded again after the next scan. GIFs go through `GifDecoder` (pure Kotlin): `ImageDecoder` gives only a GIF's
+  first frame, `AnimatedImageDrawable` cannot pick a frame, and `Movie` returns null under Robolectric.
+- Choice: SharedPreferences `launcher`, key `mascot` = `"tic"` (`MASCOT_TIC`) or a pack's folder name;
+  `resolveMascotChoice`, `mascotChoices`, `nextMascotChoice` (Tic first, then packs by folder name;
+  an unknown or removed pack is Tic). The switcher's "Mascota" page cycles it; the host rescans on
+  every resume and each time the switcher opens (one store, scans never overlap), and provides the result as `LocalMascotChoice`: `MascotChoice.Tic`,
+  `Pending` (a pack is saved and the first scan is running: nothing drawn, so Tic does not flash) or
+  `Pack(source)`. Without the host (tests, previews) it is Tic.
+
+```kotlin
+ChosenMascot(mood, modifier, palette, pixelPx, night, ambient)          // own clock, like Mascot(mood, ...)
+ChosenMascot(pose, frame = { n }, modifier, palette, pixelPx, ambient,
+    animate = running, size = null, askMark = true, tic = null)          // a style that owns the clock
+```
+
+- Use it wherever a style draws Tic: same box (`MASCOT_GRID * pixelPx` px square, or `size`), so
+  layouts need no change. `palette` and `frame` only apply to Tic; `tic` lets a style keep its own way
+  of drawing him in that spot (Compañero's head crop and ambient contour).
+- A pack is centred in the box, nearest neighbour (`FilterQuality.None`) on whole pixels, decoded on
+  `Dispatchers.IO` (the box stays empty until then). It animates on its own `rememberMascotFrame`
+  at the pack's pace only while `animate`, not ambient and RESUMED.
+- Ambient: the pose's first frame, still, at about 40 % luminance, fitted to half the box's side (the
+  art is unchanged, only a smaller whole scale), so a filled picture keeps the always-on screen within
+  the styles' budget (under 8 % lit).
+- Asking: Tic's "!" is part of his asking pose, so with a pack `ChosenMascot` draws the same mark over
+  the box's left edge in `palette.accent` (dimmed in ambient). `askMark = false` where the style shows
+  its own (Compañero's sessions header).
+- Terminal and Compañero draw the chosen mascot; Pictures: `screenshots/mascot-packs/` (`MascotPackScreenshotTest`)
+  and `pack*` scenarios of both styles and `mascot-*` of the switcher.
+
 ## Ambient (always-on)
 
 The host sets `state.ambient` through `androidx.wear`'s `AmbientLifecycleObserver`. While it is true:

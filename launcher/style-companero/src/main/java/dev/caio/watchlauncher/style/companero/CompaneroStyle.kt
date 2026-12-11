@@ -61,7 +61,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.em
 import dev.caio.watchlauncher.core.AppInfo
@@ -72,7 +75,7 @@ import dev.caio.watchlauncher.core.LauncherColors
 import dev.caio.watchlauncher.core.LauncherState
 import dev.caio.watchlauncher.core.LauncherType
 import dev.caio.watchlauncher.core.MASCOT_GRID
-import dev.caio.watchlauncher.core.Mascot
+import dev.caio.watchlauncher.core.ChosenMascot
 import dev.caio.watchlauncher.core.MascotCell
 import dev.caio.watchlauncher.core.MascotPose
 import dev.caio.watchlauncher.core.RoundScreen
@@ -192,12 +195,15 @@ internal fun CompaneroScreen(
             if (state.ambient) {
                 AmbientView(state, m)
             } else {
-                when (current.section) {
-                    Section.HOME -> HomeView(state, actions, m, frame) { nav = it }
-                    Section.SESSIONS -> SessionsView(state, actions, current.index, shape.sessionPages, m, frame)
-                    Section.AGENDA -> AgendaView(state, actions, current.index, m, frame)
-                    Section.DAY -> DayView(state, actions, m, frame)
-                    Section.APPS -> AppsView(state, actions, current.index, m, frame)
+                // A custom mascot pack keeps its own clock: it moves only when Tic would.
+                CompositionLocalProvider(LocalMascotMoving provides (frozenFrame == null)) {
+                    when (current.section) {
+                        Section.HOME -> HomeView(state, actions, m, frame) { nav = it }
+                        Section.SESSIONS -> SessionsView(state, actions, current.index, shape.sessionPages, m, frame)
+                        Section.AGENDA -> AgendaView(state, actions, current.index, m, frame)
+                        Section.DAY -> DayView(state, actions, m, frame)
+                        Section.APPS -> AppsView(state, actions, current.index, m, frame)
+                    }
                 }
                 PositionIndicator(current.section, current.index, stops, m)
             }
@@ -311,6 +317,9 @@ private fun BoxScope.Line(
 // Shared pieces
 // ---------------------------------------------------------------------------------------------
 
+/** Whether the mascot may move: false while a picture holds a frame. */
+private val LocalMascotMoving = staticCompositionLocalOf { true }
+
 /**
  * The mascot on whole pixels: [left] and [top] in design units, [cellUnits] design units per cell.
  * A screen reader hears what it is doing: its pose is never the only place a state is told.
@@ -323,7 +332,7 @@ private fun BoxScope.MascotAt(pose: MascotPose, frame: () -> Int, left: Float, t
             .offset { IntOffset(m.px(left).roundToInt(), m.px(top).roundToInt()) }
             .semantics { contentDescription = doing },
     ) {
-        Mascot(pose = pose, frame = frame, palette = Ink.Mascot, pixelPx = m.cell(cellUnits))
+        ChosenMascot(pose = pose, frame = frame, palette = Ink.Mascot, pixelPx = m.cell(cellUnits), animate = LocalMascotMoving.current)
     }
 }
 
@@ -421,24 +430,31 @@ private fun BoxScope.Header(text: String, m: Metrics, head: MascotPose? = null, 
             }
             val doing = stringResource(R.string.style_companero_mascot, stringResource(poseLabel(head)))
             // Taller than the title's slot on purpose: the antenna stands above it.
-            Canvas(
-                Modifier.wrapContentHeight(unbounded = true)
-                    .size(m.dp(crop.columns * HEAD_CELL.toFloat()), m.dp(crop.rows * HEAD_CELL.toFloat()))
+            // A custom mascot is drawn whole in the head's box: it has no head to crop.
+            ChosenMascot(
+                pose = head, frame = frame,
+                modifier = Modifier.wrapContentHeight(unbounded = true)
                     .offset(y = m.dp(-HEAD_RAISE))
                     .semantics { contentDescription = doing },
+                animate = LocalMascotMoving.current,
+                size = DpSize(m.dp(crop.columns * HEAD_CELL.toFloat()), m.dp(crop.rows * HEAD_CELL.toFloat())),
+                // The header shows its own "!" beside the head ([Alert]).
+                askMark = false,
             ) {
-                val cell = m.cell(HEAD_CELL)
-                val drawing = mascotFrame(head, frame())
-                // The lamp is the only accent that belongs to the head: the two columns over the middle of the visor.
-                val middle = crop.left + crop.columns / 2
-                for (y in 0 until crop.rows) {
-                    val row = drawing.rows[crop.top + y]
-                    for (x in 0 until crop.columns) {
-                        val gx = crop.left + x
-                        val c = row[gx]
-                        val mark = c == MascotCell.ACCENT || c == MascotCell.LIGHT
-                        if (c == MascotCell.EMPTY || (mark && gx !in middle - 1..middle)) continue
-                        drawRect(Ink.Mascot.colorOf(c), Offset((x * cell).toFloat(), (y * cell).toFloat()), Size(cell.toFloat(), cell.toFloat()))
+                Canvas(Modifier.fillMaxSize()) {
+                    val cell = m.cell(HEAD_CELL)
+                    val drawing = mascotFrame(head, frame())
+                    // The lamp is the only accent that belongs to the head: the two columns over the middle of the visor.
+                    val middle = crop.left + crop.columns / 2
+                    for (y in 0 until crop.rows) {
+                        val row = drawing.rows[crop.top + y]
+                        for (x in 0 until crop.columns) {
+                            val gx = crop.left + x
+                            val c = row[gx]
+                            val mark = c == MascotCell.ACCENT || c == MascotCell.LIGHT
+                            if (c == MascotCell.EMPTY || (mark && gx !in middle - 1..middle)) continue
+                            drawRect(Ink.Mascot.colorOf(c), Offset((x * cell).toFloat(), (y * cell).toFloat()), Size(cell.toFloat(), cell.toFloat()))
+                        }
                     }
                 }
             }
@@ -705,16 +721,24 @@ private fun BoxScope.AmbientView(state: LauncherState, m: Metrics) {
         val left = (CompaneroLayout.DESIGN - side) / 2f
         val top = HomeLayout.MASCOT_TOP + MASCOT_GRID * HomeLayout.CELL - side
         val doing = stringResource(R.string.style_companero_mascot, stringResource(poseLabel(scene.pose)))
-        Canvas(
-            Modifier.align(Alignment.TopStart)
+        // Tic keeps this style's own ambient drawing; a custom mascot is its first frame, dimmed (:core).
+        ChosenMascot(
+            pose = scene.pose, frame = { 0 },
+            modifier = Modifier.align(Alignment.TopStart)
                 .offset { IntOffset(m.px(left).roundToInt(), m.px(top).roundToInt()) }
-                .size(with(LocalDensity.current) { (MASCOT_GRID * cell).toDp() })
                 .semantics { contentDescription = doing },
+            pixelPx = cell, ambient = true,
         ) {
-            ambientMascot(ambientSprite(scene.pose), cell)
-            if (scene.bubble) {
-                val origin = bubbleOrigin(0f, 0f, cell)
-                sprite(Sprites.BUBBLE_OUTLINE, cell, origin, ink = Ink.AmbientLine, accent = Ink.AmbientMark)
+            Canvas(Modifier.fillMaxSize()) { ambientMascot(ambientSprite(scene.pose), cell) }
+        }
+        if (scene.bubble) {
+            Canvas(
+                Modifier.align(Alignment.TopStart)
+                    .offset { IntOffset(m.px(left).roundToInt(), m.px(top).roundToInt()) }
+                    .size(with(LocalDensity.current) { (MASCOT_GRID * cell).toDp() })
+                    .clearAndSetSemantics { },
+            ) {
+                sprite(Sprites.BUBBLE_OUTLINE, cell, bubbleOrigin(0f, 0f, cell), ink = Ink.AmbientLine, accent = Ink.AmbientMark)
             }
         }
     }

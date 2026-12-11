@@ -47,6 +47,59 @@ Os APKs assinados (Root, Carta celeste) e o `Reloj.app` estão em [Releases](htt
 - Apps do relógio: Android SDK 36 e JDK 17. Rode `./gradlew testDebugUnitTest assembleDebug` em `rootctl/`, `watchface/` ou `launcher/`. Instale com `adb install -r app/build/outputs/apk/debug/app-debug.apk`. As builds de release só são assinadas se existir `private/signing/release.properties` (fora do repo).
 - App do Mac: veja [`relojbar/README.pt-BR.md`](relojbar/README.pt-BR.md).
 
+## Pacotes de mascote próprios
+
+Os dois estilos do launcher com mascote (Terminal e Compañero) desenham o Tic, o robô do próprio launcher. Você pode colocar sua própria arte no lugar dele, para uso pessoal, copiando um pacote para o relógio. O repositório não inclui nenhuma arte além do Tic.
+
+Uma pasta por pacote, na pasta do app no relógio:
+
+```
+/sdcard/Android/data/dev.caio.watchlauncher/files/mascots/
+  mypack/
+    pack.json        (opcional)
+    idle.png         (ou idle.gif)
+    sleeping.png
+    typing.gif
+    waving.png
+    asking.png
+    celebrating.png
+    unplugged.png
+```
+
+- Uma imagem por pose: `sleeping`, `idle`, `typing`, `waving`, `asking`, `celebrating`, `unplugged`, cada uma `.gif` (animada) ou `.png` (uma faixa horizontal de quadros quadrados: número de quadros = largura / altura). Se uma pose tiver os dois, o `.gif` é usado. Uma pose ausente usa `idle`; sem `idle`, as poses ausentes mostram o Tic e o pacote aparece como incompleto.
+- O launcher escolhe a pose pelo estado do Claude, como faz com o Tic:
+
+  | Estado do Claude | Arquivo |
+  | --- | --- |
+  | sem sessão | `sleeping` |
+  | ocioso | `idle` (`sleeping` à noite) |
+  | trabalhando | `typing` |
+  | esperando você | `waving` |
+  | pedindo permissão | `asking` |
+  | concluído | `celebrating` (`sleeping` à noite) |
+  | sem conexão | `unplugged` |
+
+- `pack.json` é opcional: `name` (o nome no seletor, até 40 caracteres), `fps` (de 1 a 12, só faixas PNG; os GIFs mantêm seus próprios tempos), `scale` (`"integer"`, o padrão: escala de pixels em números inteiros; `"fit"`: preencher o espaço). Exemplo:
+
+  ```json
+  {"name": "Meu mascote", "fps": 6, "scale": "integer"}
+  ```
+
+- Limites: 2 MB e 64 quadros por arquivo, tela do GIF de até 1024 x 1024. As imagens são escaladas sem suavização (pixel art continua nítida) e reduzidas se forem maiores que o espaço do mascote. Na tela sempre ativa, o primeiro quadro é desenhado escurecido, parado e com metade do tamanho.
+- Pedir permissão deve parecer urgente: o Tic levanta um ponto de exclamação, e o launcher desenha o mesmo sinal sobre a borda esquerda da sua imagem `asking`, então deixe um pouco de espaço ali.
+- Um arquivo com defeito nunca derruba o launcher: aquela pose mostra o Tic e o motivo é registrado uma vez (`adb logcat -s MascotPacks`).
+
+Abra o launcher uma vez depois de instalá-lo, para que o sistema crie a pasta dele, e copie o pacote:
+
+```sh
+adb shell mkdir -p /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack
+adb push ./mypack/. /sdcard/Android/data/dev.caio.watchlauncher/files/mascots/mypack/
+```
+
+Toque e segure a tela inicial para abrir o seletor de estilos; a página depois dos estilos é **Mascota**: toque nela para passar do Tic a cada pacote encontrado. Os pacotes são lidos de novo sempre que o seletor abre e sempre que a tela inicial volta.
+
+Você é responsável por ter o direito de usar as imagens que carrega.
+
 ## Script de inicialização
 
 [`watch-helper/android-helper.sh`](watch-helper/android-helper.sh) substitui `/oem/r800dev/android-helper.sh` no relógio. [`android-helper.patch`](watch-helper/android-helper.patch) mostra as mudanças em relação ao original:

@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,7 +80,7 @@ import dev.caio.watchlauncher.core.LauncherState
 import dev.caio.watchlauncher.core.LauncherType
 import dev.caio.watchlauncher.core.MASCOT_FPS
 import dev.caio.watchlauncher.core.MASCOT_GRID
-import dev.caio.watchlauncher.core.Mascot
+import dev.caio.watchlauncher.core.ChosenMascot
 import dev.caio.watchlauncher.core.MascotPalette
 import dev.caio.watchlauncher.core.MascotPose
 import dev.caio.watchlauncher.core.rememberMascotFrame
@@ -419,7 +420,8 @@ internal fun TerminalScreen(
         val look = remember(m) { Look(m) }
         // [Metrics] has already applied the font scale, once and evenly, so the content is composed without one.
         val flat = remember(system.density) { Density(system.density, 1f) }
-        CompositionLocalProvider(LocalDensity provides flat) {
+        // A custom mascot pack keeps its own clock: it moves only when Tic would.
+        CompositionLocalProvider(LocalDensity provides flat, LocalTicMoving provides (frozenFrame == null && !still && !state.ambient)) {
             val measurer = rememberTextMeasurer(cacheSize = 0)
             val chars = remember(look) {
                 // A run, not one character: the tracking between characters is part of the advance,
@@ -578,14 +580,18 @@ private fun Cursor(m: Metrics, frame: () -> Int, modifier: Modifier = Modifier, 
     }
 }
 
+/** Whether the mascot may move: false while frozen for a picture, with animations off, or in ambient. */
+private val LocalTicMoving = staticCompositionLocalOf { true }
+
 /**
- * Tic at ([x], [y]) units. He is drawn by :core, which hides its drawing from a screen reader;
+ * Tic at ([x], [y]) units, or the custom mascot the owner chose in his place (:core's
+ * [ChosenMascot]; the palette only tints Tic). :core hides the drawing from a screen reader;
  * the box around it says what he stands for ([description]).
  */
 @Composable
 private fun Tic(pose: MascotPose, frame: () -> Int, m: Metrics, x: Float, y: Float, description: String, ambient: Boolean = false) {
     Box(Modifier.absoluteOffset(m.dp(x), m.dp(y)).semantics { contentDescription = description }) {
-        Mascot(pose, { ticFrame(pose, frame()) }, Modifier, TicPalette, m.cell(TIC_CELL), ambient)
+        ChosenMascot(pose, { ticFrame(pose, frame()) }, Modifier, TicPalette, m.cell(TIC_CELL), ambient, animate = LocalTicMoving.current && !ambient)
     }
 }
 

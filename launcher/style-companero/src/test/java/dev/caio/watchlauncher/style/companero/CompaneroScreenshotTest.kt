@@ -15,6 +15,7 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import dev.caio.watchlauncher.core.AppInfo
@@ -27,6 +28,8 @@ import dev.caio.watchlauncher.core.ClaudeStatus
 import dev.caio.watchlauncher.core.LauncherActions
 import dev.caio.watchlauncher.core.LauncherState
 import dev.caio.watchlauncher.core.LauncherTheme
+import dev.caio.watchlauncher.core.LocalMascotChoice
+import dev.caio.watchlauncher.core.MascotChoice
 import dev.caio.watchlauncher.core.MascotMood
 import dev.caio.watchlauncher.core.Permissions
 import dev.caio.watchlauncher.core.SampleData
@@ -163,6 +166,7 @@ class CompaneroScreenshotTest {
         frame: Int = 0,
         fontScale: Float = 1f,
         icons: Boolean = true,
+        mascot: MascotChoice = MascotChoice.Tic,
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
@@ -177,7 +181,9 @@ class CompaneroScreenshotTest {
         val view = ComposeView(activity).apply {
             setContent {
                 LauncherTheme {
-                    Box(Modifier.fillMaxSize()) { CompaneroScreen(state, noActions, Modifier.fillMaxSize(), initialNav = nav, frozenFrame = frame) }
+                    CompositionLocalProvider(LocalMascotChoice provides mascot) {
+                        Box(Modifier.fillMaxSize()) { CompaneroScreen(state, noActions, Modifier.fillMaxSize(), initialNav = nav, frozenFrame = frame) }
+                    }
                 }
             }
         }
@@ -282,8 +288,23 @@ class CompaneroScreenshotTest {
         agenda()
         day()
         apps()
+        pack()
         sheets()
         assertEquals(problems.joinToString("\n"), 0, problems.size)
+    }
+
+    /** A custom mascot pack in Tic's place: an original test pack of coloured blocks, one colour per pose. */
+    private fun pack() {
+        val pack = TestMascotPack.choice
+        shot("pack-home-working", mood(MascotMood.WORKING), mascot = pack)
+        shot("pack-home-waiting", mood(MascotMood.WAITING), mascot = pack)
+        shot("pack-home-asking", mood(MascotMood.ASKING), mascot = pack)
+        shot("pack-home-night-none", mood(MascotMood.NONE).at(2, 10).copy(events = free), mascot = pack)
+        shot("pack-sessions-header", longSession, Nav(Section.SESSIONS), mascot = pack)
+        shot("pack-hero-empty", empty, Nav(Section.SESSIONS), mascot = pack)
+        shot("pack-day", full, Nav(Section.DAY), mascot = pack)
+        shot("pack-ambient-working", mood(MascotMood.WORKING).copy(ambient = true), mascot = pack)
+        shot("pack-ambient-asking", mood(MascotMood.ASKING).copy(ambient = true), mascot = pack)
     }
 
     /** Every mood, with the calendar's next event unless a session needs the user. */

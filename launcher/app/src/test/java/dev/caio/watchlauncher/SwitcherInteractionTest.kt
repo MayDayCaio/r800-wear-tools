@@ -23,6 +23,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.caio.watchlauncher.core.LauncherTheme
 import dev.caio.watchlauncher.core.Permissions
+import dev.caio.watchlauncher.core.resolveMascotPack
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -49,6 +50,8 @@ class SwitcherInteractionTest {
     private var permissions by mutableStateOf(Permissions(calendar = true, activity = true))
     private var scenario: ActivityScenario<ComponentActivity>? = null
 
+    private var mascot by mutableStateOf<SwitcherEntry.Mascot?>(null)
+
     private fun open(currentKey: String): SemanticsNodeInteraction {
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
@@ -61,6 +64,8 @@ class SwitcherInteractionTest {
                         permissions = permissions,
                         onPick = { events += "pick ${it.key}" },
                         onRequestPermissions = { events += "permissions" },
+                        mascot = mascot,
+                        onNextMascot = { events += "next mascot" },
                     )
                 }
             }
@@ -77,6 +82,9 @@ class SwitcherInteractionTest {
 
     private fun SemanticsNodeInteraction.page(): String =
         fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+
+    private fun SemanticsNodeInteraction.clickLabel(): String? =
+        fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.label
 
     private fun SemanticsNodeInteraction.state(): String? =
         fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
@@ -168,5 +176,41 @@ class SwitcherInteractionTest {
         permissions = Permissions(calendar = true, activity = true)
         rule.waitForIdle()
         assertEquals("Compañero, 6 de 6", switcher.page())
+    }
+
+    private val bloque = resolveMascotPack("bloque", listOf("idle.png"), "{\"name\": \"Bloque\"}")
+
+    @Test fun theMascotPageSaysWhichMascotAndATapGoesToTheNextWithoutClosing() {
+        mascot = SwitcherEntry.Mascot(null, canChange = true)
+        val switcher = open("companero")
+        switcher.bezel(1)
+        assertEquals("Mascota: Tic, 7 de 7", switcher.page())
+        // A screen reader says what a double tap does here.
+        assertEquals("cambiar", switcher.clickLabel())
+        switcher.tap(180f)
+        switcher.tap(250f)
+        assertEquals(listOf("next mascot", "next mascot"), events)
+        // The host saved the next one: the page now names it, and it is still open on it.
+        mascot = SwitcherEntry.Mascot(bloque, canChange = true)
+        rule.waitForIdle()
+        assertEquals("Mascota: Bloque, 7 de 7", switcher.page())
+    }
+
+    @Test fun withoutPacksTheMascotPageIsAStatementAndATapDoesNothing() {
+        mascot = SwitcherEntry.Mascot(null, canChange = false)
+        val switcher = open("companero")
+        switcher.bezel(1)
+        assertEquals("Mascota: Tic, 7 de 7", switcher.page())
+        assertEquals("sin paquetes", switcher.state())
+        assertNull(switcher.clickLabel())
+        switcher.tap(180f)
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test fun anIncompletePackIsNamedSo() {
+        mascot = SwitcherEntry.Mascot(resolveMascotPack("medio", listOf("waving.gif"), null), canChange = true)
+        val switcher = open("companero")
+        switcher.bezel(1)
+        assertEquals("Mascota: medio · sin archivo idle, 7 de 7", switcher.page())
     }
 }

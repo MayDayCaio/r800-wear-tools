@@ -14,6 +14,16 @@
     <string name="switcher_permissions">Permisos</string>
     <string name="switcher_permissions_hint">para el calendario y los pasos</string>
     <string name="switcher_permissions_grant">permitir</string>
+    <!-- The mascot page: which mascot the styles draw. "Tic" is the built-in robot's name. -->
+    <string name="switcher_mascot">Mascota</string>
+    <string name="switcher_mascot_tic">Tic</string>
+    <!-- Name of a page beside the others, and what a screen reader says: "Mascota: Tic". -->
+    <string name="switcher_mascot_named">Mascota: %1$s</string>
+    <!-- A custom pack without its idle picture: its missing poses are drawn as Tic. "idle" is the file's name (idle.png or idle.gif), kept as is. -->
+    <string name="switcher_mascot_incomplete">%1$s · sin archivo idle</string>
+    <!-- The mascot page's action; a screen reader also says it: "doble toque para cambiar". -->
+    <string name="switcher_mascot_change">cambiar</string>
+    <string name="switcher_mascot_no_packs">sin paquetes</string>
     <!-- Read by screen readers: position in the list. -->
     <string name="switcher_position">%1$d de %2$d</string>
     <string name="launch_failed">No se pudo abrir %1$s</string>

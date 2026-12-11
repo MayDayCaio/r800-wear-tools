@@ -55,9 +55,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import dev.caio.watchlauncher.core.ChosenMascot
 import dev.caio.watchlauncher.core.HomeStyle
 import dev.caio.watchlauncher.core.LauncherColors
 import dev.caio.watchlauncher.core.LauncherType
+import dev.caio.watchlauncher.core.MASCOT_GRID
+import dev.caio.watchlauncher.core.MascotPose
 import dev.caio.watchlauncher.core.Permissions
 import dev.caio.watchlauncher.core.RoundScreen
 import dev.caio.watchlauncher.core.rotaryDetents
@@ -73,6 +76,8 @@ import kotlin.math.roundToInt
  *   bands) or drag up and down to change page.
  * - The dots on the right rim are the pages: the large one is the page shown, the amber one the
  *   style in use.
+ * - With [mascot], a page that says which mascot the styles draw ("Mascota", then "Tic" or the
+ *   pack's name): tapping it goes to the next one ([onNextMascot]) and the switcher stays open.
  * - While a permission is missing there is one more page that asks for it again.
  *
  * Laid out on the 360-unit design screen (1 unit = 1 px on the SM-R800). Nothing animates at rest.
@@ -87,8 +92,10 @@ fun StyleSwitcher(
     onRequestPermissions: () -> Unit,
     modifier: Modifier = Modifier,
     frozenPosition: Float? = null,
+    mascot: SwitcherEntry.Mascot? = null,
+    onNextMascot: () -> Unit = {},
 ) {
-    val entries = remember(styles, currentKey, permissions) { switcherEntries(styles, currentKey, permissions) }
+    val entries = remember(styles, currentKey, permissions, mascot) { switcherEntries(styles, currentKey, permissions, mascot) }
     var rawIndex by rememberSaveable { mutableIntStateOf(initialSwitcherIndex(entries)) }
     // The permissions page disappears once everything is granted.
     val index = rawIndex.coerceIn(0, (entries.size - 1).coerceAtLeast(0))
@@ -99,6 +106,7 @@ fun StyleSwitcher(
     val latestEntries by rememberUpdatedState(entries)
     val latestOnPick by rememberUpdatedState(onPick)
     val latestOnRequestPermissions by rememberUpdatedState(onRequestPermissions)
+    val latestOnNextMascot by rememberUpdatedState(onNextMascot)
     // Read from the state itself, not from this composition: two clicks can land within one frame.
     fun focused(): Int = rawIndex.coerceIn(0, (latestEntries.size - 1).coerceAtLeast(0))
     fun move(steps: Int) {
@@ -116,6 +124,10 @@ fun StyleSwitcher(
                 latestOnPick(entry.style)
             }
             SwitcherEntry.Permissions -> latestOnRequestPermissions()
+            is SwitcherEntry.Mascot -> if (entry.canChange) {
+                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                latestOnNextMascot()
+            }
             null -> Unit
         }
     }
@@ -124,6 +136,8 @@ fun StyleSwitcher(
     val previousLabel = stringResource(R.string.switcher_title)
     val positionLabel = stringResource(R.string.switcher_position, index + 1, entries.size)
     val inUse = stringResource(R.string.switcher_current)
+    val noPacks = stringResource(R.string.switcher_mascot_no_packs)
+    val change = stringResource(R.string.switcher_mascot_change)
 
     BoxWithConstraints(
         modifier
@@ -156,7 +170,10 @@ fun StyleSwitcher(
                 val entry = entries.getOrNull(index)
                 contentDescription = "${names.getOrElse(index) { "" }}, $positionLabel"
                 if (entry is SwitcherEntry.Style && entry.current) stateDescription = inUse
-                onClick { pick(); true }
+                if (entry is SwitcherEntry.Mascot && !entry.canChange) stateDescription = noPacks
+                // The mascot page says what a double tap does: it changes the mascot, it does not "use" a page.
+                if (entry is SwitcherEntry.Mascot && entry.canChange) onClick(label = change) { pick(); true }
+                else onClick { pick(); true }
                 customActions = listOfNotNull(
                     names.getOrNull(index - 1)?.let { CustomAccessibilityAction(it) { move(-1); true } },
                     names.getOrNull(index + 1)?.let { CustomAccessibilityAction(it) { move(+1); true } },
@@ -200,15 +217,27 @@ fun StyleSwitcher(
 private fun entryName(entry: SwitcherEntry): String = when (entry) {
     is SwitcherEntry.Style -> stringResource(entry.style.nameRes)
     SwitcherEntry.Permissions -> stringResource(R.string.switcher_permissions)
+    is SwitcherEntry.Mascot -> stringResource(R.string.switcher_mascot_named, mascotLabel(entry))
+}
+
+/** "Tic", the pack's name, or "Nombre · falta idle" for a pack without its idle picture. */
+@Composable
+private fun mascotLabel(entry: SwitcherEntry.Mascot): String {
+    val pack = entry.pack ?: return stringResource(R.string.switcher_mascot_tic)
+    return if (pack.complete) pack.name else stringResource(R.string.switcher_mascot_incomplete, pack.name)
 }
 
 /** One page: emblem, name, the line about it, and its state or its button. */
 @Composable
 private fun BoxScope.Page(entry: SwitcherEntry, name: String, m: SwitcherMetrics) {
+    if (entry is SwitcherEntry.Mascot) {
+        MascotPage(entry, m)
+        return
+    }
     val current = entry is SwitcherEntry.Style && entry.current
     val card = when (entry) {
         is SwitcherEntry.Style -> styleCard(entry.style.key)
-        SwitcherEntry.Permissions -> StyleCard(R.string.switcher_permissions_hint, StyleEmblem.LOCK)
+        else -> StyleCard(R.string.switcher_permissions_hint, StyleEmblem.LOCK)
     }
     Slot(EMBLEM_TOP, EMBLEM, m) {
         Canvas(Modifier.size(m.d(EMBLEM))) {
@@ -263,6 +292,49 @@ private fun BoxScope.Page(entry: SwitcherEntry, name: String, m: SwitcherMetrics
                 style = m.action,
                 maxLines = 1,
             )
+        }
+    }
+}
+
+/**
+ * The mascot page: the chosen mascot itself where a style has its emblem (its idle picture,
+ * still), "Mascota", which one it is, and "cambiar" while there is another to go to.
+ */
+@Composable
+private fun BoxScope.MascotPage(entry: SwitcherEntry.Mascot, m: SwitcherMetrics) {
+    Slot(EMBLEM_TOP, EMBLEM, m) {
+        // 22 cells x 3 px = 66 px, inside the 72-unit emblem square.
+        ChosenMascot(MascotPose.IDLE, { MASCOT_PREVIEW_FRAME }, pixelPx = (m.px(EMBLEM) / MASCOT_GRID).toInt().coerceAtLeast(1), animate = false)
+    }
+    Slot(NAME_TOP, NAME_HEIGHT, m) {
+        BasicText(stringResource(R.string.switcher_mascot), Modifier.size(m.d(TEXT_WIDTH), m.d(NAME_HEIGHT)), style = m.name, maxLines = 1)
+    }
+    Slot(ABOUT_TOP, ABOUT_HEIGHT, m) {
+        BasicText(
+            text = mascotLabel(entry),
+            modifier = Modifier.size(m.d(TEXT_WIDTH), m.d(ABOUT_HEIGHT)),
+            style = m.about.copy(color = if (entry.pack == null || entry.pack.complete) LauncherColors.Chalk else LauncherColors.Vermilion),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = m.aboutFloor, maxFontSize = m.about.fontSize, stepSize = m.aboutStep),
+        )
+    }
+    Slot(ACTION_TOP, ACTION_HEIGHT, m) {
+        if (entry.canChange) {
+            Canvas(Modifier.size(m.d(ACTION_WIDTH), m.d(ACTION_HEIGHT))) {
+                val inset = m.px(1f)
+                drawRoundRect(
+                    color = LauncherColors.Amber,
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - 2 * inset, size.height - 2 * inset),
+                    cornerRadius = CornerRadius(size.height / 2f),
+                    style = Stroke(m.px(2f)),
+                )
+            }
+            BasicText(stringResource(R.string.switcher_mascot_change), style = m.action, maxLines = 1)
+        } else {
+            // Nothing to change to: a statement, not a button.
+            BasicText(stringResource(R.string.switcher_mascot_no_packs), style = m.about, maxLines = 1)
         }
     }
 }
@@ -424,6 +496,8 @@ private const val LABEL_WIDTH_AXIS = 92f
 private const val ABOUT_SIZE = 26f
 
 private const val PAGE_MILLIS = 180
+/** Tic's idle loop opens with him looking ahead: the still the mascot page shows. */
+private const val MASCOT_PREVIEW_FRAME = 0
 private const val PAGE_TRAVEL = 56f
 
 // Design units, top to bottom.

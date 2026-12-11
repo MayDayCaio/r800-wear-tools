@@ -20,6 +20,7 @@ the bezel would clip shows as missing.
 | `:style-atlas` | `screenshots/atlas/` | `AtlasScreenshotTest.kt` | see `style-atlas/SCREENSHOTS.md` |
 | `:style-companero` | `screenshots/style-companero/` | `CompaneroScreenshotTest.kt` | asserts the edge margin and ambient < 8 %; see `style-companero/SCREENSHOTS.md` |
 | `:core` (the mascot) | `screenshots/mascot/` | `core/src/test/.../MascotScreenshotTest.kt` | every pose, mood and ambient contour; whole loops under `sheets/film-<pose>.png` |
+| `:core` (custom mascot packs) | `screenshots/mascot-packs/` | `core/src/test/.../MascotPackScreenshotTest.kt` | a generated test pack (coloured blocks): every mood, scale, ambient, fallback to Tic; asserts nearest-neighbour pixels and the dimming |
 
 Each run deletes and rewrites its module's PNGs. Contact sheets (several scenarios in one image,
 captioned) go to the `sheets/` folder beside them; they are derived and git-ignored.

@@ -2,7 +2,9 @@ package dev.caio.watchlauncher
 
 import androidx.annotation.StringRes
 import dev.caio.watchlauncher.core.HomeStyle
+import dev.caio.watchlauncher.core.MascotPackInfo
 import dev.caio.watchlauncher.core.Permissions
+import dev.caio.watchlauncher.core.resolveMascotChoice
 
 /** One page of the style switcher. */
 sealed interface SwitcherEntry {
@@ -11,7 +13,17 @@ sealed interface SwitcherEntry {
 
     /** Asks again for the runtime permissions; only listed while one is missing. */
     data object Permissions : SwitcherEntry
+
+    /**
+     * The mascot the styles draw: [pack] is the chosen custom pack, null = Tic. A tap goes to the
+     * next one (Tic, then the packs found on the watch) while [canChange], that is, while there is a pack.
+     */
+    data class Mascot(val pack: MascotPackInfo?, val canChange: Boolean) : SwitcherEntry
 }
+
+/** The mascot page for the saved choice [saved] among the [packs] on the watch. A pack no longer there shows Tic. */
+fun mascotEntry(saved: String?, packs: List<MascotPackInfo>): SwitcherEntry.Mascot =
+    SwitcherEntry.Mascot(resolveMascotChoice(saved, packs), canChange = packs.isNotEmpty())
 
 /** The small drawing that stands for a style in the switcher. */
 enum class StyleEmblem { CARDS, SKY, DIAL, PROMPT, LEAVES, COMPANION, PLAIN, LOCK }
@@ -30,9 +42,10 @@ fun styleCard(key: String): StyleCard = when (key) {
     else -> StyleCard(0, StyleEmblem.PLAIN)
 }
 
-/** The pages in order: every style, then the permissions page while a permission is missing. */
-fun switcherEntries(styles: List<HomeStyle>, currentKey: String, permissions: Permissions): List<SwitcherEntry> =
+/** The pages in order: every style, the [mascot] page if given, then the permissions page while a permission is missing. */
+fun switcherEntries(styles: List<HomeStyle>, currentKey: String, permissions: Permissions, mascot: SwitcherEntry.Mascot? = null): List<SwitcherEntry> =
     styles.map { SwitcherEntry.Style(it, it.key == currentKey) } +
+        listOfNotNull(mascot) +
         if (permissions.allGranted) emptyList() else listOf(SwitcherEntry.Permissions)
 
 /** The page the switcher opens on: the style in use, or the first one. */

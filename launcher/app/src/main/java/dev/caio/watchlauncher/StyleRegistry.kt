@@ -26,6 +26,11 @@ class LauncherPrefs(context: Context) {
         get() = prefs.getString("style", null)
         set(value) = prefs.edit().putString("style", value).apply()
 
+    /** The mascot the styles draw: "tic" or a pack's folder name (see MascotPackStore); null = never chosen = Tic. */
+    var mascot: String?
+        get() = prefs.getString("mascot", null)
+        set(value) = prefs.edit().putString("mascot", value).apply()
+
     /** True once the first-run permission request has been shown; it is never repeated unasked. */
     var permissionsAsked: Boolean
         get() = prefs.getBoolean("permissions_asked", false)

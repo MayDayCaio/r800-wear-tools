@@ -20,6 +20,8 @@ import dev.caio.watchlauncher.core.ClaudeLink
 import dev.caio.watchlauncher.core.ClaudeState
 import dev.caio.watchlauncher.core.LauncherActions
 import dev.caio.watchlauncher.core.LauncherState
+import dev.caio.watchlauncher.core.LocalMascotChoice
+import dev.caio.watchlauncher.core.MascotChoice
 import dev.caio.watchlauncher.core.LauncherTheme
 import dev.caio.watchlauncher.core.MascotMood
 import dev.caio.watchlauncher.core.Permissions
@@ -66,10 +68,10 @@ class TerminalScreenshotTest {
     }
 
     /** [frame] is the frame of the 6 fps clock the cursor and the mascot are stopped on. */
-    private fun shot(name: String, state: LauncherState, nav: Nav = Nav(), fontScale: Float = 1f, frame: Int = 0) {
+    private fun shot(name: String, state: LauncherState, nav: Nav = Nav(), fontScale: Float = 1f, frame: Int = 0, mascot: MascotChoice = MascotChoice.Tic) {
         val file = File(dir, "$name.png")
         captureRoboImage(file.path) {
-            CompositionLocalProvider(LocalDensity provides Density(WATCH_DENSITY, fontScale)) {
+            CompositionLocalProvider(LocalDensity provides Density(WATCH_DENSITY, fontScale), LocalMascotChoice provides mascot) {
                 Box(Modifier.size(192.dp).background(OUTSIDE)) {
                     Box(Modifier.fillMaxSize().clip(CircleShape)) {
                         LauncherTheme { TerminalScreen(state, NoActions, initialNav = nav, frozenFrame = frame) }
@@ -319,6 +321,16 @@ class TerminalScreenshotTest {
         // Whatever was open when the wrist went down, always-on is the day.
         shot("ambient_from_apps", thirty.copy(ambient = true), list(thirty, "mapas"))
         sheets("ambient")
+
+        // ---- a custom mascot pack in Tic's place (an original test pack: coloured blocks) ----
+        val pack = TestMascotPack.choice
+        shot("pack_today_working", SampleData.claude(MascotMood.WORKING), mascot = pack)
+        shot("pack_today_waiting", SampleData.claude(MascotMood.WAITING), mascot = pack)
+        shot("pack_today_none_night", empty.copy(now = empty.now.withHour(23).withMinute(30)), mascot = pack)
+        shot("pack_claude_page", SampleData.claude(MascotMood.ASKING), page(Page.CLAUDE), mascot = pack)
+        shot("pack_ambient_working", SampleData.claude(MascotMood.WORKING).copy(ambient = true), mascot = pack)
+        shot("pack_ambient_waiting_alone", SampleData.claude(MascotMood.WAITING).copy(ambient = true, events = emptyList()), mascot = pack)
+        sheets("pack")
     }
 
     private companion object {

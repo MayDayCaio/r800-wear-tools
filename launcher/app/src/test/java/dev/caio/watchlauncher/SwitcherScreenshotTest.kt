@@ -9,13 +9,19 @@ import android.graphics.Rect
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import dev.caio.watchlauncher.core.HomeStyle
 import dev.caio.watchlauncher.core.LauncherActions
 import dev.caio.watchlauncher.core.LauncherState
 import dev.caio.watchlauncher.core.LauncherTheme
+import dev.caio.watchlauncher.core.LocalMascotChoice
+import dev.caio.watchlauncher.core.MascotChoice
+import dev.caio.watchlauncher.core.MascotPose
 import dev.caio.watchlauncher.core.Permissions
+import dev.caio.watchlauncher.core.mascotPackFileBase
+import dev.caio.watchlauncher.core.resolveMascotPack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,22 +73,27 @@ class SwitcherScreenshotTest {
         frozenPosition: Float? = null,
         fontScale: Float = 1f,
         list: List<HomeStyle> = styles,
+        mascot: SwitcherEntry.Mascot? = null,
+        mascotChoice: MascotChoice = MascotChoice.Tic,
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
         // The switcher opens on the style in use, so "focus" is reached by pretending it is in use
         // and freezing the page there while the real current style keeps its amber dot.
-        val entries = switcherEntries(list, currentKey, permissions)
+        val entries = switcherEntries(list, currentKey, permissions, mascot)
         val at = frozenPosition ?: when (focus) {
             null -> null
             "permissions" -> (entries.size - 1).toFloat()
+            "mascot" -> entries.indexOfFirst { it is SwitcherEntry.Mascot }.toFloat()
             else -> list.indexOfFirst { it.key == focus }.toFloat()
         }
         val view = ComposeView(activity).apply {
             setContent {
                 LauncherTheme {
-                    StyleSwitcher(list, currentKey, permissions, onPick = {}, onRequestPermissions = {}, frozenPosition = at)
+                    CompositionLocalProvider(LocalMascotChoice provides mascotChoice) {
+                        StyleSwitcher(list, currentKey, permissions, onPick = {}, onRequestPermissions = {}, frozenPosition = at, mascot = mascot)
+                    }
                 }
             }
         }
@@ -171,6 +182,17 @@ class SwitcherScreenshotTest {
         shot("font-0_85", currentKey = "terminal", fontScale = 0.85f)
         shot("long-name", currentKey = "tarjetas", focus = "long", list = styles + longName)
         shot("one-style", currentKey = "dial", list = styles.filter { it.key == "dial" })
+        // The mascot page: Tic with and without packs on the watch, a custom pack (an original test
+        // pack of coloured blocks), a pack without its idle picture, and the page seen from the last style.
+        val bloque = resolveMascotPack("bloque", MascotPose.entries.map { "${mascotPackFileBase(it)}.png" }, "{\"name\": \"Bloque\"}")
+        val medio = resolveMascotPack("medio", listOf("waving.png"), null)
+        shot("mascot-tic", currentKey = "dial", focus = "mascot", mascot = SwitcherEntry.Mascot(null, canChange = true))
+        shot("mascot-tic-no-packs", currentKey = "dial", focus = "mascot", mascot = SwitcherEntry.Mascot(null, canChange = false))
+        shot("mascot-pack", currentKey = "dial", focus = "mascot", mascot = SwitcherEntry.Mascot(bloque, canChange = true), mascotChoice = TestMascotPack.choice)
+        // Without an idle picture the still on this page is Tic, as in the styles.
+        shot("mascot-pack-incomplete", currentKey = "dial", focus = "mascot", mascot = SwitcherEntry.Mascot(medio, canChange = true))
+        shot("mascot-below-last-style", currentKey = "companero", mascot = SwitcherEntry.Mascot(bloque, canChange = true), mascotChoice = TestMascotPack.choice)
+        shot("mascot-font-1_3", currentKey = "dial", focus = "mascot", fontScale = 1.3f, mascot = SwitcherEntry.Mascot(medio, canChange = true), permissions = Permissions())
         sheet()
     }
 }
