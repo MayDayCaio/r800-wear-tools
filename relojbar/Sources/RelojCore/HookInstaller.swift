@@ -1,12 +1,32 @@
 import Foundation
 
+/// Why a settings file cannot be used, said so a person can go and fix it.
+public enum SettingsProblem: Equatable, Sendable {
+    /// Not valid JSON. [line] is where to look; a missing comma is blamed on the line that lacks it.
+    case syntax(line: Int)
+    /// Not UTF-8 text.
+    case encoding
+    /// Valid JSON, but not shaped like Claude Code settings at [path] (dotted; "" for the root).
+    case shape(String)
+
+    /// One sentence for the menu (Spanish, Spain). [file] is the path as the user should read it.
+    public func text(file: String) -> String {
+        switch self {
+        case .syntax(let line): "\(file) tiene un error en la línea \(line). Suele ser una coma que falta o que sobra. No lo he tocado."
+        case .encoding: "\(file) no está en UTF-8. No lo he tocado."
+        case .shape(""): "\(file) no es un objeto JSON. No lo he tocado."
+        case .shape(let path): "En \(file), «\(path)» no tiene la forma que espera Claude Code. No lo he tocado."
+        }
+    }
+}
+
 /// Adds and removes the bridge's `http` hooks in a Claude Code `settings.json`.
 /// Pure: contents in, contents out. Everything that is not ours comes back untouched,
 /// in the same order and with the same numbers.
 public enum HookInstaller {
     public enum Failure: Error, Equatable, Sendable {
         /// The file is not JSON, or not shaped like Claude Code settings. It is never rewritten.
-        case unreadableSettings
+        case unreadableSettings(SettingsProblem)
         case cannotWrite(String)
     }
 
@@ -47,18 +67,37 @@ public enum HookInstaller {
         return exact == events.count ? .installed : any > 0 ? .partial : .notInstalled
     }
 
+    /// What keeps [contents] from being used, or nil when install and uninstall would work.
+    public static func problem(in contents: Data?) -> SettingsProblem? {
+        do {
+            _ = try parse(contents)
+            return nil
+        } catch Failure.unreadableSettings(let problem) {
+            return problem
+        } catch {
+            return nil
+        }
+    }
+
     // MARK: on parsed values
 
     static func parse(_ contents: Data?) throws -> OrderedJSON {
         guard let contents, contents.contains(where: { !" \n\r\t".utf8.contains($0) }) else { return .object([]) }
-        guard let root = try? OrderedJSON.parse(contents), case .object = root else { throw Failure.unreadableSettings }
+        let root: OrderedJSON
+        do {
+            root = try OrderedJSON.parse(contents)
+        } catch let e as OrderedJSON.ParseError {
+            throw Failure.unreadableSettings(e.encoding ? .encoding : .syntax(line: e.line))
+        }
+        guard case .object = root else { throw Failure.unreadableSettings(.shape("")) }
         if let hooks = root["hooks"] {
-            guard case .object(let members) = hooks else { throw Failure.unreadableSettings }
+            guard case .object(let members) = hooks else { throw Failure.unreadableSettings(.shape("hooks")) }
             for m in members {
-                guard case .array(let groups) = m.value else { throw Failure.unreadableSettings }
+                let shape = Failure.unreadableSettings(.shape("hooks.\(m.key)"))
+                guard case .array(let groups) = m.value else { throw shape }
                 for g in groups {
-                    guard case .object = g else { throw Failure.unreadableSettings }
-                    if let inner = g["hooks"] { guard case .array = inner else { throw Failure.unreadableSettings } }
+                    guard case .object = g else { throw shape }
+                    if let inner = g["hooks"] { guard case .array = inner else { throw shape } }
                 }
             }
         }
@@ -146,6 +185,11 @@ public struct HookSettingsFile: Sendable {
 
     public func status() -> HookInstaller.Status {
         HookInstaller.status(of: try? Data(contentsOf: url), port: port)
+    }
+
+    /// What keeps the file from being used, or nil. Only reads it.
+    public func problem() -> SettingsProblem? {
+        HookInstaller.problem(in: try? Data(contentsOf: url))
     }
 
     public func install() throws -> Change {

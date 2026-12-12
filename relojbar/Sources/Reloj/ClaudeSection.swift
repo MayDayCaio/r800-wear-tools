@@ -1,3 +1,4 @@
+import AppKit
 import RelojCore
 import SwiftUI
 
@@ -26,8 +27,14 @@ struct ClaudeSection: View {
                 get: { model.hooks == .installed },
                 set: { model.setHooks($0) }
             ))
-            Text(model.hooksNote ?? "Avisan a Reloj de lo que hace Claude Code. Cambia ~/.claude/settings.json.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            // A file Reloj will not touch makes the toggle useless until it is fixed.
+            .disabled(model.settingsProblem != nil)
+            if let problem = model.hooksProblem {
+                HooksProblem(text: problem, file: model.settingsURL)
+            } else {
+                Text(model.hooksNote ?? "Avisan a Reloj de lo que hace Claude Code. Cambia ~/.claude/settings.json.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -96,5 +103,30 @@ private struct SessionRow: View {
         case .idle: "En reposo"
         case .ended: "Terminada"
         }
+    }
+}
+
+/// What keeps the hooks toggle from working, set apart so it cannot be missed, with a way to
+/// open the file. Reloj never edits that file to fix it: it holds the user's Claude Code settings.
+private struct HooksProblem: View {
+    let text: String
+    let file: URL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text(text).font(.caption).fixedSize(horizontal: false, vertical: true)
+            }
+            if FileManager.default.fileExists(atPath: file.path) {
+                Button("Abrir el archivo") { NSWorkspace.shared.open(file) }
+                    .controlSize(.small)
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.orange.opacity(0.5)))
+        .accessibilityElement(children: .combine)
     }
 }

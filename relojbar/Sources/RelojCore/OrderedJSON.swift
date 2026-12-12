@@ -34,20 +34,45 @@ indirect enum OrderedJSON: Equatable, Sendable {
 
     // MARK: parsing
 
-    struct ParseError: Error {}
+    struct ParseError: Error {
+        /// The text is not UTF-8; there is no line to point at.
+        var encoding = false
+        /// 1-based line where a person would look for the mistake. 0 when unknown.
+        var line = 0
+    }
 
     /// Strict JSON (RFC 8259). Throws on anything else, including trailing text.
     static func parse(_ data: Data) throws -> OrderedJSON {
         var bytes = [UInt8](data)
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { bytes.removeFirst(3) }
-        guard String(bytes: bytes, encoding: .utf8) != nil else { throw ParseError() }
+        guard String(bytes: bytes, encoding: .utf8) != nil else { throw ParseError(encoding: true) }
         var p = Parser(bytes: bytes)
         p.skipSpace()
-        let v = try p.value(depth: 0)
+        let v: OrderedJSON
+        do {
+            v = try p.value(depth: 0)
+        } catch {
+            throw ParseError(line: lineToBlame(bytes, failedAt: p.i))
+        }
         p.skipSpace()
-        guard p.i == bytes.count else { throw ParseError() }
+        guard p.i == bytes.count else { throw ParseError(line: line(bytes, at: p.i)) }
         return v
     }
+
+    /// Where the parser stopped is often the line after the mistake: a missing comma is only
+    /// noticed at the next value, a trailing comma at the closing bracket. When only blanks lie
+    /// between the last real character and that point, the last real character is to blame.
+    static func lineToBlame(_ bytes: [UInt8], failedAt offset: Int) -> Int {
+        var j = min(offset, bytes.count)
+        while j > 0, isSpace(bytes[j - 1]) { j -= 1 }
+        return line(bytes, at: j < offset && j > 0 ? j - 1 : offset)
+    }
+
+    static func line(_ bytes: [UInt8], at offset: Int) -> Int {
+        1 + bytes.prefix(max(0, min(offset, bytes.count))).reduce(0) { $1 == 0x0A ? $0 + 1 : $0 }
+    }
+
+    private static func isSpace(_ c: UInt8) -> Bool { c == 0x20 || c == 0x0A || c == 0x0D || c == 0x09 }
 
     private struct Parser {
         let bytes: [UInt8]

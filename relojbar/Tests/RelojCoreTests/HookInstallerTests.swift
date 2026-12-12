@@ -229,4 +229,60 @@ import Testing
         #expect(type == .typeSymbolicLink)
         expectOurs(try Data(contentsOf: real))
     }
+
+    // MARK: telling the user what is wrong
+
+    @Test func aValidOrMissingFileHasNoProblem() {
+        #expect(HookInstaller.problem(in: nil) == nil)
+        #expect(HookInstaller.problem(in: data("")) == nil)
+        #expect(HookInstaller.problem(in: data(Self.existing)) == nil)
+    }
+
+    @Test func aMissingCommaIsPlacedAtTheEndOfTheLineThatNeedsIt() {
+        let bad = "{\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(npm install -g:*)\"\n      \"mcp__engram__mem_save\"\n    ]\n  }\n}\n"
+        #expect(HookInstaller.problem(in: data(bad)) == .syntax(line: 4))
+        #expect(throws: HookInstaller.Failure.unreadableSettings(.syntax(line: 4))) { try HookInstaller.install(into: data(bad)) }
+    }
+
+    @Test func otherSyntaxErrorsNameTheirLine() {
+        #expect(HookInstaller.problem(in: data("{\n  \"a\": 1,\n}")) == .syntax(line: 2))
+        #expect(HookInstaller.problem(in: data("{\n  \"a\": tru\n}")) == .syntax(line: 2))
+        #expect(HookInstaller.problem(in: data("{\"a\": 1}\n\nhola")) == .syntax(line: 3))
+        #expect(HookInstaller.problem(in: data("{ broken")) == .syntax(line: 1))
+        // A BOM does not count as a line or shift one.
+        #expect(HookInstaller.problem(in: Data([0xEF, 0xBB, 0xBF]) + data("{\n\"a\" 1}")) == .syntax(line: 2))
+    }
+
+    @Test func textThatIsNotUTF8IsSaidSo() {
+        #expect(HookInstaller.problem(in: Data([0x7B, 0xFF, 0x7D])) == .encoding)
+    }
+
+    @Test func validJSONOfTheWrongShapeNamesWhere() {
+        #expect(HookInstaller.problem(in: data("[1]")) == .shape(""))
+        #expect(HookInstaller.problem(in: data("{\"hooks\":[]}")) == .shape("hooks"))
+        #expect(HookInstaller.problem(in: data("{\"hooks\":{\"Stop\":{}}}")) == .shape("hooks.Stop"))
+        #expect(HookInstaller.problem(in: data("{\"hooks\":{\"Stop\":[1]}}")) == .shape("hooks.Stop"))
+        #expect(HookInstaller.problem(in: data("{\"hooks\":{\"Stop\":[{\"hooks\":{}}]}}")) == .shape("hooks.Stop"))
+    }
+
+    @Test func eachProblemReadsAsOneSentenceInSpanish() {
+        let f = "~/.claude/settings.json"
+        #expect(SettingsProblem.syntax(line: 12).text(file: f)
+            == "~/.claude/settings.json tiene un error en la línea 12. Suele ser una coma que falta o que sobra. No lo he tocado.")
+        #expect(SettingsProblem.encoding.text(file: f) == "~/.claude/settings.json no está en UTF-8. No lo he tocado.")
+        #expect(SettingsProblem.shape("").text(file: f) == "~/.claude/settings.json no es un objeto JSON. No lo he tocado.")
+        #expect(SettingsProblem.shape("hooks.Stop").text(file: f)
+            == "En ~/.claude/settings.json, «hooks.Stop» no tiene la forma que espera Claude Code. No lo he tocado.")
+    }
+
+    @Test func theFileOnDiskIsCheckedWithoutTouchingIt() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(file(dir).problem() == nil)
+        let url = dir.appendingPathComponent("settings.json")
+        try data("{\n  \"a\": 1,\n}").write(to: url)
+        #expect(file(dir).problem() == .syntax(line: 2))
+        #expect(try Data(contentsOf: url) == data("{\n  \"a\": 1,\n}"))
+    }
 }
+

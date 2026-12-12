@@ -20,6 +20,17 @@ final class ClaudeModel {
     private(set) var hooks = HookInstaller.Status.notInstalled
     /// Result of the last change to the hooks, shown under the toggle.
     private(set) var hooksNote: String?
+    /// What is wrong with the settings file, read again each time the menu opens, so it shows
+    /// before the toggle is touched and goes away once the file is fixed.
+    private(set) var settingsProblem: SettingsProblem?
+    /// The last write that failed; cleared by the next change that works.
+    private var writeError: String?
+
+    /// Something the user has to fix, shown under the toggle in place of [hooksNote].
+    var hooksProblem: String? { settingsProblem.map { $0.text(file: settingsPath) } ?? writeError }
+    /// The settings file, for the button that opens it.
+    var settingsURL: URL { settings.url }
+    private var settingsPath: String { Self.tilde(settings.url.path) }
     /// Token and port, for provisioning the watch. nil until the bridge has its config.
     private(set) var config: BridgeConfig?
 
@@ -35,6 +46,7 @@ final class ClaudeModel {
 
     init() {
         hooks = settings.status()
+        settingsProblem = settings.problem()
         Task { [weak self] in
             // Port 47800 can be busy for a moment (another copy of the app quitting): keep trying.
             while !Task.isCancelled {
@@ -79,6 +91,7 @@ final class ClaudeModel {
     /// Called while the menu is open.
     func refresh() async {
         hooks = settings.status()
+        settingsProblem = settings.problem()
         if let server { apply(await server.snapshot()) }
     }
 
@@ -112,16 +125,20 @@ final class ClaudeModel {
 
     /// Installs or removes the hooks in ~/.claude/settings.json. Only ever called from the toggle.
     func setHooks(_ on: Bool) {
+        writeError = nil
         do {
             let change = try on ? settings.install() : settings.uninstall()
             let backup = change.backup.map { " Copia: \(Self.tilde($0.path))" } ?? ""
             hooksNote = (on ? "Hooks activados. Valen para las sesiones nuevas." : "Hooks quitados.") + backup
         } catch HookInstaller.Failure.unreadableSettings {
-            hooksNote = "No entiendo \(Self.tilde(settings.url.path)). No lo he tocado."
+            // Said by settingsProblem, which is read again just below.
+            hooksNote = nil
         } catch {
-            hooksNote = "No pude escribir \(Self.tilde(settings.url.path))."
+            hooksNote = nil
+            writeError = "No pude escribir \(settingsPath). No he cambiado nada."
         }
         hooks = settings.status()
+        settingsProblem = settings.problem()
     }
 
     private static func tilde(_ path: String) -> String {
