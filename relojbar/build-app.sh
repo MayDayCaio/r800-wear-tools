@@ -2,8 +2,14 @@
 # Builds the release binary and assembles build/Reloj.app (ad-hoc signed).
 set -euo pipefail
 cd "$(dirname "$0")"
-swift build -c release
+# Source paths end up in the binary (#file in assertions); keep them relative so a published
+# build does not carry the builder's home folder.
+swift build -c release -Xswiftc -file-prefix-map -Xswiftc "$PWD=."
 BIN="$(swift build -c release --show-bin-path)/Reloj"
+if strings -a "$BIN" | grep -qF "$HOME"; then
+    echo "error: the binary still contains $HOME" >&2
+    exit 1
+fi
 APP="build/Reloj.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
