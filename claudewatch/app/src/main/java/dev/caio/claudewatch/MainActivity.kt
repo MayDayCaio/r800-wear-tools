@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -21,11 +22,16 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.wear.compose.foundation.SwipeToDismissKeys
 import androidx.wear.compose.material3.SwipeToDismissBox
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -44,7 +50,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) wanted.value = intent?.getStringExtra(EXTRA_SESSION)
-        setContent { ClaudeApp(wanted, opening.value, onExit = ::finish) }
+        setContent { ClaudeApp(wanted, opening, onExit = ::finish) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -107,11 +113,47 @@ fun stackFor(stack: List<Screen>, landing: Landing, explicit: Boolean): List<Scr
     }
 }
 
+/** Ids of the permission requests that are open right now. */
+fun liveRequests(state: BridgeState, now: Long): Set<String> =
+    state.sessions.mapNotNullTo(HashSet()) { it.livePending(now)?.id }
+
+/**
+ * A permission request that is open and that the app has not shown yet ([known] holds the ones
+ * it has): of several, the one that expires first. Null when there is none.
+ */
+fun newRequest(state: BridgeState, known: Set<String>, now: Long): Landing? =
+    state.sessions
+        .mapNotNull { session -> session.livePending(now)?.takeIf { it.id !in known }?.let { session to it } }
+        .minWithOrNull(compareBy({ it.second.expiresAt }, { it.first.id }))
+        ?.let { (session, pending) -> Landing(session.id, pending.id) }
+
+/**
+ * The back stack after a request appears while the app is already on screen. It goes on top of
+ * wherever the user is, so answering it returns there, message being written included. It waits
+ * its turn behind another request on screen, open or showing how it ended (that screen closes
+ * itself), and behind the keyboard, which would lose what was typed.
+ */
+fun stackWithRequest(stack: List<Screen>, landing: Landing): List<Screen> {
+    val request = Screen.Permission(landing.sessionId, landing.pendingId ?: return stack)
+    return when (stack.lastOrNull()) {
+        is Screen.Permission, is Screen.Keyboard -> stack
+        else -> stack + request
+    }
+}
+
+/** [known] plus the request on top of [stack], if any: on screen means shown, however it got there. */
+fun shownRequests(known: Set<String>, stack: List<Screen>): Set<String> =
+    (stack.lastOrNull() as? Screen.Permission)?.let { known + it.pendingId } ?: known
+
 /** How long after an opening a permission request still takes the screen by itself. */
 private const val OPENING_WINDOW_MS = 4_000L
 
+/** How long the screen must go untouched before a new request may take it. */
+private const val QUIET_MS = 1_200L
+
 @Composable
-fun ClaudeApp(wanted: MutableState<String?>, opening: Opening, onExit: () -> Unit) {
+fun ClaudeApp(wanted: MutableState<String?>, openings: State<Opening>, onExit: () -> Unit) {
+    val opening = openings.value
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val ui by Bridge.ui.collectAsState()
@@ -125,6 +167,13 @@ fun ClaudeApp(wanted: MutableState<String?>, opening: Opening, onExit: () -> Uni
     val stack = remember { mutableStateListOf<Screen>(Screen.Sessions) }
     // Counts what the user does with the stack, to tell it from what an opening does.
     var moves by remember { mutableIntStateOf(0) }
+    // Requests the app has already had the chance to show: a new one takes the screen once.
+    val known = remember { HashSet<String>() }
+    // The last opening whose effect has finished. Compared with [openings] read directly, so the
+    // jump below holds back from the moment onStart runs, not a frame later.
+    var openingDone by remember { mutableIntStateOf(0) }
+    var touching by remember { mutableStateOf(false) }
+    val lastTouchMs = remember { longArrayOf(0L) }
 
     fun pop() {
         moves++
@@ -141,23 +190,66 @@ fun ClaudeApp(wanted: MutableState<String?>, opening: Opening, onExit: () -> Uni
         if (opening.seq == 0) return@LaunchedEffect
         val movesAtOpening = moves
         var target = wanted.value
-        withTimeoutOrNull(OPENING_WINDOW_MS) {
-            Bridge.ui.first { latest ->
-                if (moves != movesAtOpening) return@first true
-                wanted.value?.let { target = it }
-                val state = latest.state ?: return@first false
-                val landing = landing(state, target, latest.now()) ?: return@first false
-                val next = stackFor(stack, landing, explicit = wanted.value != null)
-                wanted.value = null
-                if (stack.toList() != next) {
-                    stack.clear()
-                    stack.addAll(next)
+        val openAtStart = Bridge.ui.value.let { latest -> latest.state?.let { liveRequests(it, latest.now()) } }.orEmpty()
+        try {
+            withTimeoutOrNull(OPENING_WINDOW_MS) {
+                Bridge.ui.first { latest ->
+                    if (moves != movesAtOpening) return@first true
+                    wanted.value?.let { target = it }
+                    val state = latest.state ?: return@first false
+                    val landing = landing(state, target, latest.now()) ?: return@first false
+                    val next = stackFor(stack, landing, explicit = wanted.value != null)
+                    wanted.value = null
+                    if (stack.toList() != next) {
+                        stack.clear()
+                        stack.addAll(next)
+                    }
+                    // A session that was asked for may start asking for permission a moment later.
+                    landing.pendingId != null
                 }
-                // A session that was asked for may start asking for permission a moment later.
-                landing.pendingId != null
             }
+        } finally {
+            // What the opening could show had its chance; only later requests jump in. If the
+            // user took over, the opening stopped looking: what came in since is still new.
+            val openNow = Bridge.ui.value.let { latest -> latest.state?.let { liveRequests(it, latest.now()) } }.orEmpty()
+            known += if (moves != movesAtOpening) openAtStart else openNow
+            openingDone = opening.seq
         }
         wanted.value = null
+    }
+
+    // While the app is on screen, a request that appears after the opening takes the screen
+    // too: the user is looking at the watch and the request is on a timer. It waits for the
+    // screen to go untouched for a moment, never takes away a decision under way on another
+    // request, and goes on top of wherever the user is, so answering it returns there.
+    LaunchedEffect(Unit) {
+        combine(
+            Bridge.ui,
+            Bridge.foreground,
+            snapshotFlow { Triple(stack.lastOrNull(), touching, openings.value.seq != openingDone) },
+        ) { latest, inApp, gate -> Triple(latest, inApp, gate) }
+            .collectLatest { (latest, inApp, gate) ->
+                val (_, finger, _) = gate
+                // Read now, not from the flow: an opening that onStart has just begun is not in
+                // it until the next snapshot apply, and must already hold the jump back.
+                fun opening() = openings.value.seq != openingDone
+                known.addAll(shownRequests(known, stack))
+                val state = latest.state ?: return@collectLatest
+                if (!inApp || opening() || latest.link != Link.ONLINE) return@collectLatest
+                // Forget what is over, so the set stays as small as what is open.
+                known.retainAll(liveRequests(state, latest.now()) + shownRequests(emptySet(), stack))
+                if (finger || newRequest(state, known, latest.now()) == null) return@collectLatest
+                val quiet = QUIET_MS - (SystemClock.elapsedRealtime() - lastTouchMs[0])
+                if (quiet > 0) delay(quiet)
+                if (opening() || !Bridge.foreground.value) return@collectLatest
+                // Look again: the request may have been answered on the Mac in the meantime.
+                val fresh = Bridge.ui.value.let { now -> now.state?.let { newRequest(it, known, now.now()) } } ?: return@collectLatest
+                val next = stackWithRequest(stack, fresh)
+                if (next == stack.toList()) return@collectLatest
+                fresh.pendingId?.let { known += it }
+                stack.clear()
+                stack.addAll(next)
+            }
     }
 
     BackHandler(enabled = stack.size > 1) { pop() }
@@ -165,6 +257,16 @@ fun ClaudeApp(wanted: MutableState<String?>, opening: Opening, onExit: () -> Uni
     val top = stack.last()
     val below = stack.getOrNull(stack.size - 2)
     SwipeToDismissBox(
+        modifier = Modifier.pointerInput(Unit) {
+            // Only watches: every touch still reaches the screen below.
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    touching = event.changes.any { it.pressed }
+                    lastTouchMs[0] = SystemClock.elapsedRealtime()
+                }
+            }
+        },
         onDismissed = { if (stack.size > 1) pop() else onExit() },
         backgroundKey = below ?: SwipeToDismissKeys.Background,
         contentKey = top,

@@ -96,4 +96,76 @@ class OpeningTest {
         assertEquals(onTop, stackFor(onTop, Landing("b", "p1"), explicit = false))
         assertEquals(usual, stackFor(usual, Landing("b", "p1"), explicit = true))
     }
+
+    // --- a request that appears while the app is open ----------------------------------------
+
+    @Test
+    fun aNewRequestIsOneTheUserHasNotBeenShown() {
+        val state = state(
+            session("a", Status.WAITING, pending("p1", 20)),
+            session("b", Status.WAITING, pending("p2", 50)),
+            session("c", Status.WORKING),
+        )
+        assertEquals(Landing("b", "p2"), newRequest(state, known = setOf("p1"), now = now))
+        assertNull(newRequest(state, known = setOf("p1", "p2"), now = now))
+    }
+
+    @Test
+    fun ofSeveralNewRequestsTheOneThatExpiresFirstWins() {
+        val state = state(session("a", Status.WAITING, pending("p1", 50)), session("b", Status.WAITING, pending("p2", 12)))
+        assertEquals(Landing("b", "p2"), newRequest(state, known = emptySet(), now = now))
+    }
+
+    @Test
+    fun anExpiredOrAnsweredRequestIsNeverNew() {
+        assertNull(newRequest(state(session("a", Status.WAITING, pending("p1", 0))), emptySet(), now))
+        assertNull(newRequest(state(session("a", Status.WORKING, pending("p1", 30))), emptySet(), now))
+    }
+
+    @Test
+    fun liveRequestsAreTheOpenOnes() {
+        val state = state(
+            session("a", Status.WAITING, pending("p1", 20)),
+            session("b", Status.WAITING, pending("p2", 0)),
+            session("c", Status.WORKING, pending("p3", 30)),
+        )
+        assertEquals(setOf("p1"), liveRequests(state, now))
+    }
+
+    @Test
+    fun aNewRequestGoesOnTopOfWhereverTheUserIs() {
+        val browsing = listOf(Screen.Sessions, Screen.Detail("a"))
+        assertEquals(browsing + request, stackWithRequest(browsing, Landing("b", "p1")))
+        val writing = listOf(Screen.Sessions, Screen.Detail("a"), Screen.Message("a"), Screen.Confirm("a", "Sí"))
+        assertEquals(writing + request, stackWithRequest(writing, Landing("b", "p1")))
+        assertEquals(listOf(Screen.Sessions, request), stackWithRequest(listOf(Screen.Sessions), Landing("b", "p1")))
+    }
+
+    @Test
+    fun aRequestAlreadyOnTopOrADecisionUnderWayIsLeftAlone() {
+        assertEquals(usual, stackWithRequest(usual, Landing("b", "p1")))
+        // The user is deciding on another request: the new one waits its turn.
+        val deciding = listOf(Screen.Sessions, Screen.Detail("a"), Screen.Permission("a", "p0"))
+        assertEquals(deciding, stackWithRequest(deciding, Landing("b", "p1")))
+    }
+
+    @Test
+    fun aFinishedRequestOnTopShowsItsOutcomeBeforeTheNewOneComes() {
+        // Its screen says how it ended and then closes itself; the new request comes after that.
+        val finished = listOf(Screen.Sessions, Screen.Detail("a"), Screen.Permission("a", "p0"))
+        assertEquals(finished, stackWithRequest(finished, Landing("b", "p1")))
+    }
+
+    @Test
+    fun theKeyboardIsNeverCoveredSoWhatIsTypedIsNotLost() {
+        val typing = listOf(Screen.Sessions, Screen.Detail("a"), Screen.Message("a"), Screen.Keyboard("a"))
+        assertEquals(typing, stackWithRequest(typing, Landing("b", "p1")))
+    }
+
+    @Test
+    fun aRequestOnTopCountsAsShownHoweverItGotThere() {
+        // Opened by hand from the session: backing out of it must not bring it back.
+        assertEquals(setOf("p0", "p1"), shownRequests(setOf("p0"), usual))
+        assertEquals(setOf("p0"), shownRequests(setOf("p0"), listOf(Screen.Sessions, Screen.Detail("b"))))
+    }
 }
