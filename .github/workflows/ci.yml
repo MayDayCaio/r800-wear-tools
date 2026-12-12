@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [rootctl, watchface, launcher]
+        project: [rootctl, watchface, launcher, claudewatch]
     defaults:
       run:
         working-directory: ${{ matrix.project }}
